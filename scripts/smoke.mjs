@@ -1,5 +1,5 @@
 // Plays the production build the way itch.io serves it: a static client in a subfolder, talking to
-// a server on another origin. Two browsers must join without errors. Needs Chrome installed.
+// a server on another origin. Two browsers must join without errors. Needs Chrome or Chromium.
 import { spawn } from "node:child_process";
 import { createReadStream, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -8,6 +8,8 @@ import { chromium } from "playwright-core";
 
 const SERVER_PORT = 2567; // the production build always listens here
 const OUT = ".smoke";
+const SANDBOX_CHROMIUM = "/opt/pw-browsers/chromium"; // preinstalled where Valeryia works
+const BROWSER = existsSync(SANDBOX_CHROMIUM) ? { executablePath: SANDBOX_CHROMIUM } : { channel: "chrome" };
 const TYPES = {
   ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm", ".mp3": "audio/mpeg",
@@ -57,7 +59,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 
-  browser = await chromium.launch({ channel: "chrome", args: ["--enable-unsafe-swiftshader"] });
+  browser = await chromium.launch({ ...BROWSER, args: ["--enable-unsafe-swiftshader"] });
   const problems = [];
   const pages = [];
   for (const name of ["player 1", "player 2"]) {

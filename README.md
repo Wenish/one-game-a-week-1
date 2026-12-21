@@ -20,4 +20,4 @@ pnpm smoke      # two real browsers against the production build, needs Chrome
 Every push to `main` deploys the server to Colyseus Cloud and the client to itch.io, at
 `colyseus.itch.io/<this repo's name>`.
 
-Models by [Kenney](https://www.kenney.nl) (CC0).
+Art credits are in `CREDITS.md`.

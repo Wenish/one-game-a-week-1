@@ -6,8 +6,8 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
 ## Every task
 1. Read `GAME.md` (what the game is) and `LOG.md` (what was done, and what was learned).
 2. Make the change. Keep the game playable by two or more people at every commit.
-3. Run `pnpm typecheck` and `pnpm test`. Add or update a test when the rules of the game change.
-4. Run `pnpm smoke` if Chrome is available. GitHub Actions always runs it before publishing.
+3. Run `pnpm typecheck`, `pnpm test` and `pnpm smoke`. Add or update a test when the rules of the game change.
+4. Look at `.smoke/screenshot.png`: does it look right, and does it fit the art direction?
 5. Update `GAME.md` if the design changed, and add one line to `LOG.md`.
 6. Commit everything as one commit and push to `main`. The push deploys the server and the client.
 
@@ -22,6 +22,17 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
 - Files in `.github/workflows` can't be changed from here; a push that touches them is rejected.
 
 ## Art
-`public/assets/` has Kenney's CC0 characters and scenery; see `public/assets/ASSETS.md` for sizes, clips
-and working three.js and `@pixi/3d` code. Delete what the game doesn't use. No renderer is installed:
-pick one when the game needs it.
+The community chose the art direction on day 1. It's in `GAME.md` under "Art direction", and it wins over
+your own taste: new things should look like they belong with what's there.
+
+- Any source is fine: existing models and textures, procedural ones made in code, or your own made and
+  baked in Blender. Pick what fits the direction. No renderer is installed; pick that too.
+- **Existing art** needs a license that allows redistribution (CC0 is simplest). Add each source to
+  `CREDITS.md` with its author, link and license. No art, characters or logos from other games or brands.
+- **Blender** runs without a window through its Python package, `bpy`, which needs Python 3.13:
+  `uv run --python 3.13 --with bpy scripts/art/<name>.py`. Commit the script next to the file it exports,
+  so a later task can change the model instead of starting over. Render with Cycles on the CPU.
+- Look at what you made: render or screenshot it, and compare it with the art direction.
+- Commit exported files (`.glb`, `.webp`, `.png`) to `public/assets/`. Keep the whole folder under 20 MB
+  so the game loads quickly.
+- Kenney's CC0 packs, measured and with working code, are in https://github.com/colyseus/one-prompt-assets.
