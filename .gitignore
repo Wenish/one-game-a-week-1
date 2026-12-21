@@ -1,0 +1,8 @@
+node_modules
+dist
+.smoke
+.colyseus-cloud.json
+.devmode.json
+.env*
+*.pem
+.DS_Store

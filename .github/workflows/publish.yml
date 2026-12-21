@@ -1,0 +1,70 @@
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  # Runs code from the repo, which community prompts write. Never give this job a secret.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      endpoint: ${{ steps.game.outputs.endpoint }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: .smoke/screenshot.png
+          include-hidden-files: true
+          if-no-files-found: ignore
+      - run: pnpm build:client
+      - id: game
+        run: echo "endpoint=$(jq -r '.endpoint | @uri' game.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client
+          path: dist/client
+
+  # Holds the itch.io key, so it only uploads the finished files. The target is the repo's own
+  # name: a file in the repo could be edited to overwrite another game.
+  publish:
+    needs: build
+    if: needs.build.outputs.endpoint != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: client
+          path: client
+      - name: Install butler
+        run: |
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+      - name: Upload to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          GAME: ${{ github.event.repository.name }}
+        run: '"$RUNNER_TEMP/butler/butler" push client "colyseus/$GAME:html5" --userversion "${GITHUB_SHA::7}"'
