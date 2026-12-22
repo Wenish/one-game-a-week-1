@@ -508,6 +508,9 @@ export function createLobby(view: View3D) {
       if (s && !known) { Object.assign(me, { x: s.x, z: s.z, goal: null }); }
     },
 
+    /** Whether your guest is in the café. */
+    joined: () => self() !== undefined,
+
     /** The direction held on the keyboard. */
     steer(dx: number, dz: number) { Object.assign(me, { dx, dz }); if (dx || dz) { me.goal = null; } },
     /** Walks to the nearest place to stand, and returns it. */

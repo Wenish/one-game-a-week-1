@@ -18,6 +18,7 @@ import { createChoice } from "./choice.js";
 import { endpoint, markConnected } from "./endpoint.js";
 import { createDeckView } from "./deckView.js";
 import { createHud } from "./hud.js";
+import { createLoading } from "./loading.js";
 import type { Target } from "./lobby.js";
 import { createMenu } from "./menu.js";
 import { createScene } from "./scene.js";
@@ -26,6 +27,7 @@ import { COLORS, label, sideColor } from "./theme.js";
 import { createTooltip } from "./widgets.js";
 
 const client = new ColyseusSDK<typeof server>(endpoint);
+const loading = createLoading();
 const TOKEN = "moonhold-seat";
 /** Hand cards on screen, before the window's own scale. */
 const CARD_SCALE = 0.42;
@@ -79,10 +81,10 @@ interface Floater { text: Text; life: number; side: number; pop: number; }
 type Drag = { kind: "card"; card: HandSprite } | { kind: "monster"; id: number };
 
 async function main() {
+  await loading.step("Switching on the neon…", 0.5);
   const scene = await createScene();
   const { app } = scene;
   const art = createCardArt(app);
-  document.getElementById("loading")?.remove();
 
   // The UI is laid out in units that keep one size on any window
   const ui = new Container();
@@ -280,6 +282,7 @@ async function main() {
       try {
         const joined = await client.joinOrCreate("lobby", { name: regular.name, match: matchId, key: account.key() }) as Room<any, any>;
         floor = joined;
+        if (loading.isOpen()) { loading.step("Saving you a seat…", 0.9); }
         joined.reconnection.minUptime = 0;
         joined.onStateChange((state: LobbyState) => {
           scene.lobby.sync(state, joined.sessionId);
@@ -331,7 +334,8 @@ async function main() {
         return;
       } catch (e) {
         console.warn(e);
-        if (!room) { say("The café is closed. Trying again…", COLORS.danger); }
+        if (loading.isOpen()) { loading.say("The café is closed. Trying again…"); }
+        else if (!room) { say("The café is closed. Trying again…", COLORS.danger); }
         await new Promise((resolve) => setTimeout(resolve, 3000));
       }
     }
@@ -525,6 +529,7 @@ async function main() {
     KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   };
   addEventListener("keydown", (e) => {
+    if (loading.isOpen()) { return; }
     if (e.code === "KeyT" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && canChat()) {
       e.preventDefault(); // or the field starts with a "t"
       return openChat();
@@ -949,6 +954,7 @@ async function main() {
   }
 
   addEventListener("keydown", (e) => {
+    if (loading.isOpen()) { return; }
     if (e.code === "Escape") { if (watching) { return leaveTable(); } account.close(); deckView.hide(); }
     if (e.repeat || (e.code !== "Space" && e.code !== "Enter")) { return; }
     e.preventDefault();
@@ -1138,7 +1144,20 @@ async function main() {
     entry.root.scale.set(1 + force * 0.5);
   }
 
+  /** In a room with everything it shows: the match, or the café with your guest in it and what you own. */
+  const arrived = () => match !== null
+    || (!connecting && scene.lobby.joined() && profile !== null && (!room || room.state?.phase === "waiting"));
+  /** The first frames are slow, so they pass behind the loading screen. */
+  let framesLeft = 3;
+  function updateLoading() {
+    if (!loading.isOpen() || !arrived() || framesLeft-- > 0) { return; }
+    loading.finish();
+    scene.arrive();
+    document.documentElement.dataset.ready = "true";
+  }
+
   app.ticker.add((ticker) => {
+    updateLoading();
     const dt = Math.min(0.1, ticker.deltaMS / 1000);
     time += dt;
     for (const [id, until] of pendingCards) { if (time > until) { pendingCards.delete(id); dirty = true; } }
@@ -1200,17 +1219,16 @@ async function main() {
 
   // Back to the same seat after a page reload
   const token = recall();
+  await loading.step(token ? "Finding your seat…" : "Walking in…", 0.75);
   if (token) {
     connecting = true;
     menu.showWaiting("Finding your seat…", "");
     try { enter(await client.reconnect(token)); connecting = false; } catch { backToMenu(); }
   }
   joinFloor(room?.roomId);
-  document.documentElement.dataset.ready = "true";
 }
 
 main().catch((e) => {
   console.error(e);
-  const loading = document.getElementById("loading");
-  if (loading) { loading.textContent = "The café couldn't open. Reload to try again."; }
+  loading.fail();
 });

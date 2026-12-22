@@ -26,12 +26,62 @@
       #account .primary:disabled { opacity: 0.6; cursor: default; }
       #account .row { display: flex; justify-content: space-between; margin-top: 14px; }
       #account .close { margin-left: auto; }
-      #loading { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; }
+      /* Only transform and opacity move here: those keep going while the game is busy starting. */
+      #loading { --progress: 0.04; --pace: 8s; position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; text-align: center; background: radial-gradient(circle at 50% 45%, #2a1f4a, #0b1026 65%); font: 700 18px/1.4 Nunito, ui-rounded, Quicksand, "Trebuchet MS", "Segoe UI", system-ui, sans-serif; transition: opacity 0.7s ease-in, transform 0.7s ease-in; }
+      #loading.done { opacity: 0; transform: scale(1.12); pointer-events: none; }
+      #loading [hidden] { display: none; }
+      #loading .stars { position: absolute; inset: 0; background: radial-gradient(circle, #fff3e0 1px, transparent 2px) 20px 30px / 190px 230px, radial-gradient(circle, #bcd0ff 1px, transparent 2px) 110px 140px / 270px 210px, radial-gradient(circle, #ffc8dc 1.5px, transparent 2.5px) 60px 90px / 330px 290px; animation: twinkle 4s ease-in-out infinite alternate; }
+      #loading .stars + .stars { background-position: 130px 80px, 30px 190px, 240px 10px; animation-delay: -4s; }
+      #loading h1 { position: relative; margin: 0; color: #fff3e0; font-size: clamp(40px, min(13vw, 13vh), 84px); font-weight: 900; line-height: 0.95; letter-spacing: 0.02em; text-shadow: 0 0 10px #ff5fa2, 0 0 34px #ff5fa2a0; }
+      #loading h1 span { display: block; color: #ffb866; font-size: 0.6em; }
+      #loading .cup { position: relative; width: 240px; height: 230px; margin: 34px 0 14px; }
+      #loading .cup > * { position: absolute; left: 0; top: 0; }
+      #loading .moon { left: 60px; top: 14px; width: 120px; height: 120px; transform: translateY(calc((1 - var(--progress)) * 104px)); transition: transform var(--pace) cubic-bezier(0.2, 0.7, 0.3, 1); will-change: transform; }
+      #loading .moon::before { content: ""; position: absolute; inset: -40px; background: radial-gradient(circle, #ffb86670, transparent 65%); }
+      #loading .moon svg { position: relative; animation: sway 3s ease-in-out infinite alternate; }
+      #loading .steam { left: 68px; top: 66px; width: 9px; height: 42px; border-radius: 9px; background: linear-gradient(transparent, #fff3e0a0, transparent); opacity: 0; animation: steam 2.8s ease-out infinite; }
+      #loading .steam + .steam { left: 163px; animation-delay: -1.4s; }
+      #loading .bar { position: relative; width: 220px; height: 8px; border-radius: 8px; overflow: hidden; background: #2a2040; }
+      #loading .bar i { display: block; height: 100%; border-radius: 8px; background: #ffb866; transform: translateX(calc((var(--progress) - 1) * 100%)); transition: transform var(--pace) cubic-bezier(0.2, 0.7, 0.3, 1); will-change: transform; }
+      #loading p { position: relative; min-height: 26px; margin: 14px 20px 0; }
+      #loading .slow { margin-top: 0; color: #c4b3bf; font-size: 15px; opacity: 0; animation: appear 0.6s 15s forwards; }
+      #loading button { position: relative; margin-top: 12px; padding: 12px 28px; border: 0; border-bottom: 4px solid #9a6230; border-radius: 16px; background: #ffb866; color: #2a1a20; font: inherit; font-weight: 800; cursor: pointer; }
+      #loading.failed .bar, #loading.failed .slow, #loading.failed .steam { visibility: hidden; }
+      @keyframes twinkle { from { opacity: 0.2; } to { opacity: 0.8; } }
+      @keyframes sway { from { transform: translateY(2px) rotate(-5deg); } to { transform: translateY(-3px) rotate(5deg); } }
+      @keyframes steam { 0% { opacity: 0; transform: translateY(20px) scaleY(0.6); } 40% { opacity: 0.8; } 100% { opacity: 0; transform: translateY(-34px) scaleY(1.3); } }
+      @keyframes appear { to { opacity: 1; } }
+      @media (max-height: 520px) { #loading .cup { zoom: 0.55; margin: 20px 0 8px; } #loading p { margin-top: 6px; } }
+      @media (prefers-reduced-motion: reduce) { #loading .stars, #loading .moon svg, #loading .steam { animation: none; } #loading.done { transform: none; } }
     </style>
   </head>
   <body>
     <div id="game"></div>
-    <p id="loading">Warming up the café…</p>
+    <div id="loading">
+      <div class="stars"></div><div class="stars"></div>
+      <h1>MOONHOLD<span>CAFÉ</span></h1>
+      <div class="cup" aria-hidden="true">
+        <svg width="240" height="230"><path d="M224 206L210 215L172 222L120 224L68 222L30 215L16 206L30 197L68 190L120 188L172 190L210 197Z" fill="#b8a6b4"/><path d="M224 202L210 211L172 218L120 220L68 218L30 211L16 202L30 193L68 186L120 184L172 186L210 193Z" fill="#fff3e0"/><path d="M196 203L186 209L158 213L120 215L82 213L54 209L44 203L54 197L82 193L120 191L158 193L186 197Z" fill="#d9c7c4"/><path d="M180 130h16q20 0 20 22t-22 24l-16 4" fill="none" stroke="#2a9d95" stroke-width="13" stroke-linejoin="bevel"/><path d="M186 112L177 120L153 125L120 127L87 125L63 120L54 112L63 105L87 99L120 97L153 99L177 105Z" fill="#5ff0e2"/><path d="M178 113L170 119L149 124L120 126L91 124L70 119L62 113L70 107L91 102L120 100L149 102L170 107Z" fill="#4a2c20"/></svg>
+        <div class="steam"></div><div class="steam"></div>
+        <div class="moon"><svg width="120" height="120"><path d="M110 60L100 89L78 72Z" fill="#968e9c"/><path d="M100 89L75 108L78 72Z" fill="#8f8795"/><path d="M75 108L78 72L49 82Z" fill="#9e95a5"/><path d="M57 57L78 72L49 82Z" fill="#b3aabb"/><path d="M75 108L45 108L49 82Z" fill="#9a92a1"/><path d="M45 108L20 89L49 82Z" fill="#aea5b6"/><path d="M20 89L49 82L31 57Z" fill="#c2b8cb"/><path d="M57 57L49 82L31 57Z" fill="#c4bacc"/><path d="M20 89L10 60L31 57Z" fill="#d3c8dd"/><path d="M10 60L20 31L31 57Z" fill="#e7dbf1"/><path d="M20 31L31 57L49 32Z" fill="#e6daf0"/><path d="M57 57L31 57L49 32Z" fill="#d4c9de"/><path d="M20 31L45 12L49 32Z" fill="#f2e5fc"/><path d="M45 12L75 12L49 32Z" fill="#eaddf4"/><path d="M75 12L49 32L78 42Z" fill="#d8cce1"/><path d="M57 57L49 32L78 42Z" fill="#cec3d7"/><path d="M75 12L100 31L78 42Z" fill="#ccc1d4"/><path d="M100 31L110 60L78 42Z" fill="#b3aabb"/><path d="M110 60L78 42L78 72Z" fill="#aba2b2"/><path d="M57 57L78 42L78 72Z" fill="#b9afc1"/><path d="M36 38L46 33L55 40L51 50L40 50Z" fill="#a79bb5"/><path d="M72 66L82 64L86 73L78 80L70 76Z" fill="#8b7f9c"/><path d="M46 74L53 72L56 79L49 83Z" fill="#978ba7"/></svg></div>
+        <svg width="240" height="230"><path d="M186 112L177 120L167 206L174 200Z" fill="#268b81"/><path d="M177 120L153 125L147 210L167 206Z" fill="#2ca196"/><path d="M153 125L120 127L120 211L147 210Z" fill="#33bcaf"/><path d="M120 127L87 125L93 210L120 211Z" fill="#3cdccc"/><path d="M87 125L63 120L73 206L93 210Z" fill="#41eddc"/><path d="M63 120L54 112L66 200L73 206Z" fill="#39d3c4"/><path d="M186 112L177 120L170 119L178 113Z" fill="#7ff5ea"/><path d="M177 120L153 125L149 124L170 119Z" fill="#7ff5ea"/><path d="M153 125L120 127L120 126L149 124Z" fill="#7ff5ea"/><path d="M120 127L87 125L91 124L120 126Z" fill="#7ff5ea"/><path d="M87 125L63 120L70 119L91 124Z" fill="#7ff5ea"/><path d="M63 120L54 112L62 113L70 119Z" fill="#7ff5ea"/></svg>
+      </div>
+      <div class="bar"><i></i></div>
+      <p class="status" role="status">Opening the café…</p>
+      <p class="slow">This takes longer than usual. Hang on</p>
+      <button type="button" hidden onclick="location.reload()">Try again</button>
+    </div>
+    <script>
+      // Here and not in the game's code, so it also works while that downloads, or if it can't
+      const loading = document.getElementById("loading");
+      function loadingFailed() {
+        loading.classList.add("failed");
+        loading.querySelector(".status").textContent = "The café couldn't open";
+        loading.querySelector("button").hidden = false;
+      }
+      addEventListener("error", (e) => { if (e.target.tagName === "SCRIPT") { loadingFailed(); } }, true);
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (!loading.style.length) { loading.style.setProperty("--progress", 0.35); } }));
+    </script>
     <script type="module" src="/src/client/index.ts"></script>
   </body>
 </html>

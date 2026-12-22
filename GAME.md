@@ -22,6 +22,8 @@ The first version is built. "Later" lists what isn't yet.
   - Nothing said is kept. A guest can say 4 things at once, then one every 1.5 seconds.
 - Guests get a random dessert or coffee name, remembered in the browser. Every name has its own look (hoodie, skin and hat).
 
+**Loading** (asked for by endel): the game's name over a mug that a moon rises out of, as far as loading is, with a line saying what's happening. It stays until you've joined and the café, or your match after a reload, is drawn with everything in it. Then the camera moves in. If the server is away it says so and keeps trying; if the game can't start there's a Try again button.
+
 **Collecting** (asked for by endel): every card is something you own, and your deck is made of those. All numbers are in `src/shared/collection.ts`.
 - **Start:** pick two planets at the cashier for a free starter deck: two of each of their commons and of the café's own monsters, 20 cards. You also have 200 coins, enough for two boosters. Whoever sits down without a deck plays with a borrowed starter deck of two random planets.
 - **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 18 boosters complete everything.

@@ -141,6 +141,8 @@ export async function createScene() {
   /** The next frame puts the camera in place at once. */
   let cut = true;
   let shake = 0;
+  /** 1 to 0: how far back the camera still is, on the way in from the loading screen. */
+  let entrance = 1, entering = false;
   /** Seconds left of a hit stop: everything but the shaking nearly freezes. */
   let stop = 0;
   /** Camera zoom from an impact, and how much the mugs rattle. */
@@ -414,8 +416,12 @@ export async function createScene() {
       piece.node.position.set(ray.origin.x + ray.direction.x * t, 0.22, ray.origin.z + ray.direction.z * t);
     },
 
+    /** The loading screen opens: the camera moves in. */
+    arrive() { entering = true; },
+
     update(dt: number, held: number | null) {
       time += dt;
+      if (entering) { entrance = Math.max(0, entrance - dt / 1.8); }
       const ease = (speed: number) => 1 - Math.exp(-speed * dt);
       const slow = stop > 0 ? dt * 0.08 : dt;
       stop = Math.max(0, stop - dt);
@@ -486,6 +492,11 @@ export async function createScene() {
         lobby.frame(cameraGoal, lookGoal, app.screen.width / app.screen.height, dt);
       } else {
         matchCamera();
+      }
+      if (entrance > 0) {
+        const back = entrance ** 3 * MOTION;
+        cameraGoal.y += back * 1.6;
+        cameraGoal.z += back * 2.6;
       }
       const { camera } = view;
       const follow = cut ? 1 : ease(mode === "lobby" ? 8 : 4);
