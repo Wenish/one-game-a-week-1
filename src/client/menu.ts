@@ -63,11 +63,12 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     text: `A win against a player gives ${COINS.win} coins, a loss ${COINS.loss}. Against a bot it's ${COINS.botWin} and ${COINS.botLoss}. Your first win each day gives ${COINS.firstWin} more.\nEvery finished match is a stamp, won or lost. ${STAMPS} stamps are a free booster.`,
   }));
   const account = new Button("Log in", 150, 46, "quiet", actions.account);
-  tooltip.attach(account, () => profile.account ? { title: profile.account, text: "Your collection is saved with your account." }
+  tooltip.attach(account, () => profile.discord ? { title: profile.discord, text: "Signed in with Discord. Your collection is saved with your account." }
+    : profile.account ? { title: profile.account, text: "Your collection is saved with your account." }
     : { title: "Playing as a guest", text: "Your collection is only on this browser. Create an account to keep it and to play from anywhere." });
 
   // --- the cashier ---
-  let profile: OwnProfile = { ...freshProfile(), account: null };
+  let profile: OwnProfile = { ...freshProfile(), account: null, discord: null };
   /** The two planets of the starter deck, and then the one booster picked. */
   let picked = saved;
   let chosen: PlanetId | null = null;
@@ -136,7 +137,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     }
     deck.set(shop ? `Deck: ${planetsOf(profile.deck).map((id) => PLANETS[id].name).join(" + ")}` : "Cards");
     coins.text = String(profile.coins);
-    account.set(profile.account ?? "Log in");
+    account.set(profile.discord ?? profile.account ?? "Log in");
     stamps.clear();
     for (let i = 0; i < STAMPS; i++) {
       const x = 132 + i * 25, on = i < profile.stamps;

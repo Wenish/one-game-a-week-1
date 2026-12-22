@@ -117,7 +117,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
 
   let tab: Tab = "mine";
   let century: Century | null = null;
-  let profile: OwnProfile = { ...freshProfile(), account: null };
+  let profile: OwnProfile = { ...freshProfile(), account: null, discord: null };
   /** The deck being built. It stays here, unsaved, while it can't be played yet. */
   let draft: string[] = [];
   let dirty = false;
@@ -332,7 +332,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     root,
     isOpen: () => root.visible,
     setProfile(next: OwnProfile) {
-      if (next.account !== profile.account) { dirty = false; }
+      if (next.account !== profile.account || next.discord !== profile.discord) { dirty = false; }
       profile = next;
       if (!dirty) { draft = [...profile.deck]; }
       if (root.visible) { if (tab === "mine") { fill(); } else { refresh(); } }

@@ -15,8 +15,8 @@ export interface Profile {
   /** The day, in UTC, of the last win that paid the daily bonus. */
   lastWin: string;
 }
-/** What the owner is told: `account` is the name they log in with, or null for a guest. */
-export type OwnProfile = Profile & { account: string | null };
+/** What the owner is told: `account` is the name they log in with, `discord` their name there. A guest has neither. */
+export type OwnProfile = Profile & { account: string | null; discord: string | null };
 
 /** The most copies of a card in a deck, so also the most worth owning. */
 export const COPIES = 2;

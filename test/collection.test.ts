@@ -65,7 +65,7 @@ describe("collecting", () => {
   it("reads profiles saved by older versions", () => {
     const player = playerOf("an old key of 24 letters");
     savePlayer(player, { coins: 5, deck: ["gone", "cindra-m1"] });
-    assert.deepStrictEqual(loadProfile(player), { ...freshProfile(), coins: 5, deck: ["cindra-m1"], account: null });
+    assert.deepStrictEqual(loadProfile(player), { ...freshProfile(), coins: 5, deck: ["cindra-m1"], account: null, discord: null });
   });
 });
 

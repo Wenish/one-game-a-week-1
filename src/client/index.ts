@@ -10,10 +10,12 @@ import {
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
 import { STAMPS, type OwnProfile, type Pull, type Reward } from "../shared/collection.js";
+import { GUEST_NAMES } from "../shared/lobby.js";
 import { createAccount } from "./account.js";
 import { createBooster } from "./booster.js";
 import { CARD_HEIGHT, CARD_WIDTH, createCardArt, type CardView } from "./cardArt.js";
 import { createChat } from "./chat.js";
+import { inDiscord } from "./discord.js";
 import { createChoice } from "./choice.js";
 import { endpoint, markConnected } from "./endpoint.js";
 import { createDeckView } from "./deckView.js";
@@ -232,12 +234,29 @@ async function main() {
     opening = true;
     floor.send("booster", { planet });
   }
-  const account = createAccount((type, data) => { floor?.send(type, data); return floor !== null; });
+  const account = createAccount((type, data) => {
+    // who plays can't change during a match
+    if (type === "discord" && (!floor || room || connecting)) { signInDue = inDiscord; return false; }
+    floor?.send(type, data);
+    return floor !== null;
+  });
+  /** Inside Discord, sign in as soon as you're on the floor. The loading screen waits a while for it. */
+  let signInDue = inDiscord && account.signsInAlone();
+  let signingIn = signInDue;
+  async function signInAlone() {
+    signInDue = false;
+    if (!account.signsInAlone()) { signingIn = false; return; }
+    if (loading.isOpen()) { loading.step("Signing in with Discord…", 0.95); }
+    // the first time Discord asks a question, which may be left open
+    setTimeout(() => { signingIn = false; }, 10_000);
+    const problem = await account.signIn();
+    if (problem && !signInDue) { signingIn = false; say(`${problem}. You're a guest for now`, COLORS.danger); }
+  }
   function setProfile(next: OwnProfile) {
     profile = next;
     menu.setProfile(next);
     deckView.setProfile(next);
-    account.set(next.account);
+    account.set(next);
   }
   function browse(...deck: Parameters<typeof deckView.show>) {
     halt();
@@ -287,7 +306,7 @@ async function main() {
         joined.onStateChange((state: LobbyState) => {
           scene.lobby.sync(state, joined.sessionId);
           const { name } = state.guests.get(joined.sessionId) ?? {};
-          if (name && name !== regular.name) { regular.name = name; saveRegular(regular); }
+          if (GUEST_NAMES.includes(name) && name !== regular.name) { regular.name = name; saveRegular(regular); }
         });
         joined.onMessage("profile", setProfile);
         joined.onMessage("denied", (reason: string) => { opening = false; if (!room) { say(reason, COLORS.danger); } });
@@ -299,7 +318,11 @@ async function main() {
         });
         joined.onMessage("account", (answer: { key?: string | null; profile?: OwnProfile; error?: string }) => {
           const text = account.answer(answer);
-          if (!text) { return; }
+          signingIn = false;
+          if (!text) {
+            if (!account.isOpen() && !room) { say(answer.error, COLORS.danger); }
+            return;
+          }
           setProfile(answer.profile);
           if (!room) { say(text, COLORS.teal); }
         });
@@ -324,7 +347,7 @@ async function main() {
         joined.onLeave(() => {
           floor = null;
           opening = false;
-          account.giveUp();
+          if (account.giveUp()) { signInDue = inDiscord; }
           scene.lobby.sync(null, "");
           if (connecting) { turnedAway("Connection lost"); }
           joinFloor(watching ? undefined : room?.roomId);
@@ -1147,7 +1170,7 @@ async function main() {
 
   /** In a room with everything it shows: the match, or the café with your guest in it and what you own. */
   const arrived = () => match !== null
-    || (!connecting && scene.lobby.joined() && profile !== null && (!room || room.state?.phase === "waiting"));
+    || (!connecting && !signingIn && scene.lobby.joined() && profile !== null && (!room || room.state?.phase === "waiting"));
   /** The first frames are slow, so they pass behind the loading screen. */
   let framesLeft = 3;
   function updateLoading() {
@@ -1164,6 +1187,7 @@ async function main() {
     for (const [id, until] of pendingCards) { if (time > until) { pendingCards.delete(id); dirty = true; } }
     for (const move of pendingMoves.values()) { if (time > move.until) { dirty = true; } }
     if (dirty && room) { dirty = false; refresh(); }
+    if (signInDue && floor && !room && !connecting) { signInAlone(); }
     updateFloor();
     if (chat.isOpen()) {
       if (canChat()) { chat.place(touch ? null : menu.chatBottom() * ui.scale.y); } else { chat.close(); }

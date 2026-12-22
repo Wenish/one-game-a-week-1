@@ -37,7 +37,10 @@ const HATS: ((color: number, skin: number) => Part[])[] = [
 ];
 
 /** Every name has its own look, so a guest is recognized from match to match. */
-const lookOf = (name: string) => Math.max(0, GUEST_NAMES.indexOf(name));
+function lookOf(name: string): number {
+  const i = GUEST_NAMES.indexOf(name);
+  return i !== -1 ? i : [...name].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) % 9973, 7);
+}
 const hoodieOf = (name: string) => HOODIES[lookOf(name) % HOODIES.length];
 function guestParts(name: string): Part[] {
   const i = lookOf(name);

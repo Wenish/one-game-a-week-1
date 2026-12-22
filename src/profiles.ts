@@ -1,11 +1,14 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { NAME_LENGTH, PASSWORD_LENGTH, freshProfile, isCard, type OwnProfile, type Profile } from "./shared/collection.js";
+import { readDiscordTicket } from "./discord.js";
+import { cleanName } from "./shared/lobby.js";
 import { db, loadPlayer, savePlayer } from "./storage.js";
 
 /*
  * Everyone has a profile, saved under a player id that never leaves the server. The client holds a secret key:
  * a guest's is made by the browser, and an account's is handed out on login. Only hashes of keys are stored.
  * Creating an account gives the guest's own profile a name and a password, so nothing collected gets lost.
+ * Signing in with Discord does the same without a password, and can be added to an account that has one.
  */
 const accountByName = db.prepare("SELECT * FROM accounts WHERE key = ?");
 const accountByPlayer = db.prepare("SELECT name FROM accounts WHERE player = ?");
@@ -15,6 +18,11 @@ const addSession = db.prepare("INSERT INTO sessions (key, player) VALUES (?, ?)"
 const dropSession = db.prepare("DELETE FROM sessions WHERE key = ?");
 /** An account stays logged in on its latest 10 browsers. */
 const trimSessions = db.prepare("DELETE FROM sessions WHERE player = ?1 AND rowid NOT IN (SELECT rowid FROM sessions WHERE player = ?1 ORDER BY rowid DESC LIMIT 10)");
+
+const discordById = db.prepare("SELECT player FROM discord WHERE id = ?");
+const discordByPlayer = db.prepare("SELECT name FROM discord WHERE player = ?");
+const addDiscord = db.prepare("INSERT INTO discord (id, player, name) VALUES (?, ?, ?)");
+const renameDiscord = db.prepare("UPDATE discord SET name = ? WHERE id = ?");
 
 const digest = (key: string) => createHash("sha256").update(key).digest("hex");
 
@@ -28,12 +36,17 @@ export function loadProfile(player: string): OwnProfile {
   const profile: Profile = { ...freshProfile(), ...loadPlayer<Partial<Profile>>(player) };
   // cards can be taken out of the game
   profile.deck = profile.deck.filter(isCard);
-  return { ...profile, account: (accountByPlayer.get(player)?.name as string | undefined) ?? null };
+  return { ...profile, account: (accountByPlayer.get(player)?.name as string | undefined) ?? null, discord: discordName(player) };
+}
+
+/** The Discord name of who signed in with it, which everyone in the café sees. */
+export function discordName(player: string): string | null {
+  return (discordByPlayer.get(player)?.name as string | undefined) ?? null;
 }
 
 /** Changes a profile and saves it, all at once. Returns what `change` does. */
 export function updateProfile<T>(player: string, change: (profile: Profile) => T): T {
-  const { account, ...profile } = loadProfile(player);
+  const { account, discord, ...profile } = loadProfile(player);
   const result = change(profile);
   savePlayer(player, profile);
   return result;
@@ -115,6 +128,31 @@ export async function login(data: { name?: unknown; password?: unknown }): Promi
   }
   failures.delete(id);
   return { player: account.player as string, key: startSession(account.player as string) };
+}
+
+/**
+ * Signs in whoever the ticket belongs to. The first time, what `player` has becomes theirs. `key` is the login this
+ * browser has, kept when it's theirs. `claimed` says that a guest became this account.
+ */
+export function signInWithDiscord(player: string, data: { ticket?: unknown; key?: unknown }): { player: string; key: string; claimed: boolean } {
+  const who = readDiscordTicket(data.ticket);
+  if (!who) { throw new AccountError("Discord sign-in didn't work. Try again"); }
+  const name = cleanName(who.name);
+  const { account, discord } = loadProfile(player);
+  let owner = discordById.get(who.id)?.player as string | undefined;
+  let claimed = false;
+  if (owner) {
+    if (owner !== player && account && !discord) { throw new AccountError("That Discord account has its own collection here. Log out first to use it"); }
+    renameDiscord.run(name, who.id);
+  } else {
+    // someone else's Discord account on this browser starts from nothing
+    owner = discord === null ? player : randomBytes(32).toString("hex");
+    claimed = discord === null && account === null;
+    addDiscord.run(who.id, owner, name);
+  }
+  const { key } = data;
+  const kept = typeof key === "string" && sessionPlayer.get(digest(key))?.player === owner;
+  return { player: owner, key: kept ? key : startSession(owner), claimed };
 }
 
 export function logout(key: unknown) {

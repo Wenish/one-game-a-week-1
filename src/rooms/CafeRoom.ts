@@ -1,17 +1,16 @@
 import { Room, type Client, type Delayed } from "colyseus";
 import { CafeState, ChainState, MonsterState, MoonState, SideState, type Phase } from "./schema/CafeState.js";
 import { nextAction } from "../shared/bot.js";
-import { loadProfile, updateProfile } from "../profiles.js";
+import { discordName, loadProfile, updateProfile } from "../profiles.js";
 import { CARDS, PLANET_IDS, buildDeck, type PlanetId } from "../shared/cards.js";
 import { MIN_ACTIONS, payMatch, planetsOf, starterDeck, whyNotDeck } from "../shared/collection.js";
 import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, SHOWDOWN_SECONDS, SPECTATORS, TURN_SECONDS } from "../shared/constants.js";
-import { GUEST_NAMES } from "../shared/lobby.js";
+import { BOT_NAME, GUEST_NAMES, isNameOf, uniqueName } from "../shared/lobby.js";
 import {
   act, activeSeat, clash, createMatch, finishTurn, mayRespond, startTurn, whyNot,
   type Action, type ChainItem, type GameEvent, type Match,
 } from "../shared/rules.js";
 
-const BOT_NAME = "Barista Bot";
 /** A showdown never leaves less than this to finish the turn. */
 const MIN_SECONDS_AFTER = 10;
 
@@ -117,7 +116,10 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     const side = this.state.sides[seat];
     const taken = this.state.sides[1 - seat].name;
     const names = GUEST_NAMES.filter((name) => name !== taken);
-    side.name = names.includes(options?.name) ? options.name : shuffle(names)[0];
+    const own = discordName(this.players[seat]);
+    // anyone can ask for a dessert, but a Discord name only for its owner
+    const allowed = names.includes(options?.name) || (own && typeof options?.name === "string" && options.name !== taken && isNameOf(own, options.name));
+    side.name = allowed ? options.name : own ? uniqueName(own, [taken]) : shuffle(names)[0];
     side.bot = false;
     side.connected = true;
     side.planets.clear();
@@ -155,6 +157,9 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     // no bots playing each other for whoever still watches
     if (this.clients.length > 0 && !this.seats.some(Boolean)) { this.disconnect(); }
   }
+
+  /** Where a player sits in this match, or -1. */
+  seatOf(player: string) { return this.players.indexOf(player); }
 
   private canAct(seat: number) {
     return this.match !== null && seat !== -1 && this.state.phase === "playing" && activeSeat(this.match) === seat;
