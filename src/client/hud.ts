@@ -2,7 +2,7 @@ import { Container, Graphics } from "pixi.js";
 import { PLANETS } from "../shared/cards.js";
 import { HOLD_CAP, LAST_ROUND, PLANET_PILE, SHOWDOWN_SECONDS, TURN_SECONDS, WIN_SCORE } from "../shared/constants.js";
 import { activeSeat, type Match } from "../shared/rules.js";
-import { COLORS, label, sideColor } from "./theme.js";
+import { ALARM_SECONDS, COLORS, label, sideColor } from "./theme.js";
 import { Button, panel, type Tooltip } from "./widgets.js";
 
 export interface Seating {
@@ -19,6 +19,8 @@ export interface Seating {
   /** Picking one of the cards from Stacked Coffee. */
   choosing: boolean;
 }
+
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const HOW_TO = [
   "Drag a monster card onto the table. It can move next turn.",
@@ -60,17 +62,23 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   // --- turn, right side ---
   const turn = new Container();
   const endTurn = new Button("End turn", 184, 62, "primary", actions.endTurn);
-  const timer = new Graphics();
-  const clock = label("", 17, { fill: COLORS.muted });
+  // around its middle, so it grows evenly when it pulsates
+  const timer = new Container({ x: 92, y: 119 });
+  const timerBack = new Graphics().roundRect(-92, -43, 184, 86, 24).fill({ color: COLORS.panel, alpha: 0.92 }).stroke({ width: 2, color: COLORS.line });
+  const alarm = new Graphics().roundRect(-92, -43, 184, 86, 24).fill(COLORS.alarm);
+  const timeLeft = new Graphics();
+  const clock = label("", 54, { fontWeight: "900" });
   clock.anchor.set(0.5);
-  clock.position.set(92, 92);
-  const round = label("", 15, { fill: COLORS.muted });
+  clock.position.set(0, -10);
+  timer.addChild(timerBack, alarm, timeLeft, clock);
+  let urgent = false, shownSeconds = 0, sinceSecond = 0;
+  const round = label("", 15, { fill: COLORS.muted, stroke: { color: COLORS.space, width: 5 } });
   round.anchor.set(0.5);
-  round.position.set(92, 112);
+  round.position.set(92, 178);
   const advice = label("", 18, { align: "center", wordWrap: true, wordWrapWidth: 190, lineHeight: 23, stroke: { color: COLORS.space, width: 6 } });
   advice.anchor.set(0.5, 1);
   advice.position.set(92, -14);
-  turn.addChild(advice, endTurn, timer, clock, round);
+  turn.addChild(advice, endTurn, timer, round);
   let inShowdown = false, watching = false;
   tooltip.attach(endTurn, () => watching ? { title: "Stop watching (Escape)", text: "Back to the café. The match goes on without you." } : inShowdown
     ? { title: "Pass (Space)", text: "Do nothing more for now. If they pass too, the next Trick happens, or the monsters clash when none is waiting." }
@@ -180,13 +188,17 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       if (watching) { endTurn.set("Stop watching"); } else { endTurn.set(info.choosing ? "Pick a card" : info.phase === "resolving" ? "Resolving…"
         : showdown ? (!myTurn ? "Waiting…" : showdown.chain.length > 0 ? "Pass priority" : "Pass focus")
         : myTurn ? "End turn" : "Their turn", myTurn && !info.choosing); }
-      timer.clear().roundRect(8, 74, 168, 6, 3).fill(0x40324f);
-      if (info.phase === "playing") {
-        const urgent = info.seconds <= (showdown ? 5 : 10);
-        timer.roundRect(8, 74, Math.max(6, (168 * info.seconds) / (showdown ? SHOWDOWN_SECONDS : TURN_SECONDS)), 6, 3).fill(urgent ? COLORS.danger : sideColor(myTurn));
-        clock.style.fill = urgent && myTurn ? COLORS.danger : COLORS.muted;
-        clock.text = `${info.seconds}s`;
-      } else { clock.text = ""; }
+      const running = info.phase === "playing";
+      urgent = running && info.seconds < ALARM_SECONDS;
+      if (info.seconds !== shownSeconds) { shownSeconds = info.seconds; sinceSecond = 0; }
+      const timeColor = urgent ? COLORS.text : sideColor(activeSeat(match) === seat);
+      timer.alpha = running ? 1 : 0.5;
+      clock.text = String(info.seconds);
+      clock.style.fill = timeColor;
+      timeLeft.clear().roundRect(-76, 22, 152, 10, 5).fill(urgent ? 0x6d1420 : 0x40324f);
+      if (info.seconds > 0) {
+        timeLeft.roundRect(-76, 22, Math.max(10, 152 * Math.min(1, info.seconds / (showdown ? SHOWDOWN_SECONDS : TURN_SECONDS))), 10, 5).fill(timeColor);
+      }
 
       energyText.text = `${mine.energy}/${mine.flipped}`;
       energyLabel.position.set(energyText.x + energyText.width + 9, 29);
@@ -226,6 +238,11 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
     },
     refuse(text: string) { refusal.text = text; refusalTime = 2.4; },
     tick(dt: number) {
+      // one beat per second, as the number changes
+      sinceSecond += dt;
+      const beat = urgent ? Math.max(0, 1 - sinceSecond / 0.8) ** 2 : 0;
+      alarm.alpha = urgent ? 0.45 + 0.55 * beat : 0;
+      timer.scale.set(CALM ? 1 : 1 + 0.16 * beat);
       bannerTime = Math.max(0, bannerTime - dt);
       banner.alpha = Math.min(1, bannerTime * 3);
       banner.scale.set(1 + Math.max(0, bannerTime - 1.3) * 1.5);

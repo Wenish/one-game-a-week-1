@@ -25,7 +25,7 @@ import type { Target } from "./lobby.js";
 import { createMenu } from "./menu.js";
 import { createScene } from "./scene.js";
 import { createShowdownPanel } from "./showdown.js";
-import { COLORS, label, sideColor } from "./theme.js";
+import { ALARM_SECONDS, COLORS, label, sideColor } from "./theme.js";
 import { createTooltip } from "./widgets.js";
 
 const client = new ColyseusSDK<typeof server>(endpoint);
@@ -270,7 +270,7 @@ async function main() {
   }
   function showTurn() {
     const mine = canAct();
-    deckView.setStatus(`${mine ? "Your move" : "Their move"} · ${room.state.seconds}s`, sideColor(mine));
+    deckView.setStatus(`${mine ? "Your move" : "Their move"} · ${room.state.seconds}s`, room.state.seconds < ALARM_SECONDS ? COLORS.danger : sideColor(mine));
   }
   const showdownPanel = createShowdownPanel(tooltip, art);
   hud.root.addChildAt(showdownPanel.root, 0);

@@ -3,7 +3,11 @@ import { Text, type TextStyleOptions } from "pixi.js";
 export const COLORS = {
   space: 0x0b1026, table: 0x3a2a3f, lamp: 0xffb866, pink: 0xff5fa2, teal: 0x3de0d0, text: 0xfff3e0,
   panel: 0x1c1530, line: 0x5b4866, muted: 0xc4b3bf, danger: 0xff7a6b,
+  /** Time is running out. Redder than their pink, so the two can't be confused. */
+  alarm: 0xe3202f,
 };
+/** The clock turns red and pulsates below this many seconds. */
+export const ALARM_SECONDS = 10;
 /** Yours is always teal and theirs is always pink. */
 export const sideColor = (mine: boolean) => (mine ? COLORS.teal : COLORS.pink);
 

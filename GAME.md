@@ -64,6 +64,8 @@ The first version is built. "Later" lists what isn't yet.
 4. Moving onto a moon with enemies is an attack. It starts a showdown there at once; afterwards your turn goes on, so you can play cards or attack again.
 5. End the turn: you capture the moons you stand on.
 
+**Clock** (asked for by endel): a panel under the main button with the seconds left in large digits and a bar, teal on your move and pink on theirs. Below 10 seconds it turns red and pulsates once per second, on both players' moves and in showdowns too. For people whose system asks for less motion only the color pulsates. It's dimmed while a clash plays out.
+
 **Showdown** (asked for by wenish, after Riftbound's): the turn's clock stops and each decision gets 15 seconds.
 - The attacker starts with **focus**. Until they pass or play a Trick, they can drag in more ready monsters to attack together.
 - Whoever has focus plays a Showdown Trick or passes, which hands focus over. Two passes in a row with no Tricks waiting start the clash.
