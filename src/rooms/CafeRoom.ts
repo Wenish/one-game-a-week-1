@@ -196,7 +196,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
       side.rematch = false;
       if (side.bot) {
         // a new player's starter deck meets another one, a real collection meets the best cards
-        const strong = this.decks[1 - seat].filter((id) => CARDS[id].rarity === "rare").length > 2;
+        const strong = this.decks[1 - seat].filter((id) => ["rare", "super"].includes(CARDS[id].rarity)).length > 2;
         const planets = choosePlanets([...side.planets]);
         this.decks[seat] = strong ? buildDeck(planets, Math.random) : starterDeck(planets);
       }

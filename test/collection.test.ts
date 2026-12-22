@@ -4,7 +4,7 @@ import { loadProfile, playerOf, updateProfile } from "../src/profiles.js";
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import { CARDS, PLANET_IDS, type PlanetId } from "../src/shared/cards.js";
 import {
-  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, SPARE_COINS, STAMPS, START_COINS, autoDeck, freshProfile, openBooster, payMatch,
+  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, SPARE_COINS, STAMPS, SUPER_CHANCE, START_COINS, autoDeck, freshProfile, openBooster, payMatch,
   planetsOf, starterDeck, whyNotAdd, whyNotDeck, type OwnProfile,
 } from "../src/shared/collection.js";
 import { savePlayer } from "../src/storage.js";
@@ -28,7 +28,7 @@ describe("collecting", () => {
     const owned: Record<string, number> = {};
     for (let i = 0; i < 60; i++) {
       const pulls = openBooster("mosshara", owned, Math.random);
-      assert.deepStrictEqual(pulls.map(({ card }) => CARDS[card].rarity), BOOSTER);
+      assert.deepStrictEqual(pulls.map(({ card }) => CARDS[card].rarity === "super" ? "rare" : CARDS[card].rarity), BOOSTER);
       for (const { card, coins } of pulls) {
         assert.ok(owned[card] <= COPIES);
         const missing = (c: { id: string }) => (owned[c.id] ?? 0) < COPIES;
@@ -38,7 +38,16 @@ describe("collecting", () => {
       }
     }
     assert.ok(BOOSTER.reduce((sum, rarity) => sum + SPARE_COINS[rarity], 0) < BOOSTER_PRICE);
-    assert.strictEqual(Object.keys(owned).length, Object.keys(CARDS).length - 4, "all but the café's own monsters");
+    assert.strictEqual(Object.keys(owned).filter((id) => CARDS[id].rarity !== "super").length, Object.keys(CARDS).length - 5, "all but the café's own monsters");
+  });
+
+  it("puts a super rare in a booster with luck, until both copies are found", () => {
+    const owned: Record<string, number> = {};
+    const last = (random: number) => openBooster("cindra", owned, () => random).at(-1).card;
+    assert.strictEqual(CARDS[last(SUPER_CHANCE)].rarity, "rare");
+    assert.deepStrictEqual([last(0), last(0)], ["cafe-lotus", "cafe-lotus"]);
+    assert.strictEqual(CARDS[last(0)].rarity, "rare");
+    assert.strictEqual(owned["cafe-lotus"], COPIES);
   });
 
   it("only takes decks of owned cards, two planets and two copies", () => {

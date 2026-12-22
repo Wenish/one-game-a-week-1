@@ -112,6 +112,9 @@ void main() {
   vec3 shine = foil(vP);
   c += shine * (1.0 - c * 0.6);
 
+#ifdef SUPER
+  c = goldLines(c, edge, smoothing);
+#else
   // a bevelled metal frame, with colors running along it
   float along = dot(vP, vec2(0.8, 0.55)) + dot(uTilt, vec2(0.9, 0.7));
   float bevel = clamp(-edge / 0.058, 0.0, 1.0);
@@ -119,6 +122,7 @@ void main() {
   vec3 metal = mix(TRIM * 0.42, mix(TRIM, vec3(1), 0.35), 0.25 + 0.75 * gleam) * (0.7 + 0.5 * sin(bevel * 3.14));
   metal += (rainbow(along * 0.8) - 0.4) * 0.28 + glitter(vP, 26.0) * 0.8;
   c = mix(c, metal, ramp(-smoothing, smoothing, window));
+#endif
 
   // the picture stands in front of the frame. Flat ones are cut from thick card
   if (uThick > 0.0) {
@@ -136,6 +140,9 @@ void main() {
   float slope = subject(spot + vec2(0.05, 0.05) * (uTilt + vec2(-0.6, -0.8)), 2.5).a;
   c = c * (1.0 - figure.a) + figure.rgb * (1.0 + 0.25 * dot(uTilt, vec2(-0.5, -0.5)));
   c += figure.a * ((1.0 - slope) * TRIM * 0.9 + shine * 0.22);
+#ifdef SUPER
+  c += figure.a * polish(spot, figure.rgb);
+#endif
 
   c += front() * ramp(0.62, 0.2, vP.y);
   vec4 text = texture(uFront, vP / (CARD * 2.0) + 0.5);
@@ -151,6 +158,8 @@ void main() {
 /**
  * One world per rare card. Each has a frame color (TRIM) and three functions: scene() is what's behind the
  * window, foil() the pattern pressed into the surface, front() what floats between the card and you.
+ * A super rare starts with "#define SUPER": its picture fills the whole card. It has two more functions: goldLines()
+ * draws the lines at the edge instead of the metal frame, and polish() is the light on what stands in the window.
  */
 const WORLDS: Record<string, string> = {
   // Kiln Drake: the inside of a furnace, and dragon scales
@@ -840,6 +849,105 @@ vec3 front() {
   vec2 f = abs(fract(q) - 0.3 - 0.4 * hash2(floor(q) + 5.0));
   float star = 0.0035 / (f.x * f.y + 0.0016) * ramp(0.17, 0.0, f.x + f.y);
   return vec3(1.0, 0.82, 0.5) * min(star, 1.0) * step(0.55, h) * (0.6 + 0.4 * sin(uTime * 1.3 + h * 40.0)) + vec3(1.0, 0.8, 0.5) * motes(at(-0.25), 3.6, vec2(0.05, -0.08), 0.06);
+}
+`,
+
+  // Dark Space Lotus: a black hole bending the stars, lotuses of light opening out of it, and a foil that splits light
+  "cafe-lotus": `
+#define SUPER
+const vec3 TRIM = vec3(1.0, 0.78, 0.42);
+/** Distance to the outline of a lotus with this many petals, below 0 inside. */
+float bloom(vec2 q, float petals, float size) {
+  float a = atan(q.y, q.x) / TAU * petals;
+  float across = abs(fract(a) - 0.5) * 2.0;
+  return length(q) - size * (0.62 + 0.38 * pow(1.0 - across, 0.7));
+}
+vec3 scene() {
+  // stars and gas far away, dragged around the hole
+  vec2 q = at(4.4) - MID;
+  float r = length(q);
+  vec2 bent = turn(1.1 / (r + 0.35) + uTime * 0.03) * q * (1.0 - 0.3 / (r * r + 0.45));
+  float gas = fbm(bent * 1.5 + 3.0), wisps = fbm(bent * 3.1 - gas * 1.8 + 9.0);
+  vec3 c = vec3(0.015, 0.006, 0.05);
+  c += mix(vec3(0.3, 0.06, 0.62), vec3(0.85, 0.12, 0.5), ramp(0.35, 0.7, wisps)) * ramp(0.38, 0.8, gas) * 0.85;
+  c += vec3(0.05, 0.5, 0.62) * ramp(0.5, 0.8, wisps) * ramp(0.62, 0.3, gas) * 0.8;
+  c += vec3(0.85, 0.9, 1.0) * (motes(bent, 7.0, vec2(0), 0.1) + motes(bent + 5.0, 12.0, vec2(0), 0.12) * 0.7);
+  // lotuses of light, each opening towards you as the next one starts
+  for (int i = 0; i < 6; i++) {
+    float n = float(i), z = fract(n / 6.0 + uTime * 0.04);
+    vec2 p = turn(n * 0.9 + uTime * 0.05 * (mod(n, 2.0) * 2.0 - 1.0)) * (at(3.6 - z * 3.0) - MID);
+    float d = bloom(p, 12.0, 0.5 + z * 1.75);
+    float fade = ramp(0.0, 0.2, z) * ramp(1.0, 0.6, z);
+    vec3 tone = mix(rainbow(z * 0.8 + n * 0.17 + dot(uTilt, vec2(0.3, 0.2))), vec3(0.75, 0.35, 1.0), 0.45);
+    c *= 1.0 - 0.3 * fade * ramp(0.02, -0.02, d);
+    c += tone * fade * (ramp(0.02, 0.0, abs(d)) * 0.85 + exp(-abs(d) * 11.0) * 0.26);
+  }
+  // the hole, its ring of light, and matter falling in
+  vec2 h = at(2.2) - MID;
+  float away = length(h);
+  vec2 swirl = turn(-1.6 * log(away + 0.1) + uTime * 0.35) * h;
+  float matter = fbm(swirl * 3.0 + 2.0);
+  c += mix(vec3(1.0, 0.72, 0.4), vec3(0.75, 0.15, 0.95), ramp(0.72, 1.25, away)) * ramp(0.35, 0.75, matter) * exp(-abs(away - 0.82) * 4.5) * 1.5;
+  c *= ramp(0.66, 0.74, away);
+  return c + vec3(1.0, 0.9, 0.78) * (ramp(0.022, 0.0, abs(away - 0.735)) + exp(-abs(away - 0.735) * 14.0) * 0.4);
+}
+vec3 foil(vec2 p) {
+  // a mandala in fine lines, and light that splits into its colors as the card leans
+  vec2 q = p - MID;
+  float r = length(q), a = atan(q.y, q.x), lines = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float n = float(i);
+    lines = max(lines, ramp(0.016, 0.003, abs(bloom(turn(n * 0.2618) * q, 12.0, 0.62 + n * 0.36))));
+  }
+  float sweep = dot(uTilt, vec2(2.4, 1.9)) + uTime * 0.16;
+  float fan = pow(abs(cos(a * 1.5 - sweep)), 10.0) + 0.7 * pow(abs(cos(a * 2.5 + sweep * 1.3 + r)), 16.0);
+  float wave = pow(0.5 + 0.5 * sin(r * 5.0 - dot(uTilt, vec2(4.0, 3.2)) - uTime * 0.7), 4.0);
+  vec3 colors = rainbow(r * 1.1 + a / TAU * 2.0 + dot(uTilt, vec2(0.8, 0.6)) - uTime * 0.04);
+  // shards of crushed glass, each with its own color
+  vec2 cell = floor(turn(0.5) * p * 9.0);
+  float lit = pow(0.5 + 0.5 * sin(hash(cell) * TAU + dot(uTilt, hash2(cell + 3.0) * 12.0 - 6.0) + uTime * 0.3), 14.0);
+  vec3 shine = colors * (fan * 0.34 + wave * 0.12) * ramp(0.25, 0.8, r);
+  shine += rainbow(hash(cell + 8.0) + dot(uTilt, vec2(0.6))) * lit * 0.26;
+  shine += mix(TRIM, colors, 0.4) * lines * (0.16 + 0.85 * wave + fan * 0.5);
+  return shine + mix(vec3(1), colors, 0.35) * (glitter(p, 21.0) + glitter(p + 3.0, 34.0) * 0.8);
+}
+vec3 goldLines(vec3 c, float edge, float smoothing) {
+  // two gold lines, a chain of petals between them and a lotus in each corner
+  vec2 q = abs(vP), corner = vec2(1.0, 1.38667) - 0.1 - q;
+  float along = q.x > q.y - 0.38667 ? vP.y : vP.x;
+  float chain = abs(edge + 0.052) - 0.017 * abs(sin(along * 22.0));
+  float line = min(abs(edge + 0.026) - 0.007, min(abs(edge + 0.078) - 0.004, abs(chain) - 0.002));
+  float leaf = atan(corner.y, corner.x) / 1.5708;
+  float size = 0.27 * (0.55 + 0.45 * abs(sin(leaf * 3.0 * 3.14159)));
+  float inner = step(0.0, min(corner.x, corner.y));
+  // the cost sits in the top left corner
+  float ornament = min(abs(length(corner) - size), abs(length(corner) - size * 0.62)) - 0.004;
+  if (inner > 0.5 && (vP.x > 0.0 || vP.y > 0.0)) { line = min(line, ornament); }
+  float run = atan(vP.y, vP.x) / TAU + dot(uTilt, vec2(0.16, 0.12));
+  float gleam = pow(0.5 + 0.5 * sin(run * TAU * 3.0 - uTime * 0.8), 5.0);
+  vec3 gold = mix(TRIM * 0.62, vec3(1.0, 0.95, 0.8), gleam) + (rainbow(run * 3.0) - 0.4) * 0.16;
+  c *= 1.0 - 0.6 * ramp(-0.1, -0.06, edge);
+  c += TRIM * exp(-max(line, 0.0) * 45.0) * (0.12 + gleam * 0.4);
+  return mix(c, gold, ramp(smoothing, -smoothing * 0.5, line));
+}
+vec3 polish(vec2 p, vec3 color) {
+  float light = dot(color, vec3(0.35, 0.45, 0.2));
+  float band = pow(0.5 + 0.5 * sin(dot(p, vec2(5.0, 3.5)) + light * 6.0 + dot(uTilt, vec2(5.0, 4.0)) - uTime * 0.6), 3.0);
+  return rainbow(light * 1.5 + dot(p, vec2(0.7, 0.9)) + dot(uTilt, vec2(0.7, 0.5))) * (0.05 + band * 0.34);
+}
+vec3 front() {
+  // petals of light and stars rising out of the flower
+  vec2 q = at(-0.55) * 1.6 + vec2(sin(uTime * 0.4) * 0.2, uTime * 0.17);
+  vec2 cell = floor(q), h = hash2(cell);
+  vec2 f = turn(h.x * TAU + uTime * (h.y - 0.5)) * (fract(q) - 0.3 - 0.4 * h);
+  float d = length(vec2(abs(f.x) + 0.06, f.y)) - 0.12;
+  float some = step(0.5, hash(cell + 4.4));
+  vec3 c = rainbow(h.x + dot(uTilt, vec2(0.6)) + f.y * 2.0) * (ramp(0.012, 0.0, d) * 0.3 + ramp(0.014, 0.0, abs(d)) * 0.7) * some;
+  vec2 s = at(-0.8) * 1.5 + vec2(uTime * 0.04, 0);
+  vec2 g = abs(fract(s) - 0.3 - 0.4 * hash2(floor(s) + 5.0));
+  float star = min(0.003 / (g.x * g.y + 0.0014), 1.0) * ramp(0.2, 0.0, g.x + g.y);
+  c += vec3(1.0, 0.92, 0.85) * star * step(0.5, hash(floor(s) + 2.2)) * (0.55 + 0.45 * sin(uTime * 1.7 + hash(floor(s)) * 40.0));
+  return c + vec3(0.8, 0.5, 1.0) * motes(at(-0.3), 3.4, vec2(0.04, -0.25), 0.07);
 }
 `,
 };

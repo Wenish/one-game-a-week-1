@@ -358,6 +358,20 @@ describe("rules", () => {
     assert.match(whyNot(match, 0, { type: "play", card: give(match, 0, "cafe-t1") }), /empty/);
   });
 
+  it("flips a planet with Dark Space Lotus, for energy from the next turn", () => {
+    const match = table();
+    const side = match.sides[0];
+    const { flipped } = side;
+    side.energy = 1;
+    act(match, 0, { type: "play", card: give(match, 0, "cafe-lotus") });
+    assert.strictEqual(side.energy, 0);
+    assert.strictEqual(side.flipped, flipped + 1);
+    for (let i = 0; i < 2; i++) { finishTurn(match); startTurn(match); }
+    assert.strictEqual(side.energy, flipped + 2);
+    side.flipped = 8;
+    assert.match(whyNot(match, 0, { type: "play", card: give(match, 0, "cafe-lotus") }), /flipped/);
+  });
+
   it("clears both moons with Dying Starlight, but not the docks", () => {
     const match = table();
     const star = { type: "play" as const, card: give(match, 0, "vitrix-star") };

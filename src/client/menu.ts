@@ -98,7 +98,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     tile.addChild(back, art, name, keyword);
     tile.position.set(24 + i * (TILE.width + TILE.gap), 56);
     tooltip.attach(tile, () => {
-      if (profile.starter) { return { title: `${PLANETS[id].name} booster`, text: "5 cards: 3 commons, 1 uncommon and 1 rare, with what you're still missing. When this planet has nothing new for you, another planet's card takes its place." }; }
+      if (profile.starter) { return { title: `${PLANETS[id].name} booster`, text: "5 cards: 3 commons, 1 uncommon and 1 rare, with what you're still missing. With luck the rare is a super rare. When this planet has nothing new for you, another planet's card takes its place." }; }
       const { name, style, ability, value } = PLANETS[id];
       const keyword = keywordTerm(ability, value);
       return { title: name, text: `${style}\n${keyword.name}: ${keyword.meaning}` };

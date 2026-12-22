@@ -243,11 +243,13 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
 }
 
 const someOnMoons = (match: Match) => match.monsters.some((m) => m.zone !== DOCK) ? null : "There are no monsters on the moons";
+const unflipped = (match: Match, seat: number) => match.sides[seat].flipped >= PLANET_PILE ? "All your planets are already flipped" : null;
 
 /** What else a Trick needs besides its aim: why it can't be played, or null. Checked again as it leaves the chain. */
 const NEEDS: Record<string, (match: Match, seat: number, target: Monster) => string | null> = {
   "nocthra-t2": (_match, _seat, target) => target.pinned ? "It's already pinned" : null,
-  "mosshara-t3": (match, seat) => match.sides[seat].flipped >= PLANET_PILE ? "All your planets are already flipped" : null,
+  "mosshara-t3": unflipped,
+  "cafe-lotus": unflipped,
   "cafe-t1": (match, seat) => match.sides[seat].deck.length === 0 ? "Your deck is empty" : null,
   "vitrix-star": someOnMoons,
   "vitrix-swap": someOnMoons,
@@ -507,6 +509,7 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
     match.sides[seat].flipped++;
     match.sides[seat].energy++;
   },
+  "cafe-lotus": (match, seat) => { match.sides[seat].flipped++; },
   "nocthra-t2": (_match, _seat, target) => pin(target),
   "cafe-t1": (match, seat) => { look(match, seat, LOOK_CARDS); },
   "nocthra-t3": (match, seat, _target, moon) => { match.moons[moon].shadow |= 1 << seat; },

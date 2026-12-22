@@ -4,7 +4,7 @@ export type Ability = "ambush" | "drift" | "grow" | "shell" | "formation" | "shi
 /** With the ones that are done to monsters. */
 export type Keyword = Ability | "boost" | "surge" | "weaken" | "pin" | "ready";
 export type CardType = "monster" | "trick" | "gear";
-export type Rarity = "common" | "uncommon" | "rare";
+export type Rarity = "common" | "uncommon" | "rare" | "super";
 /** What a card is dropped on. "table" needs no aim. */
 export type Aim = "table" | "ally" | "enemy" | "enemyOnMoon" | "moon";
 
@@ -180,6 +180,11 @@ gear("nocthra", "Obsidian Shell");
 list.push({
   id: "cafe-t1", name: "Stacked Coffee", century: 1, type: "trick", cost: 1, power: 0, rarity: "rare", aim: "table",
   trigger: "played", effect: "Look at your top 3 cards. Keep 1, the others go to the bottom.",
+});
+
+list.push({
+  id: "cafe-lotus", name: "Dark Space Lotus", century: 1, type: "trick", cost: 1, power: 0, rarity: "super", aim: "table",
+  trigger: "played", effect: "Flip 1 extra planet. It gives energy from your next turn.",
 });
 
 /** The café's own monsters. Everyone starts with two of each, to fill the gaps until better cards come. */

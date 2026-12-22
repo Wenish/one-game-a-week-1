@@ -26,8 +26,8 @@ The first version is built. "Later" lists what isn't yet.
 
 **Collecting** (asked for by endel): every card is something you own, and your deck is made of those. All numbers are in `src/shared/collection.ts`.
 - **Start:** pick two planets at the cashier for a free starter deck: two of each of their 1st century commons and of the café's own monsters, 20 cards. You also have 200 coins, enough for two boosters. Whoever sits down without a deck plays with a borrowed starter deck of two random planets.
-- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 42 boosters complete everything.
-- **Single cards** can be bought in the deck browser: 30, 60 or 120 coins by rarity, for the one you're after.
+- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. In 8 of 100 the rare is a **super rare** instead, until you have both copies. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 42 boosters complete everything but the super rares.
+- **Single cards** can be bought in the deck browser: 30, 60 or 120 coins by rarity (500 for a super rare), for the one you're after.
 - **Coins:** 50 for beating a player, 20 for losing to one, 30 and 10 against a bot, and 60 more for the first win of the day (UTC). That's more for playing with people, and something for everyone.
 - **Stamp card:** each finished match is a stamp, won or lost, and 5 are a free booster.
 - A match pays only who stays until the end and made at least 3 plays or moves. Leaving pays nothing.
@@ -210,8 +210,9 @@ Effect wording: start with a verb (Deal, Destroy, Draw, Give, Pin, Ready, Send, 
 **Café cards** belong to no planet and go with every deck, on top of the two planet colors:
 - **The café's own monsters** (common): Sugar Mouse (cost 2, Power 3), Teapot Pup (3, 4), Croissant Ram (5, 6) and Cake Colossus (6, 7). Everyone has two of each from the start and no booster holds them. They're plain on purpose: they fill a deck until something better comes.
 - **Stacked Coffee** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
+- **Dark Space Lotus** (super rare Trick, cost 1; asked for by wenish as "flips 1 moon", built as a planet, because planets are what flips in this game): flip 1 extra planet. Its energy comes from your next turn on, unlike Moonbloom's. Bots never have it.
 
-The full decks of bots and balance runs are 25 random cards of two planets and Stacked Coffee, at most two copies of each, on a curve of costs and with up to 9 Tricks and Gear where possible (`buildDeck`).
+The full decks of bots and balance runs are 25 random cards of two planets and Stacked Coffee, never super rares, at most two copies of each, on a curve of costs and with up to 9 Tricks and Gear where possible (`buildDeck`).
 
 Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`, with `<games> <card id> [cost]` for what one card is worth, and with `<games> cards` for all of them).
 
@@ -223,7 +224,7 @@ Also in: bot, rematch button (the other player starts) and a 3-second finisher. 
 
 ## Later, in order
 1. ELO, shown with each guest's name in the café. Bot games don't change it.
-2. Cosmetic super rares: a small chance in every booster, and something to collect once everything else is complete.
+2. More super rares, also cosmetic ones: something to collect once everything else is complete.
 3. Trading table: both players confirm.
 4. Team tables, 2v2 to 4v4, with teams acting together.
 
@@ -247,7 +248,7 @@ Asked for by wenish:
 
 **Light and camera (match):** Warm lamp overhead, pink and teal rim lights, a window showing stars and the orbited planet. Fixed camera, 50° down, 40° field of view. The finisher swings low, freezes the winning monster in speed lines, then bursts the moon in its color.
 
-**Assets:** Everything is made in code: meshes from primitives (`src/client/models.ts`), card art from layered shapes, gradients and photos of those same models (`src/client/cardArt.ts`). Commons are framed, uncommons get metallic trim, rares are holo windows (below). Super rares later add animated edge-to-edge art and fine gold lines.
+**Assets:** Everything is made in code: meshes from primitives (`src/client/models.ts`), card art from layered shapes, gradients and photos of those same models (`src/client/cardArt.ts`). Commons are framed, uncommons get metallic trim, rares are holo windows (below). Super rares have animated edge-to-edge art and fine gold lines instead of a frame.
 
 **Rare cards** (asked for by wenish): each is a window into its own small world, with a shader of its own (`src/client/foil.ts`).
 - The card leans in perspective with the mouse and sways a little by itself, less for people whose system asks for less motion. Touchscreens only get the sway.
@@ -275,3 +276,4 @@ Asked for by wenish:
 | Moonlit Invitation | arches leading to the moon | damask |
 | Nebula Ferryman | a river that mirrors a nebula | moonlight on water |
 | Stacked Coffee | cream turning into a galaxy | record grooves and glitter |
+| Dark Space Lotus (super rare) | a black hole bending the stars, lotuses of light opening out of it, a lotus of black glass in front | a mandala in gold lines, splitting light and crushed glass |

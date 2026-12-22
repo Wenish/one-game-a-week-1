@@ -612,6 +612,21 @@ const MODELS: Record<string, Part[]> = {
     ...pair((s) => ["box", 0x4a2a1c, [s * 0.22, 0.07, 0.06], [0.26, 0.15, 0.38]]),
   ],
 
+  "cafe-lotus": [ // a lotus of black glass, its petals edged with light, around a star
+    ...[[9, 1.32, 0.74, 0.3], [8, 0.92, 0.7, 0.28], [7, 0.6, 0.52, 0.22]].flatMap(([count, lean, long, wide], ring) =>
+      Array.from({ length: count }, (_, i): Part[] => {
+        const a = ((i + ring * 0.5) / count) * Math.PI * 2;
+        const at = (reach: number, up: number): [number, number, number] =>
+          [-Math.sin(lean) * Math.cos(a) * reach, 0.14 + ring * 0.02 + Math.cos(lean) * reach + up, Math.sin(lean) * Math.sin(a) * reach];
+        return [
+          ["ball", [0x140a30, 0x1c0e44, 0x2a1466][ring], at(long * 0.56, 0), [0.07, long, wide], [0, a, lean]],
+          ["ball", [0xff5fa2, 0xb56bff, 0x7fe8ff][ring], at(long * 0.575, -0.012), [0.035, long * 1.05, wide * 1.13], [0, a, lean], 1.1],
+        ];
+      }).flat()),
+    ["gem", 0xfff3e0, [0, 0.57, 0], [0.17, 0.26, 0.17], undefined, 2.2],
+    ["hoop", 0xffb866, [0, 0.3, 0], [1.5, 1.5, 1.5], [0.12, 0, 0.16], 1.6],
+  ],
+
   // Gear
   "cindra-g": [ // a kettle with rocket flames
     ["ball", 0xd9432c, [0, 0.5, 0], [0.66, 0.6, 0.62]],

@@ -258,7 +258,13 @@ export function createCardArt(app: Application) {
     const root = new Container();
     const { color, name: planetName } = card.planet ? PLANETS[card.planet] : { color: COLORS.lamp, name: "Café" };
     const dark = mix(color, COLORS.space, 0.78);
-    if (hasFoil(card.id)) {
+    if (card.rarity === "super") {
+      // no panel: the picture goes on underneath and only darkens, inside the gold lines
+      root.addChild(new Graphics().roundRect(14, 222, CARD_WIDTH - 28, CARD_HEIGHT - 236, 14).fill(new FillGradient({
+        type: "linear", start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: "local",
+        colorStops: [{ offset: 0, color: "rgba(8,4,20,0)" }, { offset: 0.17, color: "rgba(8,4,20,0.74)" }, { offset: 1, color: "rgba(8,4,20,0.8)" }],
+      })));
+    } else if (hasFoil(card.id)) {
       root.addChild(new Graphics().roundRect(9, 236, CARD_WIDTH - 18, CARD_HEIGHT - 245, 17).fill({ color: COLORS.panel, alpha: 0.84 }));
     } else {
       const trim = card.rarity === "common" ? gradient([mix(color, COLORS.panel, 0.45), mix(color, COLORS.panel, 0.6)])

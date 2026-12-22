@@ -8,6 +8,8 @@ import { Button } from "./widgets.js";
 
 const PACK = { width: 250, height: 350 };
 const FLIP_SECONDS = 0.38;
+/** The glow around a super rare. */
+const VOID = 0xb56bff;
 
 /** A booster's wrapper, around its middle. */
 export function drawPack(g: Graphics, planet: PlanetId, scale = 1) {
@@ -78,10 +80,11 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
     if (slot.turned) { return; }
     slot.turned = true;
     const { rarity } = CARDS[slot.card];
-    const color = rarity === "common" ? COLORS.text : colorOf(CARDS[slot.card]);
-    burst(slot.root.x, slot.root.y, color, rarity === "rare" ? 90 : rarity === "uncommon" ? 26 : 8, rarity === "rare" ? 560 : 260);
+    const color = rarity === "common" ? COLORS.text : rarity === "super" ? VOID : colorOf(CARDS[slot.card]);
+    if (rarity === "super") { title.text = "A super rare!"; burst(slot.root.x, slot.root.y, COLORS.lamp, 160, 900); }
+    burst(slot.root.x, slot.root.y, color, rarity === "super" ? 160 : rarity === "rare" ? 90 : rarity === "uncommon" ? 26 : 8, rarity === "super" || rarity === "rare" ? 560 : 260);
     if (slots.every((s) => s.turned)) {
-      title.text = "Added to your collection";
+      if (rarity !== "super") { title.text = "Added to your collection"; }
       buttons();
     }
   }
@@ -133,7 +136,7 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
       slots = pulls.map(({ card, coins }, i) => {
         const node = new Container({ eventMode: "static", cursor: "pointer" });
         const { rarity } = CARDS[card];
-        const back = cardBack(from, rarity === "rare" ? COLORS.lamp : null);
+        const back = cardBack(from, rarity === "super" ? VOID : rarity === "rare" ? COLORS.lamp : null);
         const front = new Container({ visible: false });
         front.addChild(art.view(card));
         const badge = new Container({ visible: false, position: { x: 0, y: CARD_HEIGHT / 2 + 26 } });
@@ -183,7 +186,8 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
         front.scale.set(Math.max(0.02, wide) * grown, grown);
         back.scale.set(Math.max(0.02, wide) * grown, grown);
         badge.visible = flip === 1;
-        if (front.visible && CARDS[slot.card].rarity === "rare") {
+        const { rarity } = CARDS[slot.card];
+        if (front.visible && (rarity === "rare" || rarity === "super")) {
           rays.visible = true;
           rays.clear();
           const reach = CARD_HEIGHT * node.scale.y * 1.15;
@@ -191,7 +195,7 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
             const a = (i / 14) * Math.PI * 2 + (calm ? 0 : time * 0.25);
             rays.poly([node.x, node.y, node.x + Math.cos(a - 0.09) * reach, node.y + Math.sin(a - 0.09) * reach, node.x + Math.cos(a + 0.09) * reach, node.y + Math.sin(a + 0.09) * reach]);
           }
-          rays.fill({ color: colorOf(CARDS[slot.card]), alpha: 0.26 });
+          rays.fill({ color: rarity === "super" ? VOID : colorOf(CARDS[slot.card]), alpha: rarity === "super" ? 0.45 : 0.26 });
         }
       }
       sparks.clear();

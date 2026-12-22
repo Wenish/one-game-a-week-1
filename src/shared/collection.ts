@@ -31,10 +31,12 @@ export const COINS = { win: 50, botWin: 30, loss: 20, botLoss: 10, firstWin: 60 
 /** Cards played or monsters moved in a match before it pays, so sitting there isn't worth anything. */
 export const MIN_ACTIONS = 3;
 /** Buying the one card you're after. */
-export const CARD_PRICE: Record<Rarity, number> = { common: 30, uncommon: 60, rare: 120 };
+export const CARD_PRICE: Record<Rarity, number> = { common: 30, uncommon: 60, rare: 120, super: 500 };
 /** What a third copy turns into. A whole booster of them has to stay below its price. */
-export const SPARE_COINS: Record<Rarity, number> = { common: 10, uncommon: 20, rare: 30 };
+export const SPARE_COINS: Record<Rarity, number> = { common: 10, uncommon: 20, rare: 30, super: 60 };
 export const BOOSTER: Rarity[] = ["common", "common", "common", "uncommon", "rare"];
+/** How often a booster's rare is a super rare instead, until you have every copy of those. */
+export const SUPER_CHANCE = 0.08;
 
 export const NAME_LENGTH = { min: 3, max: 20 }, PASSWORD_LENGTH = { min: 8, max: 100 };
 
@@ -107,9 +109,9 @@ function pickDeck(ids: string[]): string[] {
   return [...deck, ...rest].slice(0, DECK_MAX);
 }
 
-/** A full deck of any cards of two planets but the café's own monsters, for bots and balance runs. */
+/** A full deck of any cards of two planets but the café's own monsters, for bots and balance runs. Super rares are only for who finds them. */
 export function buildDeck(planets: PlanetId[], random: () => number): string[] {
-  const pool = all.filter((card) => !isHouse(card) && (!card.planet || planets.includes(card.planet))).flatMap((card) => [card.id, card.id]);
+  const pool = all.filter((card) => !isHouse(card) && card.rarity !== "super" && (!card.planet || planets.includes(card.planet))).flatMap((card) => [card.id, card.id]);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -117,7 +119,7 @@ export function buildDeck(planets: PlanetId[], random: () => number): string[] {
   return pickDeck(pool);
 }
 
-const RARITIES: Rarity[] = ["rare", "uncommon", "common"];
+const RARITIES: Rarity[] = ["super", "rare", "uncommon", "common"];
 
 /** A good deck of two planets from the cards someone owns, the rarest first, filled up with café monsters where it's short. */
 export function autoDeck(owned: Record<string, number>, planets: PlanetId[]): string[] {
@@ -139,7 +141,7 @@ export function autoDeck(owned: Record<string, number>, planets: PlanetId[]): st
 /** One card from a booster. `coins` is what it turned into when it was a third copy, else 0. */
 export interface Pull { card: string; coins: number; }
 
-/** What a planet's booster can hold. The café's rare is in all of them. */
+/** What a planet's booster can hold. The café's rare and super rare are in all of them. */
 export const boosterPool = (planet: PlanetId, rarity: Rarity) =>
   all.filter((card) => card.rarity === rarity && (card.planet === planet || (!card.planet && !isHouse(card))));
 
@@ -148,9 +150,11 @@ export const boosterPool = (planet: PlanetId, rarity: Rarity) =>
  * a missing card of another planet instead. So a third copy only comes up when someone has every card of its rarity.
  */
 export function openBooster(planet: PlanetId, owned: Record<string, number>, random: () => number): Pull[] {
-  return BOOSTER.map((rarity) => {
+  const isMissing = (card: Card) => (owned[card.id] ?? 0) < COPIES;
+  return BOOSTER.map((slot) => {
+    const lucky = slot === "rare" && random() < SUPER_CHANCE && boosterPool(planet, "super").some(isMissing);
+    const rarity = lucky ? "super" : slot;
     const pool = boosterPool(planet, rarity);
-    const isMissing = (card: Card) => (owned[card.id] ?? 0) < COPIES;
     let missing = pool.filter(isMissing);
     if (!missing.length) { missing = PLANET_IDS.flatMap((id) => boosterPool(id, rarity)).filter(isMissing); }
     const from = missing.length ? missing : pool;
