@@ -1,0 +1,208 @@
+import { Container, Graphics } from "pixi.js";
+import { CARDS, PLANETS, colorOf, type PlanetId } from "../shared/cards.js";
+import type { Pull } from "../shared/collection.js";
+import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
+import { drawPlanet } from "./menu.js";
+import { COLORS, label } from "./theme.js";
+import { Button } from "./widgets.js";
+
+const PACK = { width: 250, height: 350 };
+const FLIP_SECONDS = 0.38;
+
+/** A booster's wrapper, around its middle. */
+export function drawPack(g: Graphics, planet: PlanetId, scale = 1) {
+  const { color } = PLANETS[planet];
+  const w = PACK.width * scale, h = PACK.height * scale, crimp = 22 * scale;
+  g.roundRect(-w / 2, -h / 2, w, h, 10 * scale).fill(0x2a2040).stroke({ width: 5 * scale, color });
+  g.rect(-w / 2, -h / 2 + crimp, w, h - crimp * 2).fill({ color, alpha: 0.32 });
+  for (const y of [-h / 2 + crimp / 2, h / 2 - crimp / 2]) {
+    for (let x = -w / 2 + 10 * scale; x < w / 2 - 4 * scale; x += 11 * scale) { g.rect(x, y - crimp * 0.32, 4 * scale, crimp * 0.64).fill({ color, alpha: 0.8 }); }
+  }
+  for (const [x, y, r] of [[-86, -96, 4], [78, -112, 6], [96, 40, 4], [-94, 62, 6], [-46, 118, 4], [60, 108, 5]]) { g.star(x * scale, y * scale, 4, r * 2 * scale, r * 0.7 * scale).fill(COLORS.text); }
+  drawPlanet(g, planet, 0, -8 * scale, 66 * scale, 9 * scale);
+  g.poly([-w / 2 + 26 * scale, -h / 2 + crimp, -w / 2 + 66 * scale, -h / 2 + crimp, w / 2 - 80 * scale, h / 2 - crimp, w / 2 - 120 * scale, h / 2 - crimp]).fill({ color: 0xffffff, alpha: 0.09 });
+}
+
+function cardBack(planet: PlanetId, glow: number | null) {
+  const g = new Graphics();
+  if (glow !== null) { for (let i = 3; i > 0; i--) { g.roundRect(-CARD_WIDTH / 2 - i * 9, -CARD_HEIGHT / 2 - i * 9, CARD_WIDTH + i * 18, CARD_HEIGHT + i * 18, 24 + i * 9).fill({ color: glow, alpha: 0.2 }); } }
+  g.roundRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 24).fill(COLORS.panel).stroke({ width: 10, color: PLANETS[planet].color, alignment: 1 });
+  g.roundRect(-CARD_WIDTH / 2 + 24, -CARD_HEIGHT / 2 + 24, CARD_WIDTH - 48, CARD_HEIGHT - 48, 14).stroke({ width: 3, color: COLORS.line });
+  g.circle(0, 0, 74).fill(COLORS.lamp).circle(30, -20, 64).fill(COLORS.panel).star(38, -24, 5, 22, 10).fill(COLORS.lamp);
+  return g;
+}
+
+interface Slot { card: string; root: Container; back: Graphics; front: Container; badge: Container; flip: number; turned: boolean; hovered: boolean; }
+interface Spark { x: number; y: number; vx: number; vy: number; life: number; color: number; size: number; }
+
+/** Opening a booster: tear the pack, then turn its cards over one by one, the rare last. */
+export function createBooster(art: CardArt, actions: { again(planet: PlanetId): void; done(): void }) {
+  const root = new Container({ visible: false, eventMode: "static" });
+  root.on("pointerdown", (e) => e.stopPropagation());
+  const dim = new Graphics();
+  const title = label("", 32, { fontWeight: "900" });
+  title.anchor.set(0.5);
+  const rays = new Graphics({ visible: false });
+  const pack = new Graphics({ eventMode: "static", cursor: "pointer" });
+  const cards = new Container();
+  const sparks = new Graphics({ eventMode: "none" });
+  const again = new Button("Open another", 260, 60, "primary", () => { if (planet) { actions.again(planet); } });
+  const done = new Button("Done", 180, 48, "quiet", () => { hide(); actions.done(); });
+  root.addChild(dim, title, rays, pack, cards, sparks, again, done);
+
+  let planet: PlanetId | null = null;
+  let slots: Slot[] = [];
+  let flying: Spark[] = [];
+  let sealed = true;
+  let more = false;
+  let time = 0;
+  /** Counts down from 1 as the wrapper bursts. */
+  let tear = 0;
+  let size = { width: 1280, height: 720 };
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function burst(x: number, y: number, color: number, count: number, force: number) {
+    for (let i = 0; i < (calm ? count / 4 : count); i++) {
+      const angle = Math.random() * Math.PI * 2, speed = force * (0.3 + Math.random());
+      flying.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 0.6 + Math.random() * 0.5, color: Math.random() < 0.4 ? COLORS.text : color, size: 2 + Math.random() * 5 });
+    }
+  }
+  function open() {
+    if (!sealed) { return; }
+    sealed = false;
+    tear = 1;
+    burst(size.width / 2, size.height * 0.46, PLANETS[planet].color, 60, 420);
+    title.text = "Turn them over";
+  }
+  function turn(slot: Slot) {
+    if (slot.turned) { return; }
+    slot.turned = true;
+    const { rarity } = CARDS[slot.card];
+    const color = rarity === "common" ? COLORS.text : colorOf(CARDS[slot.card]);
+    burst(slot.root.x, slot.root.y, color, rarity === "rare" ? 90 : rarity === "uncommon" ? 26 : 8, rarity === "rare" ? 560 : 260);
+    if (slots.every((s) => s.turned)) {
+      title.text = "Added to your collection";
+      buttons();
+    }
+  }
+  function buttons() {
+    const all = !sealed && slots.every((s) => s.turned);
+    again.visible = all && more;
+    done.visible = all;
+    done.set("Done", true, more ? "quiet" : "primary");
+  }
+  function hide() { root.visible = false; }
+  pack.on("pointertap", open);
+
+  function layout(width: number, height: number) {
+    size = { width, height };
+    if (!root.visible) { return; }
+    dim.clear().rect(0, 0, width, height).fill({ color: COLORS.space, alpha: 0.86 });
+    title.position.set(width / 2, Math.max(36, height * 0.09));
+    pack.position.set(width / 2, height * 0.46);
+    // five in a row, or three over two where it's narrow
+    const rows = width > height ? [5] : [3, 2];
+    const room = height * 0.7 - 20;
+    const scale = Math.min(0.72, (width - 40) / rows[0] / (CARD_WIDTH + 26), room / rows.length / (CARD_HEIGHT + 60));
+    let i = 0;
+    rows.forEach((count, row) => {
+      for (let n = 0; n < count; n++, i++) {
+        const slot = slots[i];
+        if (!slot) { continue; }
+        slot.root.scale.set(scale);
+        slot.root.position.set(width / 2 + (n - (count - 1) / 2) * (CARD_WIDTH + 26) * scale, height * 0.46 + (row - (rows.length - 1) / 2) * (CARD_HEIGHT + 60) * scale);
+      }
+    });
+    again.position.set(width / 2 - 130, height - 128);
+    done.position.set(width / 2 - 90, height - 60);
+  }
+
+  return {
+    root,
+    isOpen: () => root.visible,
+    show(from: PlanetId, pulls: Pull[], owned: Record<string, number>, canOpenMore: boolean) {
+      for (const child of cards.removeChildren()) { child.destroy({ children: true }); }
+      planet = from;
+      more = canOpenMore;
+      sealed = true;
+      flying = [];
+      tear = 0;
+      title.text = `${PLANETS[from].name} booster`;
+      pack.clear();
+      drawPack(pack, from);
+      slots = pulls.map(({ card, coins }, i) => {
+        const node = new Container({ eventMode: "static", cursor: "pointer" });
+        const { rarity } = CARDS[card];
+        const back = cardBack(from, rarity === "rare" ? COLORS.lamp : null);
+        const front = new Container({ visible: false });
+        front.addChild(art.view(card));
+        const badge = new Container({ visible: false, position: { x: 0, y: CARD_HEIGHT / 2 + 26 } });
+        // the same card can come twice in one booster
+        const copy = (owned[card] ?? 0) - pulls.slice(i + 1).filter((later) => later.card === card && !later.coins).length;
+        const text = label(coins ? `Spare: +${coins} coins` : copy > 1 ? "2nd copy" : "New!", 30, { fontWeight: "900", fill: coins ? COLORS.lamp : copy > 1 ? COLORS.text : COLORS.teal });
+        text.anchor.set(0.5);
+        badge.addChild(new Graphics().roundRect(-text.width / 2 - 20, -24, text.width + 40, 48, 24).fill(COLORS.panel).stroke({ width: 3, color: COLORS.line }), text);
+        node.addChild(back, front, badge);
+        const slot: Slot = { card, root: node, back, front, badge, flip: 0, turned: false, hovered: false };
+        node.on("pointertap", () => turn(slot));
+        node.on("pointerover", () => { slot.hovered = true; if (slot.turned) { cards.setChildIndex(node, slots.length - 1); } });
+        node.on("pointerout", () => { slot.hovered = false; });
+        cards.addChild(node);
+        return slot;
+      });
+      root.visible = true;
+      buttons();
+      layout(size.width, size.height);
+    },
+    hide,
+    /** What Enter and Space do: open it, turn the next card, then the main button. */
+    press() {
+      if (sealed) { return open(); }
+      const next = slots.find((s) => !s.turned);
+      if (next) { turn(next); } else if (more) { actions.again(planet); } else { hide(); actions.done(); }
+    },
+    layout,
+    tick(dt: number) {
+      if (!root.visible) { return; }
+      time += dt;
+      tear = Math.max(0, tear - dt * 3.5);
+      pack.visible = sealed || tear > 0;
+      pack.alpha = sealed ? 1 : tear;
+      pack.scale.set(sealed ? 1 + Math.sin(time * 3) * (calm ? 0 : 0.015) : 1 + (1 - tear) * 0.5);
+      pack.rotation = sealed && !calm ? Math.sin(time * 1.7) * 0.025 : 0;
+      cards.visible = !sealed;
+      cards.alpha = 1 - tear;
+      rays.visible = false;
+      for (const slot of slots) {
+        if (slot.turned) { slot.flip = Math.min(1, slot.flip + dt / FLIP_SECONDS); }
+        const { flip, front, back, badge, root: node } = slot;
+        const wide = Math.abs(Math.cos(flip * Math.PI));
+        front.visible = flip > 0.5;
+        back.visible = !front.visible;
+        const grown = slot.hovered ? 1.05 : 1;
+        front.scale.set(Math.max(0.02, wide) * grown, grown);
+        back.scale.set(Math.max(0.02, wide) * grown, grown);
+        badge.visible = flip === 1;
+        if (front.visible && CARDS[slot.card].rarity === "rare") {
+          rays.visible = true;
+          rays.clear();
+          const reach = CARD_HEIGHT * node.scale.y * 1.15;
+          for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * Math.PI * 2 + (calm ? 0 : time * 0.25);
+            rays.poly([node.x, node.y, node.x + Math.cos(a - 0.09) * reach, node.y + Math.sin(a - 0.09) * reach, node.x + Math.cos(a + 0.09) * reach, node.y + Math.sin(a + 0.09) * reach]);
+          }
+          rays.fill({ color: colorOf(CARDS[slot.card]), alpha: 0.26 });
+        }
+      }
+      sparks.clear();
+      flying = flying.filter((s) => (s.life -= dt) > 0);
+      for (const s of flying) {
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vy += 260 * dt;
+        s.vx *= 1 - 1.5 * dt;
+        sparks.star(s.x, s.y, 4, s.size * 1.6, s.size * 0.5).fill({ color: s.color, alpha: Math.min(1, s.life * 2.5) });
+      }
+    },
+  };
+}

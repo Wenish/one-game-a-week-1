@@ -3,7 +3,7 @@ import {
 } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
 import { Application, Point } from "pixi.js";
-import { CARDS, PLANETS } from "../shared/cards.js";
+import { CARDS, PLANETS, colorOf } from "../shared/cards.js";
 import { MOONS, PLANET_PILE } from "../shared/constants.js";
 import { DOCK, at, other, type Match, type Monster } from "../shared/rules.js";
 import { createLobby } from "./lobby.js";
@@ -12,7 +12,7 @@ import { COLORS, sideColor } from "./theme.js";
 
 const TABLE = { width: 4, depth: 2.6 };
 const MOON_X = [-0.95, 0.95];
-const HEIGHT_BY_COST: Record<number, number> = { 1: 0.32, 2: 0.38, 4: 0.48, 6: 0.6 };
+const HEIGHT_BY_COST: Record<number, number> = { 1: 0.32, 2: 0.38, 3: 0.43, 4: 0.48, 5: 0.54, 6: 0.6 };
 
 interface Piece {
   node: Container3D;
@@ -203,7 +203,7 @@ export async function createScene() {
   }
 
   function explode({ node, height, monster }: Piece) {
-    const { color } = PLANETS[CARDS[monster.card].planet];
+    const color = colorOf(CARDS[monster.card]);
     burst(new Vector3().copyFrom(node.position).add({ x: 0, y: height / 2, z: 0 }), color, 14 + Math.round(height * 24), 1.6, near(monster.owner) * 0.4);
     ripple(node.position, color, 0.9 + height);
     shake = Math.min(1, shake + 0.25);
@@ -379,7 +379,7 @@ export async function createScene() {
       const hero = team.find((m) => m.zone === match.winMoon) ?? team[0];
       if (!hero || !pieces.has(hero.id)) { return; }
       mode = "finisher";
-      const color = PLANETS[CARDS[hero.card].planet].color;
+      const color = colorOf(CARDS[hero.card]);
       finisher = { focus: new Vector3().copyFrom(pieces.get(hero.id).target), moon: hero.zone, color, time: 0, burst: false };
     },
     /** 0 to 1 while speed lines should show. */

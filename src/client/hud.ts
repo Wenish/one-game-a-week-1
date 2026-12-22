@@ -94,7 +94,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   const help = new Button("?", 44, 44, "quiet", () => {});
   tooltip.attach(help, () => ({ title: "How to play", text: HOW_TO }));
   const cards = new Button("Deck", 80, 44, "quiet", actions.browse);
-  tooltip.attach(cards, () => ({ title: "Your deck", text: "Look through your cards and those of every planet. The turn's clock keeps running." }));
+  tooltip.attach(cards, () => ({ title: "Your deck", text: "Look through your deck and your collection. The turn's clock keeps running." }));
   let leaveArmed = 0;
   const leave = new Button("Leave", 92, 44, "quiet", () => {
     if (leaveArmed > 0) { leaveArmed = 0; leave.set("Leave"); actions.leave(); } else { leaveArmed = 3; leave.set("Sure?"); }
@@ -118,10 +118,14 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
     text.position.set(230, y);
   }
   const rematch = new Button("Rematch", 260, 64, "primary", actions.rematch);
-  rematch.position.set(100, 142);
+  /** What the match paid. */
+  const reward = label("", 18, { fill: COLORS.lamp, fontWeight: "800", align: "center", lineHeight: 25 });
+  reward.anchor.set(0.5);
+  reward.position.set(230, 158);
+  rematch.position.set(100, 196);
   const change = new Button("Back to the café", 180, 44, "quiet", actions.leave);
-  change.position.set(140, 222);
-  result.addChild(panel(460, 290), verdict, reason, rematch, change);
+  change.position.set(140, 276);
+  result.addChild(panel(460, 344), verdict, reason, reward, rematch, change);
 
   root.addChild(score, turn, energy, deck, theirs, cards, help, leave, refusal, banner, result);
 
@@ -140,7 +144,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       cards.position.set(w - 248, 14);
       refusal.position.set(w / 2, h - 214);
       banner.position.set(w / 2, h * 0.36);
-      result.position.set(narrow ? (w - 460) / 2 : w - 500, narrow ? h * 0.5 : (h - 290) / 2);
+      result.position.set(narrow ? (w - 460) / 2 : w - 500, narrow ? Math.min(h * 0.5, h - 360) : (h - 344) / 2);
     },
 
     update(match: Match, info: Seating, advise: string) {
@@ -194,7 +198,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
         else { energyPips.fill(0x2a2040); }
       }
       deck.text = watching ? `${info.connected[seat] ? "" : "Disconnected\n"}${info.hands[seat]} cards\nDeck ${mine.deck.length}` : `Deck ${mine.deck.length}`;
-      theirs.text = `${info.names[1 - seat]}\n${them.planets.map((id) => PLANETS[id].name).join(" + ")}\n${info.hands[1 - seat]} cards · ${them.flipped} energy`
+      theirs.text = `${info.names[1 - seat]}\n${[...new Set(them.planets)].map((id) => PLANETS[id].name).join(" + ")}\n${info.hands[1 - seat]} cards · ${them.flipped} energy`
         + (info.connected[1 - seat] ? "" : "\nDisconnected. A bot steps in soon");
       advice.text = advise;
 
@@ -214,6 +218,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
     setRematch(waitingFor: string | null) {
       rematch.set(waitingFor ? `Waiting for ${waitingFor}…` : "Rematch", !waitingFor);
     },
+    setReward(text: string) { reward.text = text; },
     say(text: string, color: number) {
       banner.text = text;
       banner.style.fill = color;

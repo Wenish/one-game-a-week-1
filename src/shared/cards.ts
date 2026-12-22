@@ -15,7 +15,7 @@ export interface Card {
   id: string;
   name: string;
   century: Century;
-  /** None for café cards, which go in every deck. */
+  /** None for café cards, which go with every planet. */
   planet?: PlanetId;
   type: CardType;
   cost: number;
@@ -130,6 +130,11 @@ list.push({
   trigger: "played", effect: "Look at your top 3 cards. Keep 1, the others go to the bottom.",
 });
 
+/** The café's own monsters. Everyone starts with two of each, to fill the gaps until better cards come. */
+for (const [cost, power, name] of [[2, 3, "Sugar Mouse"], [3, 4, "Teapot Pup"], [5, 6, "Croissant Ram"], [6, 7, "Cake Colossus"]] as const) {
+  list.push({ id: `cafe-m${cost}`, name, century: 1, type: "monster", cost, power, rarity: "common", aim: "table", effect: "" });
+}
+
 export const CARDS: Record<string, Card> = Object.fromEntries(list.map((card) => [card.id, card]));
 
 /** Less energy than this, and no Trick can be played in a showdown. */
@@ -143,8 +148,11 @@ const sharesCost = (card: Card) =>
 export const copiesOf = (card: Card) =>
   (card.type === "gear" || (card.type === "trick" && card.rarity === "rare") || sharesCost(card) ? 1 : 2);
 
-/** 25 cards for two planets. */
+/** A card's planet color. Café cards have the lamp's. */
+export const colorOf = (card: Card) => (card.planet ? PLANETS[card.planet].color : 0xffb866);
+
+/** The best 25 cards of two planets, for bots and balance runs. */
 export function buildDeck(planets: PlanetId[]): string[] {
-  return list.filter((card) => !card.planet || planets.includes(card.planet))
+  return list.filter((card) => (card.planet ? planets.includes(card.planet) : card.rarity !== "common"))
     .flatMap((card) => Array.from({ length: copiesOf(card) }, () => card.id));
 }

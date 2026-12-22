@@ -1,5 +1,6 @@
-import { Container, Graphics, Rectangle } from "pixi.js";
-import { CARDS, CENTURIES, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, buildDeck, copiesOf, ruleText, type Card, type Century, type PlanetId } from "../shared/cards.js";
+import { Container, Graphics, Rectangle, type Text } from "pixi.js";
+import { CARDS, CENTURIES, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, ruleText, type Card, type Century, type PlanetId } from "../shared/cards.js";
+import { CARD_PRICE, COPIES, DECK_MAX, DECK_MIN, autoDeck, copiesIn, freshProfile, mainPlanets, planetsOf, whyNotAdd, whyNotDeck, type OwnProfile } from "../shared/collection.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt, type CardView } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
 import { COLORS, label } from "./theme.js";
@@ -9,7 +10,7 @@ type Tab = "mine" | "cafe" | PlanetId;
 const TABS: Tab[] = ["mine", ...PLANET_IDS, "cafe"];
 const EDGE = 24;
 const SIDE = 276;
-const BIG = 0.82;
+const BIG = 0.72;
 const TYPES = ["monster", "trick", "gear"];
 
 /** A small switch: one of a row is on. */
@@ -63,11 +64,18 @@ function tabIcon(tab: Tab) {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+export interface DeckActions {
+  /** A finished deck to play with from now on. */
+  save(deck: string[]): void;
+  buy(card: string): void;
+  say(text: string, color: number): void;
+}
+
 /**
- * The deck browser: your own deck, each planet's and the café's, filtered by century. It opens over the café,
- * the cashier or a match. `change` is null where the deck can't be changed.
+ * Your deck and your collection: the cards of each planet and the café, with how many you own, filtered by century.
+ * On the café floor you build your deck here. During a match, or while watching one, it's only for reading.
  */
-export function createDeckView(art: CardArt) {
+export function createDeckView(art: CardArt, actions: DeckActions) {
   const root = new Container({ visible: false, eventMode: "static" });
   // nothing underneath may react
   root.on("pointerdown", (e) => e.stopPropagation());
@@ -89,17 +97,40 @@ export function createDeckView(art: CardArt) {
   const meaning = label("", 15, { fontWeight: "600", wordWrap: true, wordWrapWidth: SIDE, lineHeight: 20 });
   const status = label("", 18, { fontWeight: "800" });
   status.anchor.set(0.5);
-  let onChange: (() => void) | null = null;
-  const change = new Button("Change planets", SIDE, 44, "quiet", () => { hide(); onChange?.(); });
+  // changing the deck
+  const tools = new Container();
+  const less = new Button("−", 60, 44, "quiet", () => change(-1));
+  const more = new Button("+", 60, 44, "quiet", () => change(1));
+  const amount = label("", 17, { fontWeight: "800", align: "center" });
+  amount.anchor.set(0.5);
+  const buy = new Button("", SIDE, 44, "quiet", () => {
+    // twice, because coins are gone for good
+    if (sure === selected) { sure = ""; actions.buy(selected); } else { sure = selected; }
+    refresh();
+  });
+  const auto = new Button("Build it for me", 172, 44, "quiet", () => edit(autoDeck(profile.cards, mainPlanets(profile.cards, draft))));
+  const clear = new Button("Clear", 96, 44, "quiet", () => edit([]));
+  tools.addChild(less, more, amount, buy, auto, clear);
+  const refusal = label("", 15, { fill: COLORS.danger, align: "center", wordWrap: true, wordWrapWidth: SIDE });
+  refusal.anchor.set(0.5, 1);
   const done = new Button("Done", SIDE, 58, "primary", hide);
 
   let tab: Tab = "mine";
   let century: Century | null = null;
-  let planets: PlanetId[] = [];
+  let profile: OwnProfile = { ...freshProfile(), account: null };
+  /** The deck being built. It stays here, unsaved, while it can't be played yet. */
+  let draft: string[] = [];
+  let dirty = false;
+  /** The deck of the match being played, or null outside of one. */
+  let playing: string[] | null = null;
+  let editable = false;
+  /** The card that a second press on Buy pays for. */
+  let sure = "";
   let pile: number | null = null;
-  let selected = "";
+  /** The card shown large, and the one clicked last: pointing at others only shows them for a moment. */
+  let selected = "", pinned = "";
   let size = { width: 1280, height: 720 };
-  let cards: { card: Card; node: Container; sprite: CardView; blank: Graphics; glow: Graphics; hovered: boolean; scale: number }[] = [];
+  let cards: { card: Card; node: Container; sprite: CardView; blank: Graphics; glow: Graphics; hovered: boolean; scale: number; count: Text; badge: Graphics }[] = [];
 
   const tabs = TABS.map((id) => ({
     id,
@@ -110,8 +141,30 @@ export function createDeckView(art: CardArt) {
     id,
     chip: createChip(id === null ? "All" : id.name, COLORS.lamp, () => { century = id?.id ?? null; fill(); }),
   }));
-  page.addChild(back, ...tabs.map(({ chip }) => chip.root), title, summary, centuryName, ...centuries.map(({ chip }) => chip.root), empty, grid, big, facts, meaning, status, change, done);
+  page.addChild(back, ...tabs.map(({ chip }) => chip.root), title, summary, centuryName, ...centuries.map(({ chip }) => chip.root), empty, grid, big, facts, meaning, status, tools, refusal, done);
   root.addChild(dim, page);
+
+  const deck = () => playing ?? draft;
+  const sorted = (list: Card[]) => list.sort((a, b) => a.cost - b.cost || TYPES.indexOf(a.type) - TYPES.indexOf(b.type));
+
+  /** Changes the deck being built, and saves it whenever it can be played. */
+  function edit(next: string[]) {
+    draft = next;
+    dirty = whyNotDeck(draft, profile.cards) !== null;
+    if (!dirty) { profile.deck = [...draft]; actions.save(draft); }
+    refusal.text = "";
+    if (tab === "mine") { fill(); } else { refresh(); }
+  }
+  function change(by: number) {
+    if (by > 0) {
+      const reason = whyNotAdd(draft, selected, profile.cards);
+      if (reason) { refusal.text = reason; return; }
+      edit([...draft, selected]);
+    } else {
+      const i = draft.lastIndexOf(selected);
+      if (i !== -1) { edit(draft.filter((_, n) => n !== i)); }
+    }
+  }
 
   function open(next: Tab) {
     tab = next;
@@ -120,46 +173,81 @@ export function createDeckView(art: CardArt) {
 
   /** Shows the cards of the open tab. */
   function fill() {
-    const all = tab === "mine" ? [...new Set(buildDeck(planets))].map((id) => CARDS[id])
+    const all = tab === "mine" ? [...new Set(deck())].map((id) => CARDS[id])
       : Object.values(CARDS).filter((card) => (tab === "cafe" ? !card.planet : card.planet === tab));
-    const list = all.filter((card) => century === null || card.century === century)
-      .sort((a, b) => a.cost - b.cost || TYPES.indexOf(a.type) - TYPES.indexOf(b.type));
+    const list = sorted(all.filter((card) => century === null || card.century === century));
     for (const { node } of cards) { node.destroy({ children: true }); }
     cards = list.map((card, i) => {
       const node = new Container({ eventMode: "static", cursor: "pointer", alpha: 0, hitArea: new Rectangle(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT) });
       const glow = new Graphics().roundRect(-CARD_WIDTH / 2 - 10, -CARD_HEIGHT / 2 - 10, CARD_WIDTH + 20, CARD_HEIGHT + 20, 32).fill(COLORS.lamp);
       const sprite = art.view();
       sprite.visible = false;
-      const count = new Container({ position: { x: 0, y: CARD_HEIGHT / 2 + 10 } });
-      const number = label(`×${copiesOf(card)}`, 32, { fontWeight: "900" });
-      number.anchor.set(0.5);
-      count.addChild(new Graphics().roundRect(-38, -23, 76, 46, 23).fill(COLORS.panel).stroke({ width: 4, color: COLORS.lamp }), number);
+      const count = label("", 32, { fontWeight: "900" });
+      count.anchor.set(0.5);
+      const badge = new Graphics({ y: CARD_HEIGHT / 2 + 10 });
+      count.y = badge.y;
       const blank = new Graphics().roundRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 24).fill(0x2a2040);
-      node.addChild(glow, blank, sprite, count);
-      const entry = { card, node, sprite, blank, glow, hovered: false, scale: 0.8 - i * 0.02 };
+      node.addChild(glow, blank, sprite, badge, count);
+      const entry = { card, node, sprite, blank, glow, count, badge, hovered: false, scale: 0.8 - i * 0.02 };
       node.on("pointerover", () => { entry.hovered = true; read(card.id); });
-      node.on("pointerout", () => { entry.hovered = false; });
-      node.on("pointertap", () => read(card.id));
+      node.on("pointerout", () => { entry.hovered = false; read(pinned); });
+      node.on("pointertap", () => { pinned = card.id; read(card.id); });
       grid.addChild(node);
       return entry;
     });
     empty.visible = list.length === 0;
-
-    const total = (type?: string) => list.reduce((sum, card) => sum + (!type || card.type === type ? copiesOf(card) : 0), 0);
-    title.text = tab === "cafe" ? "Café cards" : tab !== "mine" ? PLANETS[tab].name
-      : planets.length ? planets.map((id) => PLANETS[id].name).join(" + ") + (planets.length === 1 ? " + a random planet" : "") : "Two random planets";
+    empty.text = tab === "mine" && deck().length === 0 ? (profile.starter ? "An empty deck. Add cards from the other tabs" : "Your free starter deck is waiting at the cashier") : "No cards from this century here yet";
     title.style.fill = tab === "cafe" ? COLORS.lamp : tab === "mine" ? COLORS.teal : PLANETS[tab].color;
-    summary.text = tab === "cafe" ? "In every deck, whatever planets you pick"
-      : tab === "mine" && planets.length < 2 ? (planets.length ? "The other planet is a surprise until you sit down" : "Stacked Coffee is always in. The cashier lets you choose the rest")
-      : [plural(total(), "card"), plural(total("monster"), "monster"), plural(total("trick"), "Trick"), `${total("gear")} Gear`,
-        ...(tab === "mine" && pile !== null ? [`${pile} left to draw`] : [])].join(" · ");
     for (const { id, chip } of tabs) { chip.set(id === tab); }
     for (const { id, chip } of centuries) { chip.set((id?.id ?? null) === century); }
-    read(list.some((card) => card.id === selected) ? selected : list[0]?.id ?? "");
+    if (!list.some((card) => card.id === pinned)) { pinned = list[0]?.id ?? ""; }
+    read(pinned);
+    refresh();
     layout(size.width, size.height);
   }
 
+  /** Everything that depends on what you own and what's in the deck. */
+  function refresh() {
+    const all = deck();
+    const names = planetsOf(all).map((id) => PLANETS[id].name).join(" + ");
+    if (tab === "mine") {
+      const total = (type: string) => all.filter((id) => CARDS[id].type === type).length;
+      title.text = !all.length ? "Your deck" : playing ? names : `${names || "Café"} · ${all.length} cards`;
+      summary.text = all.length === 0 ? "" : !playing && all.length < DECK_MIN ? `${plural(DECK_MIN - all.length, "card")} to go. A deck has ${DECK_MIN} to ${DECK_MAX}`
+        : [...(playing ? [plural(all.length, "card")] : []), plural(total("monster"), "monster"), plural(total("trick"), "Trick"), `${total("gear")} Gear`, ...(pile !== null ? [`${pile} left to draw`] : [])].join(" · ");
+      summary.style.fill = !playing && all.length > 0 && all.length < DECK_MIN ? COLORS.danger : COLORS.muted;
+    } else {
+      const here = Object.values(CARDS).filter((card) => (tab === "cafe" ? !card.planet : card.planet === tab));
+      title.text = tab === "cafe" ? "Café cards" : PLANETS[tab].name;
+      summary.text = `${here.filter((card) => profile.cards[card.id]).length} of ${here.length} found${editable ? ` · Deck ${all.length} of ${DECK_MIN}–${DECK_MAX}` : ""}`;
+      summary.style.fill = COLORS.muted;
+    }
+    for (const { card, count, badge, sprite } of cards) {
+      const own = profile.cards[card.id] ?? 0, used = copiesIn(all, card.id);
+      count.text = tab === "mine" ? `×${used}` : !own ? "Not yet" : editable ? `${used} of ${own}` : `×${own}`;
+      const width = Math.max(76, count.width + 36);
+      badge.clear().roundRect(-width / 2, -23, width, 46, 23).fill(COLORS.panel).stroke({ width: 4, color: tab !== "mine" && !own ? COLORS.line : used ? COLORS.teal : COLORS.lamp });
+      count.style.fill = tab !== "mine" && !own ? COLORS.muted : COLORS.text;
+      sprite.tint = tab !== "mine" && !own ? 0x6a6078 : 0xffffff;
+    }
+
+    tools.visible = editable && profile.starter;
+    const card = CARDS[selected];
+    const own = card ? profile.cards[selected] ?? 0 : 0;
+    less.visible = more.visible = amount.visible = !!card;
+    if (card) {
+      amount.text = own ? `${copiesIn(draft, selected)} in deck\nof ${own} owned` : "Not found yet";
+      less.set("−", copiesIn(draft, selected) > 0);
+      more.set("+", copiesIn(draft, selected) < own);
+      const price = CARD_PRICE[card.rarity];
+      buy.set(profile.coins < price ? `A copy costs ${price} coins` : sure === selected ? `Pay ${price} coins?` : `Buy a copy for ${price} coins`, profile.coins >= price);
+    }
+    auto.visible = clear.visible = tab === "mine";
+    buy.visible = tab !== "mine" && !!card && own < COPIES;
+  }
+
   function read(id: string) {
+    if (selected !== id) { refusal.text = ""; sure = ""; }
     selected = id;
     const card = CARDS[id];
     big.visible = facts.visible = meaning.visible = !!card;
@@ -171,6 +259,7 @@ export function createDeckView(art: CardArt) {
     if (card.type === "gear") { lines.push(`${KEYWORDS[card.keyword].name}. ${ruleText(KEYWORDS[card.keyword])}`); }
     if (card.showdown) { lines.push("Can also be played in a showdown."); }
     meaning.text = lines.join("\n");
+    refresh();
   }
 
   function layout(w: number, h: number) {
@@ -224,22 +313,37 @@ export function createDeckView(art: CardArt) {
     facts.position.set(column, narrow ? top : top + CARD_HEIGHT * BIG + 12);
     meaning.position.set(column, facts.y + 28);
     done.position.set(column, height - EDGE - 58);
-    change.position.set(column, done.y - 54);
+    tools.position.set(column, done.y - 108);
+    more.x = SIDE - 60;
+    amount.position.set(SIDE / 2, 22);
+    buy.y = auto.y = clear.y = 54;
+    clear.x = SIDE - 96;
+    refusal.position.set(column + SIDE / 2, done.y - 112);
     status.position.set(column + SIDE / 2, done.y - 26);
   }
 
-  function hide() { root.visible = false; }
+  function hide() {
+    if (!root.visible) { return; }
+    root.visible = false;
+    if (editable && dirty && draft.length) { actions.say(`Your deck has ${draft.length} cards and needs ${DECK_MIN}. You still play with your last one`, COLORS.danger); }
+  }
 
   return {
     root,
     isOpen: () => root.visible,
-    /** `left` is how many cards are still to be drawn, in a match. */
-    show(deck: PlanetId[], left: number | null, changeDeck: (() => void) | null) {
+    setProfile(next: OwnProfile) {
+      if (next.account !== profile.account) { dirty = false; }
+      profile = next;
+      if (!dirty) { draft = [...profile.deck]; }
+      if (root.visible) { if (tab === "mine") { fill(); } else { refresh(); } }
+    },
+    /** Reads the deck of the match being played, with `left` cards still to be drawn. Without one it's for building. */
+    show(match: { deck: string[]; left: number } | null) {
       root.visible = true;
-      planets = deck;
-      pile = left;
-      onChange = changeDeck;
-      change.visible = changeDeck !== null;
+      playing = match?.deck ?? null;
+      const left = pile = match?.left ?? null;
+      editable = match === null;
+      refusal.text = sure = "";
       done.set(left === null ? "Done" : "Back to the table");
       status.text = "";
       century = null;

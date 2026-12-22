@@ -1,6 +1,7 @@
 import assert from "assert";
 import { nextAction } from "../src/shared/bot.js";
 import { CARDS, CENTURIES, PLANET_IDS, TRIGGERS, buildDeck, ruleText } from "../src/shared/cards.js";
+import { starterDeck } from "../src/shared/collection.js";
 import { DOCK, act, activeSeat, clash, createMatch, finishTurn, movesLeft, passThrough, powerOf, startTurn, whyNot, type Match } from "../src/shared/rules.js";
 
 /** A match on seat 0's turn with plenty of energy and empty hands. */
@@ -137,7 +138,7 @@ describe("rules", () => {
   it("writes every effect as a trigger, then what happens", () => {
     const names = Object.values(TRIGGERS).map(({ name }) => name).join("|");
     for (const card of Object.values(CARDS)) {
-      if (card.type === "monster" && card.cost === 1) { assert.strictEqual(card.trigger, undefined); continue; }
+      if (card.type === "monster" && (card.cost === 1 || !card.planet)) { assert.strictEqual(card.trigger, undefined); continue; }
       assert.match(ruleText(card), new RegExp(`^(${names}): [A-Z].*\\.$`), card.name);
     }
   });
@@ -331,7 +332,7 @@ describe("rules", () => {
   it("always ends when two bots play", () => {
     for (let n = 0; n < 20; n++) {
       const pairs = [[PLANET_IDS[n % 4], PLANET_IDS[(n + 1) % 4]], [PLANET_IDS[(n + 2) % 4], PLANET_IDS[(n + 3) % 4]]];
-      const match = createMatch(pairs, pairs.map(buildDeck), n % 2);
+      const match = createMatch(pairs, pairs.map((pair) => (n % 3 ? buildDeck : starterDeck)(pair)), n % 2);
       while (match.winner === -1) {
         assert.ok(match.round < 25);
         startTurn(match);

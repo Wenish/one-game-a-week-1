@@ -1,6 +1,9 @@
 import { Room, matchMaker, type Client } from "colyseus";
 import type { CafeRoom } from "./CafeRoom.js";
 import { GuestState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
+import { AccountError, loadProfile, login, logout, playerOf, register, updateProfile } from "../profiles.js";
+import { BOOSTER_PRICE, CARD_PRICE, COPIES, DECK_MAX, isCard, isPlanet, openBooster, starterDeck, whyNotDeck, type Profile, type Pull } from "../shared/collection.js";
+import { CARDS } from "../shared/cards.js";
 import { activeSeat } from "../shared/rules.js";
 import { GUEST_NAMES, LOBBY_CLIENTS, TABLES, chairSpot, cleanChat, clearSpot, step, writePreview, type Walker } from "../shared/lobby.js";
 
@@ -23,6 +26,10 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   state = createLobbyState();
 
   private walkers = new Map<string, Walker>();
+  /** Whose profile each guest has, by session. Never in the state: it works like a password. */
+  private players = new Map<string, string>();
+  /** Guests waiting for an answer about their account. */
+  private atDoor = new Set<string>();
   /** Until when each guest has used up what they may say. */
   private chatted = new Map<string, number>();
   /** The CafeRoom at each table, "" when free. */
@@ -43,13 +50,13 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     },
     /** Sit down at a table, or at whichever suits when none is given. Answers "seat" or "refused". */
     sit: (client: Client, data: any) => {
-      const { ticket, planets } = data ?? {};
+      const { ticket } = data ?? {};
       const table = Number.isInteger(data?.table) && data.table in TABLES ? data.table as number : null;
       this.enqueue(async () => {
         const guest = this.state.guests.get(client.sessionId);
         if (!guest || guest.table !== -1 || guest.away) { return; }
         try {
-          client.send("seat", { ticket, reservation: await this.seat(guest, table, planets) });
+          client.send("seat", { ticket, reservation: await this.seat(client.sessionId, guest, table) });
         } catch {
           this.stand(client.sessionId);
           client.send("refused", { ticket, reason: "That table was just taken" });
@@ -86,6 +93,64 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       if (guest) { guest.typing = on === true; }
     },
     stand: (client: Client) => this.enqueue(() => this.stand(client.sessionId)),
+
+    /** Asked for once the client listens to messages. */
+    profile: (client: Client) => this.sendProfile(client),
+    /** The free cards for two planets, once. */
+    starter: (client: Client, data: any) => {
+      const planets = Array.isArray(data?.planets) ? [...new Set(data.planets)].filter(isPlanet) : [];
+      if (planets.length !== 2) { return; }
+      this.change(client, (profile) => {
+        if (profile.starter) { return "You already have your starter deck"; }
+        profile.starter = true;
+        profile.deck = starterDeck(planets);
+        for (const id of profile.deck) { profile.cards[id] = Math.min(COPIES, (profile.cards[id] ?? 0) + 1); }
+      });
+    },
+    /** Opens a planet's booster: a free one if there is one, else for coins. Answers "booster". */
+    booster: (client: Client, data: any) => {
+      const planet = data?.planet;
+      if (!isPlanet(planet)) { return; }
+      let pulls: Pull[];
+      const done = this.change(client, (profile) => {
+        if (!profile.starter) { return "Take your free starter deck first"; }
+        if (profile.packs > 0) { profile.packs--; } else if (profile.coins >= BOOSTER_PRICE) { profile.coins -= BOOSTER_PRICE; } else { return "Not enough coins"; }
+        pulls = openBooster(planet, profile.cards, Math.random);
+        for (const { coins } of pulls) { profile.coins += coins; }
+      });
+      if (done) { client.send("booster", { planet, pulls }); }
+    },
+    /** Buys one copy of a card. */
+    buy: (client: Client, data: any) => {
+      const id = data?.card;
+      if (!isCard(id)) { return; }
+      this.change(client, (profile) => {
+        if (!profile.starter) { return "Take your free starter deck first"; }
+        if ((profile.cards[id] ?? 0) >= COPIES) { return `${COPIES} copies are all you can use`; }
+        if (profile.coins < CARD_PRICE[CARDS[id].rarity]) { return "Not enough coins"; }
+        profile.coins -= CARD_PRICE[CARDS[id].rarity];
+        profile.cards[id] = (profile.cards[id] ?? 0) + 1;
+      });
+    },
+    deck: (client: Client, data: any) => {
+      const deck = data?.cards;
+      if (!Array.isArray(deck) || deck.length > DECK_MAX || !deck.every(isCard)) { return; }
+      this.change(client, (profile) => {
+        const reason = whyNotDeck(deck, profile.cards);
+        if (reason) { return reason; }
+        profile.deck = deck;
+      });
+    },
+    register: (client: Client, data: any) => this.account(client, async () => {
+      const player = this.players.get(client.sessionId);
+      return { player, key: await register(player, data ?? {}) };
+    }),
+    login: (client: Client, data: any) => this.account(client, () => login(data ?? {})),
+    /** `key` is the login to end, `guest` who to be from now on. */
+    logout: (client: Client, data: any) => this.account(client, async () => {
+      logout(data?.key);
+      return { player: playerOf(data?.guest), key: null };
+    }),
   };
 
   onCreate() {
@@ -103,6 +168,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     this.walkers.set(client.sessionId, { x: guest.x, z: guest.z, dx: 0, dz: 0, goal: null });
     if (typeof options?.match === "string") { this.returnToTable(guest, options.match, taken); }
     this.state.guests.set(client.sessionId, guest);
+    this.players.set(client.sessionId, playerOf(options?.key));
   }
 
   onDrop(client: Client, code?: number) {
@@ -116,7 +182,47 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   onLeave(client: Client) {
     this.walkers.delete(client.sessionId);
     this.chatted.delete(client.sessionId);
+    this.players.delete(client.sessionId);
     this.state.guests.delete(client.sessionId);
+  }
+
+  private sendProfile(client: Client) {
+    client.send("profile", loadProfile(this.players.get(client.sessionId)));
+  }
+
+  /** Changes a guest's profile, unless `change` returns why not. Either way they're told what they have now. */
+  private change(client: Client, change: (profile: Profile) => string | void): boolean {
+    const player = this.players.get(client.sessionId);
+    if (!player) { return false; }
+    let reason: string | void;
+    try {
+      updateProfile(player, (profile) => {
+        reason = change(profile);
+        if (reason) { throw reason; } // nothing gets saved
+      });
+    } catch (e) {
+      if (e !== reason) { throw e; }
+    }
+    if (reason) { client.send("denied", reason); }
+    this.sendProfile(client);
+    return !reason;
+  }
+
+  /** Changes who a guest is. Answers "account" with their new key, or with what went wrong. */
+  private async account(client: Client, enter: () => Promise<{ player: string; key: string | null }>) {
+    const id = client.sessionId;
+    if (!this.players.has(id) || this.atDoor.has(id)) { return; }
+    this.atDoor.add(id);
+    try {
+      const { player, key } = await enter();
+      if (this.players.has(id)) { this.players.set(id, player); }
+      client.send("account", { key, profile: loadProfile(player) });
+    } catch (e) {
+      if (!(e instanceof AccountError)) { console.error("account:", (e as Error).message); }
+      client.send("account", { error: e instanceof AccountError ? e.message : "That didn't work. Try again" });
+    } finally {
+      this.atDoor.delete(id);
+    }
   }
 
   private enqueue(job: () => void | Promise<void>) {
@@ -147,12 +253,12 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     Object.assign(guest, chairSpot(table, guest.chair));
   }
 
-  private async seat(guest: GuestState, wanted: number | null, planets: unknown) {
+  private async seat(sessionId: string, guest: GuestState, wanted: number | null) {
     this.watchTables();
     const find = (status: string) => this.state.tables.findIndex((t, i) => t.status === status && this.sitters(i).length < 2);
     let table = wanted ?? find("waiting");
     if (table === -1) { table = find("free"); }
-    const options = { planets, name: guest.name };
+    const options = { name: guest.name, player: this.players.get(sessionId) };
     if (table === -1) {
       guest.away = true;
       return matchMaker.joinOrCreate("cafe", options);

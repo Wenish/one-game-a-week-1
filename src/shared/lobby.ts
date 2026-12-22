@@ -61,7 +61,7 @@ export interface Preview {
   hands: number[];
   /** The chair holding each moon, or -1. */
   moons: number[];
-  /** `zone` is a moon, or -1 for the dock. */
+  /** `zone` is a moon, or -1 for the dock. `planet` is one past the last for café monsters. */
   pieces: { chair: number; zone: number; planet: number; cost: number }[];
 }
 
@@ -71,7 +71,7 @@ export function writePreview({ sides, moons, monsters }: Match, chairOf: (seat: 
   return [
     ...hands,
     ...moons.map(({ holder }) => holder === -1 ? 0 : chairOf(holder) + 1),
-    ...monsters.flatMap((m) => [chairOf(m.owner) * 3 + m.zone + 1, PLANET_IDS.indexOf(CARDS[m.card].planet), CARDS[m.card].cost]),
+    ...monsters.flatMap((m) => [chairOf(m.owner) * 3 + m.zone + 1, CARDS[m.card].planet ? PLANET_IDS.indexOf(CARDS[m.card].planet) : PLANET_IDS.length, CARDS[m.card].cost]),
   ].join("");
 }
 

@@ -23,8 +23,10 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
 - Save what has to last (scores, coins, unlocks) with `src/storage.ts`, a SQLite file that survives deploys.
   Nothing else on disk is writable. Save when it changes, not on shutdown.
   - Real players' data is in there: new code has to read what older versions saved. Never drop or reset it.
-  - There are no accounts. Have the client keep a random id in `localStorage` and send it when joining. It works
-    like a password, so never put it in the room state or show it to other players.
+  - Everyone has a profile (coins, cards, deck), read and changed only through `src/profiles.ts`. The client's key in
+    `localStorage` works like a password and so does the player id made from it: never put either in the room state,
+    a message to others or a log. Accounts are a name and a password, hashed. Never ask for an email or other personal data.
+  - New fields go in `freshProfile()` in `src/shared/collection.ts`: older profiles get its default.
 - Don't commit secrets, and don't make the server call other services or run what players send it.
 - Files in `.github/workflows` can't be changed from here; a push that touches them is rejected.
 
@@ -34,7 +36,7 @@ The client draws with **PixiJS 3D** (`@pixi/3d`), and `pixi.js` for the HUD and 
   of it (run `pnpm install` first). The library is new, and unlike both Three.js and the old `pixi3d` package.
 - `src/client/lobby.ts` is the walkable café (its room is `LobbyRoom`, its layout and walking `src/shared/lobby.ts`),
   `scene.ts` the 3D match table and the camera, `models.ts` the monsters, `cardArt.ts` the card pictures, `foil.ts` the shaders of rare cards, `hud.ts`,
-  `menu.ts` and `choice.ts` (pick a card) and `deckView.ts` (the deck browser) the screens, `chat.ts` the café's text field, and `index.ts` connects them to the room and handles dragging.
+  `menu.ts` (with the cashier's shop), `choice.ts` (pick a card), `deckView.ts` (deck and collection) and `booster.ts` (opening one) the screens, `account.ts` the login form, `chat.ts` the café's text field, and `index.ts` connects them to the room and handles dragging.
 - Use another renderer only if the design in `GAME.md` says so. A 2D game can use `pixi.js` alone.
 
 ## Art

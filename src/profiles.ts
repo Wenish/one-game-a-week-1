@@ -1,0 +1,122 @@
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { NAME_LENGTH, PASSWORD_LENGTH, freshProfile, isCard, type OwnProfile, type Profile } from "./shared/collection.js";
+import { db, loadPlayer, savePlayer } from "./storage.js";
+
+/*
+ * Everyone has a profile, saved under a player id that never leaves the server. The client holds a secret key:
+ * a guest's is made by the browser, and an account's is handed out on login. Only hashes of keys are stored.
+ * Creating an account gives the guest's own profile a name and a password, so nothing collected gets lost.
+ */
+const accountByName = db.prepare("SELECT * FROM accounts WHERE key = ?");
+const accountByPlayer = db.prepare("SELECT name FROM accounts WHERE player = ?");
+const addAccount = db.prepare("INSERT INTO accounts (key, name, player, salt, hash) VALUES (?, ?, ?, ?, ?)");
+const sessionPlayer = db.prepare("SELECT player FROM sessions WHERE key = ?");
+const addSession = db.prepare("INSERT INTO sessions (key, player) VALUES (?, ?)");
+const dropSession = db.prepare("DELETE FROM sessions WHERE key = ?");
+/** An account stays logged in on its latest 10 browsers. */
+const trimSessions = db.prepare("DELETE FROM sessions WHERE player = ?1 AND rowid NOT IN (SELECT rowid FROM sessions WHERE player = ?1 ORDER BY rowid DESC LIMIT 10)");
+
+const digest = (key: string) => createHash("sha256").update(key).digest("hex");
+
+/** Whose key this is. One that isn't a login is a guest's. Without a key it's a guest nobody can come back as. */
+export function playerOf(key: unknown): string {
+  const hash = digest(typeof key === "string" && key.length >= 20 && key.length <= 100 ? key : randomBytes(24).toString("hex"));
+  return (sessionPlayer.get(hash)?.player as string | undefined) ?? hash;
+}
+
+export function loadProfile(player: string): OwnProfile {
+  const profile: Profile = { ...freshProfile(), ...loadPlayer<Partial<Profile>>(player) };
+  // cards can be taken out of the game
+  profile.deck = profile.deck.filter(isCard);
+  return { ...profile, account: (accountByPlayer.get(player)?.name as string | undefined) ?? null };
+}
+
+/** Changes a profile and saves it, all at once. Returns what `change` does. */
+export function updateProfile<T>(player: string, change: (profile: Profile) => T): T {
+  const { account, ...profile } = loadProfile(player);
+  const result = change(profile);
+  savePlayer(player, profile);
+  return result;
+}
+
+// ---------------------------------------------------------------- accounts
+
+/** Something to tell the player. */
+export class AccountError extends Error {}
+
+/** 16 MB and a fraction of a second each, so they're done one at a time. */
+let hashing: Promise<unknown> = Promise.resolve();
+let queued = 0;
+function hashPassword(password: string, salt: Buffer): Promise<Buffer> {
+  if (queued >= 20) { throw new AccountError("Too many people at the door. Try again in a moment"); }
+  queued++;
+  const job = hashing.then(() => new Promise<Buffer>((resolve, reject) => {
+    scrypt(password.normalize("NFKC"), salt, 32, { N: 2 ** 14, r: 8, p: 5, maxmem: 2 ** 26 }, (e, hash) => { if (e) { reject(e); } else { resolve(hash); } });
+  })).finally(() => { queued--; });
+  hashing = job.catch(() => {});
+  return job;
+}
+
+/** Wrong passwords per account name, and until when it takes no more. */
+const failures = new Map<string, { count: number; until: number }>();
+const MAX_FAILURES = 5, LOCK_MS = 60_000;
+
+const nameKey = (name: string) => name.normalize("NFKC").toLowerCase();
+
+function read(name: unknown, password: unknown): { name: string; password: string } {
+  if (typeof name !== "string" || !/^[\p{L}\p{N}_-]+$/u.test(name.trim()) || name.trim().length < NAME_LENGTH.min || name.trim().length > NAME_LENGTH.max) {
+    throw new AccountError(`A name has ${NAME_LENGTH.min} to ${NAME_LENGTH.max} letters or digits`);
+  }
+  if (typeof password !== "string" || password.length < PASSWORD_LENGTH.min || password.length > PASSWORD_LENGTH.max) {
+    throw new AccountError(`A password has at least ${PASSWORD_LENGTH.min} characters`);
+  }
+  return { name: name.trim(), password };
+}
+
+/** Logs in this browser: the key it has to keep. */
+function startSession(player: string): string {
+  const key = randomBytes(32).toString("hex");
+  addSession.run(digest(key), player);
+  trimSessions.run(player);
+  return key;
+}
+
+/** Turns a guest into an account, with everything they have. Returns their new key. */
+export async function register(player: string, data: { name?: unknown; password?: unknown }): Promise<string> {
+  const { name, password } = read(data.name, data.password);
+  if (accountByPlayer.get(player)) { throw new AccountError("You're logged in already"); }
+  if (accountByName.get(nameKey(name))) { throw new AccountError("That name is taken"); }
+  const salt = randomBytes(16);
+  const hash = await hashPassword(password, salt);
+  try {
+    addAccount.run(nameKey(name), name, player, salt.toString("hex"), hash.toString("hex"));
+  } catch {
+    throw new AccountError("That name was just taken"); // someone was faster
+  }
+  return startSession(player);
+}
+
+export async function login(data: { name?: unknown; password?: unknown }): Promise<{ player: string; key: string }> {
+  const { name, password } = read(data.name, data.password);
+  const id = nameKey(name);
+  const failed = failures.get(id);
+  if (failed && failed.count >= MAX_FAILURES) {
+    if (Date.now() < failed.until) { throw new AccountError("Too many wrong passwords. Wait a minute"); }
+    failures.delete(id);
+  }
+  // counted before the slow part, so many at once don't get around it
+  if (failures.size > 5000) { failures.clear(); }
+  failures.set(id, { count: (failures.get(id)?.count ?? 0) + 1, until: Date.now() + LOCK_MS });
+  const account = accountByName.get(id);
+  // a name that doesn't exist takes just as long
+  const hash = await hashPassword(password, Buffer.from((account?.salt as string) ?? "00", "hex"));
+  if (!account || !timingSafeEqual(hash, Buffer.from(account.hash as string, "hex"))) {
+    throw new AccountError("That name and password don't match");
+  }
+  failures.delete(id);
+  return { player: account.player as string, key: startSession(account.player as string) };
+}
+
+export function logout(key: unknown) {
+  if (typeof key === "string") { dropSession.run(digest(key)); }
+}

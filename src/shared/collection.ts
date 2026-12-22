@@ -1,0 +1,137 @@
+import { CARDS, PLANETS, PLANET_IDS, copiesOf, type Card, type PlanetId, type Rarity } from "./cards.js";
+
+/** What each player collects: cards, coins and a deck made of the cards they own. The server keeps it, see `src/profiles.ts`. */
+export interface Profile {
+  coins: number;
+  /** Has picked up the free starter deck. */
+  starter: boolean;
+  /** Copies owned, by card id. Never more than `COPIES`. */
+  cards: Record<string, number>;
+  deck: string[];
+  /** Finished matches since the last free booster. */
+  stamps: number;
+  /** Free boosters not opened yet. */
+  packs: number;
+  /** The day, in UTC, of the last win that paid the daily bonus. */
+  lastWin: string;
+}
+/** What the owner is told: `account` is the name they log in with, or null for a guest. */
+export type OwnProfile = Profile & { account: string | null };
+
+/** The most copies of a card in a deck, so also the most worth owning. */
+export const COPIES = 2;
+export const DECK_MIN = 20, DECK_MAX = 25;
+export const BOOSTER_PRICE = 100;
+/** Enough for two boosters. */
+export const START_COINS = BOOSTER_PRICE * 2;
+/** Finished matches for a free booster. */
+export const STAMPS = 5;
+/** Coins for a finished match. People pay better than bots. */
+export const COINS = { win: 50, botWin: 30, loss: 20, botLoss: 10, firstWin: 60 };
+/** Cards played or monsters moved in a match before it pays, so sitting there isn't worth anything. */
+export const MIN_ACTIONS = 3;
+/** Buying the one card you're after. */
+export const CARD_PRICE: Record<Rarity, number> = { common: 30, uncommon: 60, rare: 120 };
+/** What a third copy turns into. A whole booster of them has to stay below its price. */
+export const SPARE_COINS: Record<Rarity, number> = { common: 10, uncommon: 20, rare: 30 };
+export const BOOSTER: Rarity[] = ["common", "common", "common", "uncommon", "rare"];
+
+export const NAME_LENGTH = { min: 3, max: 20 }, PASSWORD_LENGTH = { min: 8, max: 100 };
+
+export const freshProfile = (): Profile => ({ coins: START_COINS, starter: false, cards: {}, deck: [], stamps: 0, packs: 0, lastWin: "" });
+
+const all = Object.values(CARDS);
+export const isCard = (id: unknown): id is string => typeof id === "string" && Object.hasOwn(CARDS, id);
+export const isPlanet = (id: unknown): id is PlanetId => PLANET_IDS.includes(id as PlanetId);
+/** The café's own monsters: everyone has them from the start, so no booster holds them. */
+const isHouse = (card: Card) => !card.planet && card.rarity === "common";
+
+/** The free cards for two planets: two of each of their commons and of the café's. They're also a deck. */
+export const starterDeck = (planets: PlanetId[]) =>
+  all.filter((card) => card.rarity === "common" && (!card.planet || planets.includes(card.planet))).flatMap((card) => [card.id, card.id]);
+
+export const copiesIn = (deck: string[], id: string) => deck.filter((other) => other === id).length;
+export const planetsOf = (deck: string[]) => PLANET_IDS.filter((id) => deck.some((card) => CARDS[card].planet === id));
+
+/** Why this deck can't be played, in words for the player, or null when it can. */
+export function whyNotDeck(deck: string[], owned: Record<string, number>): string | null {
+  if (planetsOf(deck).length > 2) { return "A deck holds cards of two planets at most"; }
+  for (const id of new Set(deck)) {
+    const count = copiesIn(deck, id);
+    if (count > COPIES) { return `A deck holds ${COPIES} copies of a card at most`; }
+    if (count > (owned[id] ?? 0)) { return `You don't own that many of ${CARDS[id].name}`; }
+  }
+  if (deck.length < DECK_MIN) { return `A deck needs ${DECK_MIN} cards`; }
+  if (deck.length > DECK_MAX) { return `A deck holds ${DECK_MAX} cards at most`; }
+  return null;
+}
+
+/** Why one more of this card can't go into an unfinished deck, or null when it can. */
+export function whyNotAdd(deck: string[], id: string, owned: Record<string, number>): string | null {
+  const planets = planetsOf(deck);
+  const { planet } = CARDS[id];
+  if (!owned[id]) { return "You don't have this card yet"; }
+  if (copiesIn(deck, id) >= COPIES) { return `${COPIES} copies at most`; }
+  if (copiesIn(deck, id) >= owned[id]) { return "You only have one of it"; }
+  if (deck.length >= DECK_MAX) { return `The deck is full: ${DECK_MAX} cards`; }
+  if (planet && planets.length === 2 && !planets.includes(planet)) { return `Two planets at most: ${planets.map((p) => PLANETS[p].name).join(" and ")} are in`; }
+  return null;
+}
+
+/** The two planets this player has the most of, those of the deck first. */
+export function mainPlanets(owned: Record<string, number>, deck: string[]): PlanetId[] {
+  const count = (id: PlanetId) => all.reduce((sum, card) => sum + (card.planet === id ? owned[card.id] ?? 0 : 0), 0);
+  const chosen = planetsOf(deck).slice(0, 2);
+  return [...chosen, ...PLANET_IDS.filter((id) => !chosen.includes(id)).sort((a, b) => count(b) - count(a))].slice(0, 2);
+}
+
+/** A good deck of two planets from the cards someone owns, filled up with café monsters where it's short. */
+export function autoDeck(owned: Record<string, number>, planets: PlanetId[]): string[] {
+  const usable = all.filter((card) => !card.planet || planets.includes(card.planet)).sort((a, b) => a.cost - b.cost);
+  const have = (card: Card) => Math.min(COPIES, owned[card.id] ?? 0);
+  const deck = usable.filter((card) => !isHouse(card)).flatMap((card) => Array<string>(Math.min(have(card), copiesOf(card))).fill(card.id));
+  for (const card of [...usable.filter(isHouse), ...usable.filter((card) => !isHouse(card))]) {
+    while (deck.length < DECK_MIN && copiesIn(deck, card.id) < have(card)) { deck.push(card.id); }
+  }
+  return deck;
+}
+
+/** One card from a booster. `coins` is what it turned into when it was a third copy, else 0. */
+export interface Pull { card: string; coins: number; }
+
+/** What a planet's booster can hold. The café's rare is in all of them. */
+export const boosterPool = (planet: PlanetId, rarity: Rarity) =>
+  all.filter((card) => card.rarity === rarity && (card.planet === planet || (!card.planet && !isHouse(card))));
+
+/**
+ * Opens a booster: adds its cards to `owned`, rarest last. Once a planet has nothing new of a rarity, that slot holds
+ * a missing card of another planet instead. So a third copy only comes up when someone has every card of its rarity.
+ */
+export function openBooster(planet: PlanetId, owned: Record<string, number>, random: () => number): Pull[] {
+  return BOOSTER.map((rarity) => {
+    const pool = boosterPool(planet, rarity);
+    const isMissing = (card: Card) => (owned[card.id] ?? 0) < COPIES;
+    let missing = pool.filter(isMissing);
+    if (!missing.length) { missing = PLANET_IDS.flatMap((id) => boosterPool(id, rarity)).filter(isMissing); }
+    const from = missing.length ? missing : pool;
+    const { id } = from[Math.floor(random() * from.length)];
+    if (!missing.length) { return { card: id, coins: SPARE_COINS[rarity] }; }
+    owned[id] = (owned[id] ?? 0) + 1;
+    return { card: id, coins: 0 };
+  });
+}
+
+/** What a finished match gave. */
+export interface Reward { coins: number; firstWin: number; stamps: number; booster: boolean; }
+
+/** Pays for a finished match. `today` is the date in UTC. */
+export function payMatch(profile: Profile, won: boolean, bot: boolean, today: string): Reward {
+  const coins = won ? (bot ? COINS.botWin : COINS.win) : bot ? COINS.botLoss : COINS.loss;
+  const firstWin = won && profile.lastWin !== today ? COINS.firstWin : 0;
+  if (firstWin) { profile.lastWin = today; }
+  profile.coins += coins + firstWin;
+  profile.stamps++;
+  const booster = profile.stamps >= STAMPS;
+  if (booster) { profile.stamps = 0; profile.packs++; }
+  return { coins, firstWin, stamps: booster ? STAMPS : profile.stamps, booster };
+}

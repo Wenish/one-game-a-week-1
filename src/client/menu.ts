@@ -1,5 +1,7 @@
 import { Container, Graphics } from "pixi.js";
-import { KEYWORDS, PLANETS, PLANET_IDS, ruleText, type PlanetId } from "../shared/cards.js";
+import { CARDS, KEYWORDS, PLANETS, PLANET_IDS, ruleText, type PlanetId } from "../shared/cards.js";
+import { BOOSTER_PRICE, COINS, STAMPS, freshProfile, planetsOf, type OwnProfile } from "../shared/collection.js";
+import { drawPack } from "./booster.js";
 import { COLORS, label } from "./theme.js";
 import { Button, panel, type Tooltip } from "./widgets.js";
 
@@ -20,14 +22,17 @@ export interface MenuActions {
   /** The primary button on the café floor. */
   act(): void;
   /** Opens the deck browser, from the floor or the cashier. */
-  browse(planets: PlanetId[]): void;
-  /** The cashier takes the order. */
-  order(planets: PlanetId[]): void;
+  browse(): void;
+  /** Takes the free starter deck. */
+  starter(planets: PlanetId[]): void;
+  /** Buys a booster, or opens a free one. */
+  booster(planet: PlanetId): void;
+  account(): void;
   cancel(): void;
   chat(): void;
 }
 
-/** What lies over the café: the floor's buttons, the cashier's planet picker, and the short wait for an opponent. */
+/** What lies over the café: the floor's buttons, the cashier's shop, and the short wait for an opponent. */
 export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuActions) {
   const root = new Container();
   const title = label("Moonhold Café", 46, { fontWeight: "900", dropShadow: { color: COLORS.pink, blur: 14, distance: 0, alpha: 0.9 } });
@@ -39,33 +44,50 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   // --- walking around ---
   const floor = new Container();
   const act = new Button("Play", 300, 66, "primary", actions.act);
-  const deck = new Button("Deck", 250, 46, "quiet", () => actions.browse(picked));
-  tooltip.attach(deck, () => ({ title: "Your deck", text: "Look through its cards and those of every planet. The cashier makes it from two planets: without an order you get a random pair." }));
+  const deck = new Button("Deck", 250, 46, "quiet", actions.browse);
+  tooltip.attach(deck, () => ({ title: "Your deck", text: "Build it from the cards you own, and see which ones are still out there." }));
   floor.addChild(act, deck);
 
   // also there while waiting at a table
   const chat = new Button("Chat", 150, 46, "quiet", actions.chat);
   tooltip.attach(chat, () => ({ title: "Chat", text: "Say something to everyone in the café. The T key does it too." }));
 
-  // --- picking planets ---
+  // --- coins, stamps and account ---
+  const wallet = new Container();
+  const coins = label("", 24, { fontWeight: "900", fill: COLORS.lamp });
+  coins.position.set(46, 8);
+  const stamps = new Graphics();
+  wallet.addChild(panel(252, 48), new Graphics().circle(27, 24, 12).fill(0x9a6230).circle(27, 23, 11).fill(COLORS.lamp).star(27, 23, 5, 6, 3).fill(0x9a6230), coins, stamps);
+  tooltip.attach(wallet, () => ({
+    title: "Coins and stamps",
+    text: `A win against a player gives ${COINS.win} coins, a loss ${COINS.loss}. Against a bot it's ${COINS.botWin} and ${COINS.botLoss}. Your first win each day gives ${COINS.firstWin} more.\nEvery finished match is a stamp, won or lost. ${STAMPS} stamps are a free booster.`,
+  }));
+  const account = new Button("Log in", 150, 46, "quiet", actions.account);
+  tooltip.attach(account, () => profile.account ? { title: profile.account, text: "Your collection is saved with your account." }
+    : { title: "Playing as a guest", text: "Your collection is only on this browser. Create an account to keep it and to play from anywhere." });
+
+  // --- the cashier ---
+  let profile: OwnProfile = { ...freshProfile(), account: null };
+  /** The two planets of the starter deck, and then the one booster picked. */
   let picked = saved;
+  let chosen: PlanetId | null = null;
+  const canOpen = () => profile.starter && (profile.packs > 0 || profile.coins >= BOOSTER_PRICE);
   const picker = new Container({ visible: false });
   const width = TILE.width * 4 + TILE.gap * 3 + 48;
-  const heading = label("What'll it be? Pick two planets for your deck", 19, { fill: COLORS.muted });
+  const heading = label("", 19, { fill: COLORS.muted });
   heading.anchor.set(0.5);
   heading.position.set(width / 2, 30);
   picker.addChild(panel(width, 366), heading);
-  const order = new Button("Order", 300, 68, "primary", () => actions.order(picked));
+  const order = new Button("Order", 300, 68, "primary", take);
   order.position.set(width / 2 - 150, 268);
 
-  const browse = new Button("Browse cards", 180, 46, "quiet", () => actions.browse(picked));
+  const browse = new Button("Browse cards", 180, 46, "quiet", actions.browse);
   browse.position.set(width / 2 + 174, 279);
 
   const tiles = PLANET_IDS.map((id, i) => {
     const tile = new Container({ cursor: "pointer" });
     const back = new Graphics();
     const art = new Graphics();
-    drawPlanet(art, id, TILE.width / 2, 66, 42);
     const name = label(PLANETS[id].name, 22, { fontWeight: "800" });
     const keyword = label(KEYWORDS[PLANETS[id].keyword].name, 16, { fill: COLORS.muted });
     for (const [text, y] of [[name, 134], [keyword, 161]] as const) {
@@ -75,27 +97,51 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     tile.addChild(back, art, name, keyword);
     tile.position.set(24 + i * (TILE.width + TILE.gap), 56);
     tooltip.attach(tile, () => {
+      if (profile.starter) { return { title: `${PLANETS[id].name} booster`, text: "5 cards: 3 commons, 1 uncommon and 1 rare, with what you're still missing. When this planet has nothing new for you, another planet's card takes its place." }; }
       const { name, style, keyword } = PLANETS[id];
       return { title: name, text: `${style}\n${KEYWORDS[keyword].name}. ${ruleText(KEYWORDS[keyword])}` };
     });
     tile.on("pointertap", () => {
-      picked = picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id].slice(-2);
+      if (profile.starter) { chosen = id; } else { picked = picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id].slice(-2); }
       redraw();
     });
     picker.addChild(tile);
-    return { id, back };
+    return { id, back, art, keyword };
   });
+  function take() {
+    if (!order.enabled) { return; }
+    if (profile.starter) { actions.booster(chosen); } else { actions.starter(picked); }
+  }
   picker.addChild(order, browse);
 
   function redraw() {
-    for (const { id, back } of tiles) {
-      const on = picked.includes(id);
+    const shop = profile.starter;
+    for (const { id, back, art, keyword } of tiles) {
+      const on = shop ? chosen === id : picked.includes(id);
+      art.clear();
+      art.position.set(TILE.width / 2, 66);
+      if (shop) { drawPack(art, id, 0.32); } else { drawPlanet(art, id, 0, 0, 42); }
+      const cards = Object.values(CARDS).filter((card) => card.planet === id);
+      keyword.text = shop ? `${cards.filter((card) => profile.cards[card.id]).length} of ${cards.length} found` : KEYWORDS[PLANETS[id].keyword].name;
       back.clear().roundRect(0, 0, TILE.width, TILE.height, 18)
         .fill({ color: on ? PLANETS[id].color : 0x2a2040, alpha: on ? 0.3 : 0.9 })
         .stroke({ width: on ? 4 : 2, color: on ? PLANETS[id].color : COLORS.line });
     }
-    order.set(picked.length === 2 ? "Order" : picked.length === 1 ? "Order + a random one" : "Surprise me");
-    deck.set(`Deck: ${picked.length ? picked.map((id) => PLANETS[id].name).join(" + ") : "random"}`);
+    heading.text = shop ? "Boosters: 3 commons, 1 uncommon and 1 rare" : "Welcome! Pick two planets for your free starter deck";
+    if (shop) {
+      const short = BOOSTER_PRICE - profile.coins;
+      order.set(profile.packs > 0 ? `Open for free${profile.packs > 1 ? ` (${profile.packs})` : ""}` : short > 0 ? `${short} coins short` : `Buy for ${BOOSTER_PRICE} coins`, canOpen());
+    } else {
+      order.set(picked.length === 2 ? "Take my starter deck" : picked.length === 1 ? "Pick one more" : "Pick two planets", picked.length === 2);
+    }
+    deck.set(shop ? `Deck: ${planetsOf(profile.deck).map((id) => PLANETS[id].name).join(" + ")}` : "Cards");
+    coins.text = String(profile.coins);
+    account.set(profile.account ?? "Log in");
+    stamps.clear();
+    for (let i = 0; i < STAMPS; i++) {
+      const x = 132 + i * 25, on = i < profile.stamps;
+      stamps.circle(x + 7, 24, 4).stroke({ width: 2.5, color: on ? COLORS.teal : 0x40324f }).roundRect(x - 8, 16, 15, 16, 4).fill(on ? COLORS.teal : 0x40324f);
+    }
   }
   redraw();
 
@@ -110,7 +156,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   const cancel = new Button("Cancel", 150, 48, "quiet", actions.cancel);
   cancel.position.set(155, 134);
   waiting.addChild(panel(460, 210), status, detail, cancel);
-  root.addChild(floor, picker, waiting, chat);
+  root.addChild(floor, picker, waiting, chat, wallet, account);
   let size = { width: 1280, height: 720 };
   const roomy = () => size.width > 860;
   function placeChat() {
@@ -124,6 +170,8 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     for (const each of [floor, picker, waiting]) { each.visible = each === screen; }
     title.visible = hint.visible = screen === floor;
     chat.visible = screen !== picker;
+    wallet.visible = screen !== waiting;
+    account.visible = screen === floor;
     placeChat();
     tooltip.hide();
   }
@@ -131,8 +179,14 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   return {
     root,
     /** The primary action, for Enter and Space. */
-    press: () => { if (floor.visible) { actions.act(); } else if (picker.visible) { actions.order(picked); } },
-    picked: () => picked,
+    press: () => { if (floor.visible) { actions.act(); } else if (picker.visible) { take(); } },
+    setProfile(next: OwnProfile) {
+      profile = next;
+      if (profile.starter) { chosen ??= planetsOf(profile.deck)[0] ?? PLANET_IDS[0]; }
+      redraw();
+    },
+    /** There's something to pick up at the cashier. */
+    offer: () => (!profile.starter ? "starter" : profile.packs > 0 ? "free" : canOpen() ? "booster" : null),
     walking: () => root.visible && floor.visible,
     ordering: () => root.visible && picker.visible,
     /** Where the chat's text field goes: this far from the bottom, clear of the buttons. */
@@ -153,6 +207,8 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       size = { width: w, height: h };
       placeChat();
       title.position.set(roomy() ? 24 + title.width / 2 : w / 2, 44);
+      wallet.position.set(roomy() ? w - 276 : w / 2 - 208, roomy() ? 20 : 84);
+      account.position.set(roomy() ? w - 438 : w / 2 + 54, roomy() ? 21 : 85);
       act.position.set(w / 2 - 150, h - 90);
       deck.position.set(roomy() ? w - 270 : w / 2 - 205, roomy() ? h - 72 : h - 148);
       hint.position.set(w / 2, roomy() ? h - 112 : h - 172);

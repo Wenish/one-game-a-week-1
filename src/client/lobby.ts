@@ -102,7 +102,7 @@ function previewParts({ hands, moons, pieces }: Preview): Part[] {
     const slot = taken[`${chair}/${zone}`] ??= 0;
     if (slot > 3) { continue; }
     taken[`${chair}/${zone}`]++;
-    const side = chair ? 1 : -1, size = 0.066 + cost * 0.006, { color } = PLANETS[PLANET_IDS[planet]];
+    const side = chair ? 1 : -1, size = 0.066 + cost * 0.006, color = PLANETS[PLANET_IDS[planet]]?.color ?? COLORS.lamp;
     const x = zone === -1 ? 0.3 : 0.14 + (slot >> 1) * 0.085;
     const z = zone === -1 ? slot * 0.085 - 0.2 : (zone ? 0.17 : -0.17) + (slot % 2 ? 0.045 : -0.045);
     parts.push(["cone", color, [side * x, 0.455 + size * 0.7, z], [size * 1.2, size * 1.4, size * 1.2]]);

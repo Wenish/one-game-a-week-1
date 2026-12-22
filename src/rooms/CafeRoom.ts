@@ -1,7 +1,9 @@
 import { Room, type Client, type Delayed } from "colyseus";
 import { CafeState, ChainState, MonsterState, MoonState, SideState, type Phase } from "./schema/CafeState.js";
 import { nextAction } from "../shared/bot.js";
-import { PLANET_IDS, buildDeck, type PlanetId } from "../shared/cards.js";
+import { loadProfile, updateProfile } from "../profiles.js";
+import { CARDS, PLANET_IDS, buildDeck, type PlanetId } from "../shared/cards.js";
+import { MIN_ACTIONS, payMatch, planetsOf, starterDeck, whyNotDeck } from "../shared/collection.js";
 import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, SHOWDOWN_SECONDS, SPECTATORS, TURN_SECONDS } from "../shared/constants.js";
 import { GUEST_NAMES } from "../shared/lobby.js";
 import {
@@ -64,6 +66,13 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   match: Match | null = null;
   /** Session id per seat, "" for a free seat or a bot. */
   private seats = ["", ""];
+  /** Whose profile each seat plays with and earns for. "" for a bot. Never in the state: it works like a password. */
+  private players = ["", ""];
+  private decks: string[][] = [[], []];
+  /** Cards and moves made in this match, per seat. */
+  private actions = [0, 0];
+  /** This match began with a bot, so it pays less. */
+  private againstBot = false;
   /** The bot's next action, or an automatic pass. */
   private nextStep: Delayed | null = null;
   /** What was left of the turn when a showdown stopped its clock. */
@@ -72,13 +81,14 @@ export class CafeRoom extends Room<{ state: CafeState }> {
 
   messages = {
     /** Sent once the client listens to messages, so it can't miss its first hand. */
-    ready: (client: Client) => this.sendHand(client),
+    ready: (client: Client) => { this.sendDeck(client); this.sendHand(client); },
     act: (client: Client, data: unknown) => {
       const action = readAction(data);
       const seat = this.seats.indexOf(client.sessionId);
       if (!action || !this.canAct(seat)) { return; }
       const reason = whyNot(this.match, seat, action);
       if (reason) { return client.send("refused", reason); }
+      if (action.type !== "pass") { this.actions[seat]++; }
       this.perform(seat, action);
     },
     endTurn: (client: Client) => {
@@ -103,6 +113,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     if (options?.spectate && this.match) { return; }
     const seat = this.seats.indexOf("");
     this.seats[seat] = client.sessionId;
+    this.players[seat] = typeof options?.player === "string" ? options.player : "";
     const side = this.state.sides[seat];
     const taken = this.state.sides[1 - seat].name;
     const names = GUEST_NAMES.filter((name) => name !== taken);
@@ -133,6 +144,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     const seat = this.seats.indexOf(client.sessionId);
     if (seat === -1) { return; }
     this.seats[seat] = "";
+    this.players[seat] = "";
     if (this.state.phase === "waiting") {
       this.state.sides[seat].name = "";
     } else {
@@ -174,10 +186,45 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   private startMatch() {
     this.lock();
     this.maxClients = 2 + SPECTATORS;
+    this.decks = this.seats.map((_, seat) => this.personalDeck(seat));
+    this.state.sides.forEach((side, seat) => {
+      side.rematch = false;
+      if (side.bot) {
+        // a new player's starter deck meets another one, a real collection meets the best cards
+        const strong = this.decks[1 - seat].filter((id) => CARDS[id].rarity === "rare").length > 2;
+        this.decks[seat] = (strong ? buildDeck : starterDeck)(choosePlanets([...side.planets]));
+      }
+      const planets = planetsOf(this.decks[seat]);
+      side.planets.clear();
+      side.planets.push(planets[0], planets[1] ?? planets[0]);
+    });
+    this.againstBot = this.state.sides.some((side) => side.bot);
+    this.actions = [0, 0];
     const planets = this.state.sides.map((side) => [...side.planets] as PlanetId[]);
-    this.match = createMatch(planets, planets.map((pair) => shuffle(buildDeck(pair))), this.first);
-    for (const side of this.state.sides) { side.rematch = false; }
+    this.match = createMatch(planets, this.decks.map((deck) => shuffle([...deck])), this.first);
+    for (const client of this.clients) { this.sendDeck(client); }
     this.beginTurn();
+  }
+
+  /** The deck a player made, or a borrowed starter deck when they have none. */
+  private personalDeck(seat: number): string[] {
+    if (this.players[seat]) {
+      const { deck, cards } = loadProfile(this.players[seat]);
+      if (whyNotDeck(deck, cards) === null) { return deck; }
+    }
+    return starterDeck(choosePlanets([...this.state.sides[seat].planets]));
+  }
+
+  /** Coins and a stamp for who stayed until the end and took part. */
+  private pay() {
+    // two windows of the same player
+    if (this.players[0] === this.players[1]) { return; }
+    this.players.forEach((player, seat) => {
+      if (!player || this.actions[seat] < MIN_ACTIONS) { return; }
+      const today = new Date().toISOString().slice(0, 10);
+      const reward = updateProfile(player, (profile) => payMatch(profile, this.match.winner === seat, this.againstBot, today));
+      this.clients.getById(this.seats[seat])?.send("reward", { reward, profile: loadProfile(player) });
+    });
   }
 
   private tryRematch() {
@@ -255,10 +302,17 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     this.state.phase = won ? "finisher" : "resolving";
     this.publish(events);
     if (won) {
+      this.pay();
       this.wait(FINISHER_SECONDS * 1000, () => { this.state.phase = "over"; });
     } else {
       this.wait(events.length > 0 ? 900 : 200, () => this.beginTurn());
     }
+  }
+
+  /** In order, so it doesn't tell what comes next. */
+  private sendDeck(client: Client) {
+    const seat = this.seats.indexOf(client.sessionId);
+    if (seat !== -1 && this.match) { client.send("deck", [...this.decks[seat]].sort()); }
   }
 
   private sendHand(client: Client) {

@@ -14,21 +14,34 @@ The first version is built. "Later" lists what isn't yet.
 - **Play** takes you straight to a table where someone waits, else to a free one. With all tables taken, the match is played off the floor ("in a match").
 - **Watching** (asked for by Hector): walk up to a table where a match is on and a round eye floats over it. Click or tap it to watch, against a bot too. Spectators see everything the players both see, live, but never a hand, only how many cards are in it. Players aren't told and nothing changes for them. "Stop watching" or Escape goes back to the floor, and so does everyone when the last player leaves.
 - **From across the room** a table shows its match in miniature, redrawn every 2 seconds: cards for each hand, a pawn per monster in its planet's color, and a ring around held moons in the color of the holder's mug. Whoever's move it is leans in, with a hop as it starts. A robot sits there for a bot.
-- **Cashier:** makes your deck from two planets. Your order is remembered; without one you get a random pair. "Change planets" in the deck browser walks you there.
-- The main button says what it does where you stand: Play, Sit here, Play (name) or Order a deck.
+- **Cashier:** gives you your free starter deck and sells boosters (see Collecting).
+- The main button says what it does where you stand: Play, Sit here, Play (name), Get my starter deck or Get boosters.
 - **Chat** (asked for by wenish): press T or the Chat button, write up to 80 characters and press Enter. Everyone on the floor sees it in a speech bubble over your head. It also works at a table until the match starts, not in a match.
   - Bubbles pop up, follow whoever spoke and have their hoodie's color (yours is teal). A guest's last 3 stack (2 on phones), and bubbles make room for each other instead of overlapping. They go after 5 to 10 seconds, longer for longer texts.
   - Three dots show who is writing. One to three emoji alone are drawn large. You can walk by clicking while you write.
   - Nothing said is kept. A guest can say 4 things at once, then one every 1.5 seconds.
 - Guests get a random dessert or coffee name, remembered in the browser. Every name has its own look (hoodie, skin and hat).
 
+**Collecting** (asked for by endel): every card is something you own, and your deck is made of those. All numbers are in `src/shared/collection.ts`.
+- **Start:** pick two planets at the cashier for a free starter deck: two of each of their commons and of the café's own monsters, 20 cards. You also have 200 coins, enough for two boosters. Whoever sits down without a deck plays with a borrowed starter deck of two random planets.
+- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 18 boosters complete everything.
+- **Single cards** can be bought in the deck browser: 30, 60 or 120 coins by rarity, for the one you're after.
+- **Coins:** 50 for beating a player, 20 for losing to one, 30 and 10 against a bot, and 60 more for the first win of the day (UTC). That's more for playing with people, and something for everyone.
+- **Stamp card:** each finished match is a stamp, won or lost, and 5 are a free booster.
+- A match pays only who stays until the end and made at least 3 plays or moves. Leaving pays nothing.
+- Bots play a starter deck against decks with up to 2 rares, and a full one (`buildDeck`) against better ones.
+- Coins can't be bought with money, and cards can't be traded or lost.
+
+**Accounts** (asked for by endel): everyone starts as a guest, whose collection is kept in this browser. "Log in" at the top creates an account from it, with a name and a password, which works on any device. Only you see that name: in the café you keep your dessert name. No email is asked for, so a lost password can't be reset. Logging in to another account leaves the guest's collection in the browser until you log out.
+
 **Deck browser** (asked for by endel): the Deck button in the café and in a match, or Browse cards at the cashier.
-- Tabs: your deck, each planet and the café cards. Cards are sorted by cost, all in view, with how many a deck holds. Point at or tap one to read it large, with its rarity, century and what its trigger means.
+- **Building:** click a card, then − and + change how many are in the deck. It's saved whenever it can be played; until then you play with the last one. "Build it for me" makes a good deck of your planets from what you own. Clear it first to switch planets. In a match it's only for reading.
+- Tabs: your deck, each planet and the café cards. Cards are sorted by cost, all in view, with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its trigger means.
 - **Century** is the edition a card came out in. Every card has one, and the browser filters by it. All cards so far are 1st century.
 - In a match it shows how many cards are left to draw (never which) and whose move it is, with the clock. It closes when you have to pick a card or the match ends.
 - Left and Right change tabs. Enter, Space or Escape close it.
 
-**Decks:** 25 cards, at most 2 copies of each and at most 2 planet colors. Shuffled once; no deck searching. Three card types:
+**Decks:** 20 to 25 cards you own, at most 2 copies of each and at most 2 planet colors. Shuffled once; no deck searching. Three card types:
 - **Monster:** has a cost and one number, Power.
 - **Trick:** a one-time effect.
 - **Gear:** stays on one monster. A monster wears one at most.
@@ -62,7 +75,7 @@ The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only
 
 ## Cards
 
-Order two planets from the cashier, or take a random pair, and play. Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
+Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
 
 Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster costing 4 with 3 Power that draws a card whenever it moves. It shares the 4-cost place with Fern Stag, one copy of each.
 
@@ -87,12 +100,13 @@ Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster 
 | While worn | lasting: on the monster wearing it | every Gear |
 | Always | lasting | Drift |
 
-Effect wording: start with a verb (Deal, Draw, Give, Ready, Send, Flip) or "This monster", say how many as a digit ("Deal 3 damage to 1 enemy."), use "all" for everyone, and "for good" for what doesn't wear off. New cards reuse these triggers and words; the 1-cost monsters stay without text.
+Effect wording: start with a verb (Deal, Draw, Give, Ready, Send, Flip) or "This monster", say how many as a digit ("Deal 3 damage to 1 enemy."), use "all" for everyone, and "for good" for what doesn't wear off. New cards reuse these triggers and words; the 1-cost and the café's own monsters stay without text.
 
-**Café cards** belong to no planet and are in every deck, on top of the two planet colors:
+**Café cards** belong to no planet and go with every deck, on top of the two planet colors:
+- **The café's own monsters** (common): Sugar Mouse (cost 2, Power 3), Teapot Pup (3, 4), Croissant Ram (5, 6) and Cake Colossus (6, 7). Everyone has two of each from the start and no booster holds them. They're plain on purpose: they fill a deck until something better comes.
 - **Stacked Coffee** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
 
-Decks hold two copies of everything except the Gears, the 3-cost Tricks, Stacked Coffee and monsters that share planet and cost (Fern Stag and Space Unicorn): one each, 25 in all.
+The full decks of bots and balance runs hold two copies of everything but the café's own monsters, except the Gears, the 3-cost Tricks, Stacked Coffee and monsters that share planet and cost (Fern Stag and Space Unicorn): one each, 25 in all.
 
 Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`).
 
@@ -104,13 +118,13 @@ Also in: bot, rematch button (the other player starts) and a 3-second finisher. 
 
 ## Later, in order
 1. ELO, shown with each guest's name in the café. Bot games don't change it.
-2. Coins from matches, spent at the cashier: deck building and planet boosters: 3 common, 1 uncommon, 1 rare, with a chance to upgrade one slot to a cosmetic super rare.
+2. Cosmetic super rares: a small chance in every booster, and something to collect once everything else is complete.
 3. Trading table: both players confirm.
 4. Team tables, 2v2 to 4v4, with teams acting together.
 
 ## Interface rules
 Asked for by wenish:
-- Every screen has one clear primary action: the filled lamp-colored button (Play or what's next to you in the café, Order, End turn or Pass, Rematch, Done). Everything else is a quiet outlined button.
+- Every screen has one clear primary action: the filled lamp-colored button (Play or what's next to you in the café, Buy, End turn or Pass, Rematch, Done). Everything else is a quiet outlined button.
 - Rules live in tooltips (hover a planet, the score, energy, End turn or "?"). On screen there's at most one short line saying what to do next.
 - Yours is always teal and at the bottom, theirs always pink and at the top. A lamp-colored base means "you can move this".
 - On cards, cost is top left and Power top right (on Gear, the Power it adds), so both show in the hand.

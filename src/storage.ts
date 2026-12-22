@@ -10,6 +10,11 @@ export const db = new DatabaseSync(dir ? join(dir, "game.db") : ":memory:");
 db.exec(`
   PRAGMA journal_mode = WAL;
   CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, data TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS accounts (
+    key TEXT PRIMARY KEY, name TEXT NOT NULL, player TEXT NOT NULL UNIQUE, salt TEXT NOT NULL, hash TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS sessions (key TEXT PRIMARY KEY, player TEXT NOT NULL) STRICT;
+  CREATE INDEX IF NOT EXISTS sessions_player ON sessions (player);
 `);
 
 const select = db.prepare("SELECT data FROM players WHERE id = ?");
