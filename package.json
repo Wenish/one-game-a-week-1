@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "description": "A multiplayer game built in a week by the Colyseus community",
   "type": "module",
-  "engines": { "node": ">= 22.0.0" },
+  "engines": {
+    "node": ">= 22.0.0"
+  },
   "packageManager": "pnpm@10.17.1",
   "scripts": {
     "start": "vite",
@@ -18,10 +20,12 @@
   "devDependencies": {
     "@colyseus/sdk": "^0.18.1",
     "@colyseus/testing": "^0.18.5",
+    "@pixi/3d": "^0.2.1",
     "@types/express": "^5.0.6",
     "@types/mocha": "^10.0.1",
     "@types/node": "^22.13.13",
     "mocha": "^11.7.5",
+    "pixi.js": "^8.24.0",
     "playwright-core": "^1.50.0",
     "tsx": "^4.21.0",
     "typescript": "^5.0.4",

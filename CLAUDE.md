@@ -23,12 +23,19 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
 - Don't commit secrets, and don't make the server call other services or run what players send it.
 - Files in `.github/workflows` can't be changed from here; a push that touches them is rejected.
 
+## Rendering
+The client draws with **PixiJS 3D** (`@pixi/3d`), and `pixi.js` for the HUD and menus on the same canvas.
+- Read `node_modules/@pixi/3d/skills/pixijs-3d/SKILL.md` and the reference for your job before writing any
+  of it (run `pnpm install` first). The library is new, and unlike both Three.js and the old `pixi3d` package.
+- `src/client/scene.ts` is only a starting point: arena, lights, camera and a capsule per player.
+- Use another renderer only if the design in `GAME.md` says so. A 2D game can use `pixi.js` alone.
+
 ## Art
 The community chose the art direction on day 1. It's in `GAME.md` under "Art direction", and it wins over
 your own taste: new things should look like they belong with what's there.
 
 - Any source is fine: existing models and textures, procedural ones made in code, or your own made and
-  baked in Blender. Pick what fits the direction. No renderer is installed; pick that too.
+  baked in Blender. Pick what fits the direction.
 - **Existing art** needs a license that allows redistribution (CC0 is simplest). Add each source to
   `CREDITS.md` with its author, link and license. No art, characters or logos from other games or brands.
 - **Blender** runs without a window through its Python package, `bpy`, which needs Python 3.13:

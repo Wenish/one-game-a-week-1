@@ -4,9 +4,9 @@ import type { default as server } from "../app.config.js";
 import type { MoveInput } from "../rooms/schema/MyRoomState.js";
 import { stepEntity } from "../shared/movement.js";
 import { endpoint, markConnected } from "./endpoint.js";
+import { createScene } from "./scene.js";
 
 const statusEl = document.getElementById("status")!;
-const arenaEl = document.getElementById("arena")!;
 
 const client = new ColyseusSDK<typeof server>(endpoint);
 
@@ -23,6 +23,7 @@ function axis(negative: string[], positive: string[]): -1 | 0 | 1 {
 }
 
 async function main() {
+  const scene = await createScene();
   const room = await client.joinOrCreate("my_room");
   const predict = Predict.get(room);
 
@@ -48,32 +49,25 @@ async function main() {
   statusEl.textContent = `Connected as ${room.sessionId}`;
   markConnected();
 
-  const nodes = new Map<string, HTMLElement>();
   const callbacks = Callbacks.get(room);
 
   callbacks.onAdd("players", (_player, sessionId) => {
-    const node = document.createElement("div");
-    node.className = sessionId === room.sessionId ? "player self" : "player";
-    arenaEl.appendChild(node);
-    nodes.set(sessionId, node);
+    scene.addPlayer(sessionId, sessionId === room.sessionId);
   });
 
   callbacks.onRemove("players", (_player, sessionId) => {
-    nodes.get(sessionId)?.remove();
-    nodes.delete(sessionId);
+    scene.removePlayer(sessionId);
   });
 
   room.onLeave(() => {
     statusEl.textContent = "Disconnected";
-    nodes.forEach((node) => node.remove());
-    nodes.clear();
   });
 
-  function frame(now: number) {
+  scene.app.ticker.add(() => {
     // Drives prediction, interpolation and the reconciler, and returns how many
     // fixed steps came due — so input rate follows the simulation rate, not the
     // monitor's refresh rate.
-    const steps = predict.tick(now);
+    const steps = predict.tick(performance.now());
 
     for (let i = 0; i < steps; i++) {
       input.data.moveX = axis(["a", "arrowleft"], ["d", "arrowright"]);
@@ -82,16 +76,10 @@ async function main() {
     }
 
     for (const [sessionId, player] of room.state.players) {
-      const node = nodes.get(sessionId);
-      if (!node) { continue; }
       // Predicted for us, interpolated for everyone else — one read either way.
-      node.style.transform = `translate(${predict.value(player, "x")}px, ${predict.value(player, "y")}px)`;
+      scene.movePlayer(sessionId, predict.value(player, "x"), predict.value(player, "y"));
     }
-
-    requestAnimationFrame(frame);
-  }
-
-  requestAnimationFrame(frame);
+  });
 }
 
 main().catch((e) => {

@@ -6,18 +6,19 @@
     <link rel="icon" href="data:," />
     <title>Weekly game</title>
     <style>
-      body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 848px; padding: 0 1rem; }
+      body { margin: 0; overflow: hidden; background: #1b2030; color: #fff; font: 16px/1.5 system-ui, sans-serif; }
+      #game canvas { display: block; }
+      #hud { position: fixed; top: 1rem; left: 1rem; pointer-events: none; text-shadow: 0 1px 2px #000; }
+      #hud p { margin: 0; }
       #status { font-weight: 600; }
-      #arena { position: relative; width: 800px; height: 600px; max-width: 100%; background: #1114; border-radius: .5rem; overflow: hidden; }
-      .player { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 4px; background: #4ea1ff; will-change: transform; }
-      .player.self { background: #ffd24e; }
     </style>
   </head>
   <body>
-    <h1>Weekly game</h1>
-    <p id="status">Connecting…</p>
-    <div id="arena"></div>
-    <p>Move with <kbd>WASD</kbd> or the arrow keys. Open a second tab to see another player.</p>
+    <div id="game"></div>
+    <div id="hud">
+      <p id="status">Connecting…</p>
+      <p>Move with WASD or the arrow keys</p>
+    </div>
     <script type="module" src="/src/client/index.ts"></script>
   </body>
 </html>

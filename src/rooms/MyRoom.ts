@@ -34,8 +34,8 @@ export class MyRoom extends Room<{ state: MyRoomState, input: MoveInput }> {
     // Deterministic spawn ring, so two players never start on top of each other.
     const angle = this.joinCount++ * 2.399963;
     this.state.players.set(client.sessionId, new Player({
-      x: ARENA_WIDTH / 2 + Math.cos(angle) * 80,
-      y: ARENA_HEIGHT / 2 + Math.sin(angle) * 80,
+      x: ARENA_WIDTH / 2 + Math.cos(angle) * 2,
+      y: ARENA_HEIGHT / 2 + Math.sin(angle) * 2,
       vx: 0,
       vy: 0,
     }));
