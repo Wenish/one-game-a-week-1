@@ -1,3 +1,5 @@
 # Log
 
 One line per task, newest last: date, what changed, who asked, and anything the next task should know.
+
+- 2026-12-22: Built the first version of Moonhold Café: 1v1 with four planets and 28 cards, a bot, reconnection, rematch and the finisher. The interface follows wenish's feedback (one primary action per screen, rules in tooltips); endel gave the go. The rules are pure functions on plain data in `src/shared/rules.ts`, used by the room, the bot, the tests and the client's drop hints; the room copies the result into the schema and paces the clashes. Bot-against-bot balance: planets win 41% (Vitrix) to 59% (Mosshara), the first player about 43%, 11 rounds on average, and 40% of matches reach round 15; the bot barely uses Drift, so check with real players before changing Vitrix. There is no sound yet. Software rendering here draws 1 to 3 frames a second, so give browser scripts long waits, and call `source.updateMipmaps()` after rendering into a mipmapped texture or it shows up blank.

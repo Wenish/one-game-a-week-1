@@ -1,0 +1,17 @@
+import { Text, type TextStyleOptions } from "pixi.js";
+
+export const COLORS = {
+  space: 0x0b1026, table: 0x3a2a3f, lamp: 0xffb866, pink: 0xff5fa2, teal: 0x3de0d0, text: 0xfff3e0,
+  panel: 0x1c1530, line: 0x5b4866, muted: 0xc4b3bf, danger: 0xff7a6b,
+};
+/** Yours is always teal and theirs is always pink. */
+export const sideColor = (mine: boolean) => (mine ? COLORS.teal : COLORS.pink);
+
+const FONT = ["Nunito", "ui-rounded", "Quicksand", "Trebuchet MS", "Segoe UI", "system-ui", "sans-serif"];
+
+export function label(text: string, size: number, options: TextStyleOptions = {}, resolution?: number): Text {
+  return new Text({
+    text, resolution,
+    style: { fontFamily: FONT, fontSize: size, fontWeight: "700", fill: COLORS.text, ...options },
+  });
+}

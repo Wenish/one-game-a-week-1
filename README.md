@@ -1,6 +1,6 @@
-# Weekly game
+# Moonhold Café
 
-A multiplayer game built in one week by the [Colyseus](https://colyseus.io) community. People ask for
+A cozy neon 1v1 card game about capturing two moons on a café table. It's a multiplayer game built in one week by the [Colyseus](https://colyseus.io) community. People ask for
 features on Discord, anyone can vote them down, and Valeryia, the Colyseus bot, builds the rest.
 
 - `GAME.md`: what the game is

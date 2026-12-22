@@ -1,0 +1,207 @@
+import { Container, Graphics } from "pixi.js";
+import { PLANETS } from "../shared/cards.js";
+import { HOLD_CAP, LAST_ROUND, PLANET_PILE, TURN_SECONDS, WIN_SCORE } from "../shared/constants.js";
+import type { Match } from "../shared/rules.js";
+import { COLORS, label, sideColor } from "./theme.js";
+import { Button, panel, type Tooltip } from "./widgets.js";
+
+export interface Seating {
+  seat: number;
+  names: string[];
+  /** Seconds left in the turn. */
+  seconds: number;
+  phase: string;
+  opponentConnected: boolean;
+  opponentHand: number;
+}
+
+const HOW_TO = [
+  "Drag a monster card onto the table. It can move next turn.",
+  "Drag a ready monster (glowing base) to a moon. End your turn alone there to capture it: +1 point.",
+  "A moon you keep gives +1 at the start of each of your turns.",
+  "If both sides are on a moon, they clash: total Power against total Power, and the stronger side stays.",
+  "The 8th point must come from a capture.",
+].map((line) => `• ${line}`).join("\n");
+
+export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave(): void; rematch(): void }) {
+  const root = new Container({ visible: false });
+
+  // --- score, top center ---
+  const score = new Container();
+  const pips = new Graphics();
+  const numbers = [0, 1].map((i) => {
+    const text = label("0", 40, { fontWeight: "900", fill: sideColor(i === 0) });
+    text.anchor.set(0.5);
+    text.position.set(i === 0 ? 236 : 304, 34);
+    return text;
+  });
+  const names = [0, 1].map((i) => {
+    const text = label("", 17, { fontWeight: "800" });
+    text.anchor.set(i === 0 ? 1 : 0, 0.5);
+    text.position.set(i === 0 ? 204 : 336, 22);
+    return text;
+  });
+  const dash = label("–", 30, { fill: COLORS.muted });
+  dash.anchor.set(0.5);
+  dash.position.set(270, 32);
+  score.addChild(panel(540, 66), pips, ...numbers, ...names, dash);
+  tooltip.attach(score, () => ({
+    title: `First to ${WIN_SCORE} points`,
+    text: `Capturing a moon gives 1 point. Each moon you still hold gives 1 more at the start of your turn, but only up to ${HOLD_CAP}: the last point must be a capture.\nAfter round ${LAST_ROUND} the leader wins. Ties go to more Power on the moons, then to the next capture.`,
+  }));
+
+  // --- turn, right side ---
+  const turn = new Container();
+  const endTurn = new Button("End turn", 184, 62, "primary", actions.endTurn);
+  const timer = new Graphics();
+  const clock = label("", 17, { fill: COLORS.muted });
+  clock.anchor.set(0.5);
+  clock.position.set(92, 92);
+  const round = label("", 15, { fill: COLORS.muted });
+  round.anchor.set(0.5);
+  round.position.set(92, 112);
+  const advice = label("", 18, { align: "center", wordWrap: true, wordWrapWidth: 190, lineHeight: 23, stroke: { color: COLORS.space, width: 6 } });
+  advice.anchor.set(0.5, 1);
+  advice.position.set(92, -14);
+  turn.addChild(advice, endTurn, timer, clock, round);
+  tooltip.attach(endTurn, () => ({ title: "End turn (Space)", text: "Contested moons clash, left one first. Then you capture every moon you stand on alone." }));
+
+  // --- energy, bottom left ---
+  const energy = new Container();
+  const energyPips = new Graphics();
+  const energyText = label("", 34, { fontWeight: "900", fill: COLORS.lamp });
+  energyText.position.set(18, 12);
+  const energyLabel = label("energy", 15, { fill: COLORS.muted });
+  energy.addChild(panel(212, 92), energyText, energyLabel, energyPips);
+  tooltip.attach(energy, () => ({
+    title: "Energy",
+    text: "Playing cards costs energy. Each flipped planet gives 1 per turn, of any color, and one more flips every turn. What you don't spend is lost.",
+  }));
+  const deck = label("", 15, { fill: COLORS.muted });
+
+  // --- corner buttons ---
+  const help = new Button("?", 44, 44, "quiet", () => {});
+  tooltip.attach(help, () => ({ title: "How to play", text: HOW_TO }));
+  let leaveArmed = 0;
+  const leave = new Button("Leave", 92, 44, "quiet", () => {
+    if (leaveArmed > 0) { leaveArmed = 0; leave.set("Leave"); actions.leave(); } else { leaveArmed = 3; leave.set("Sure?"); }
+  });
+  const theirs = label("", 15, { fill: COLORS.muted, lineHeight: 21 });
+
+  // --- messages ---
+  const banner = label("", 58, { fontWeight: "900", stroke: { color: COLORS.space, width: 10 } });
+  banner.anchor.set(0.5);
+  let bannerTime = 0;
+  const refusal = label("", 21, { fill: COLORS.danger, stroke: { color: COLORS.space, width: 7 } });
+  refusal.anchor.set(0.5);
+  let refusalTime = 0;
+
+  // --- result ---
+  const result = new Container({ visible: false });
+  const verdict = label("", 48, { fontWeight: "900" });
+  const reason = label("", 19, { fill: COLORS.muted });
+  for (const [text, y] of [[verdict, 60], [reason, 108]] as const) {
+    text.anchor.set(0.5);
+    text.position.set(230, y);
+  }
+  const rematch = new Button("Rematch", 260, 64, "primary", actions.rematch);
+  rematch.position.set(100, 142);
+  const change = new Button("Change planets", 180, 44, "quiet", actions.leave);
+  change.position.set(140, 222);
+  result.addChild(panel(460, 290), verdict, reason, rematch, change);
+
+  root.addChild(score, turn, energy, deck, theirs, help, leave, refusal, banner, result);
+
+  return {
+    root,
+    layout(w: number, h: number) {
+      const narrow = w < 960;
+      score.scale.set(narrow ? Math.min(1, (w - 24) / 540) : 1);
+      score.position.set((w - 540 * score.scale.x) / 2, narrow ? 66 : 12);
+      turn.position.set(w - 204, narrow ? h * 0.56 : h * 0.5);
+      energy.position.set(16, h - 108);
+      deck.position.set(20, h - 134);
+      theirs.position.set(18, 16);
+      leave.position.set(w - 108, 14);
+      help.position.set(w - 160, 14);
+      refusal.position.set(w / 2, h - 214);
+      banner.position.set(w / 2, h * 0.36);
+      result.position.set(narrow ? (w - 460) / 2 : w - 500, narrow ? h * 0.5 : (h - 290) / 2);
+    },
+
+    update(match: Match, info: Seating, advise: string) {
+      const { seat } = info;
+      const mine = match.sides[seat];
+      const them = match.sides[1 - seat];
+      const myTurn = match.turn === seat && info.phase === "playing";
+      const over = info.phase === "finisher" || info.phase === "over";
+
+      numbers[0].text = String(mine.score);
+      numbers[1].text = String(them.score);
+      names[0].text = "You";
+      names[1].text = info.names[1 - seat];
+      round.text = match.sudden ? "Tied: next capture wins" : `Round ${match.round} of ${LAST_ROUND}`;
+      pips.clear();
+      [mine, them].forEach((side, i) => {
+        for (let n = 0; n < WIN_SCORE; n++) {
+          const x = i === 0 ? 198 - n * 22 : 342 + n * 22;
+          const last = n === WIN_SCORE - 1;
+          if (last) { pips.star(x, 47, 5, 10, 5); } else { pips.circle(x, 47, 7); }
+          pips.fill(n < side.score ? sideColor(i === 0) : 0x40324f);
+          if (last && n >= side.score) { pips.stroke({ width: 1.5, color: COLORS.lamp }); }
+        }
+      });
+
+      turn.visible = energy.visible = deck.visible = !over;
+      endTurn.set(myTurn ? "End turn" : info.phase === "resolving" ? "Resolving…" : "Their turn", myTurn);
+      timer.clear().roundRect(8, 74, 168, 6, 3).fill(0x40324f);
+      if (info.phase === "playing") {
+        const urgent = info.seconds <= 10;
+        timer.roundRect(8, 74, Math.max(6, (168 * info.seconds) / TURN_SECONDS), 6, 3).fill(urgent ? COLORS.danger : sideColor(myTurn));
+        clock.style.fill = urgent && myTurn ? COLORS.danger : COLORS.muted;
+        clock.text = `${info.seconds}s`;
+      } else { clock.text = ""; }
+
+      energyText.text = `${mine.energy}/${mine.flipped}`;
+      energyLabel.position.set(energyText.x + energyText.width + 9, 29);
+      energyPips.clear();
+      for (let n = 0; n < PLANET_PILE; n++) {
+        energyPips.circle(28 + n * 22, 70, 8);
+        if (n < mine.energy) { energyPips.fill(PLANETS[mine.planets[n % 2]].color); }
+        else if (n < mine.flipped) { energyPips.fill(0x40324f).stroke({ width: 2, color: PLANETS[mine.planets[n % 2]].color }); }
+        else { energyPips.fill(0x2a2040); }
+      }
+      deck.text = `Deck ${mine.deck.length}`;
+      theirs.text = `${info.names[1 - seat]}\n${them.planets.map((id) => PLANETS[id].name).join(" + ")}\n${info.opponentHand} cards · ${them.flipped} energy`
+        + (info.opponentConnected ? "" : "\nDisconnected. A bot steps in soon");
+      advice.text = advise;
+
+      result.visible = info.phase === "over";
+      if (result.visible) {
+        const won = match.winner === seat;
+        verdict.text = won ? "You win!" : "You lose";
+        verdict.style.fill = won ? COLORS.lamp : COLORS.text;
+        reason.text = match.winMoon !== -1 ? `${won ? "You" : info.names[1 - seat]} captured the last moon, ${mine.score} to ${them.score}`
+          : mine.score !== them.score ? `Ahead after round ${LAST_ROUND}, ${mine.score} to ${them.score}`
+          : `Tied at ${mine.score}, decided by Power on the moons`;
+      }
+    },
+    setRematch(waitingFor: string | null) {
+      rematch.set(waitingFor ? `Waiting for ${waitingFor}…` : "Rematch", !waitingFor);
+    },
+    say(text: string, color: number) {
+      banner.text = text;
+      banner.style.fill = color;
+      bannerTime = 1.5;
+    },
+    refuse(text: string) { refusal.text = text; refusalTime = 2.4; },
+    tick(dt: number) {
+      bannerTime = Math.max(0, bannerTime - dt);
+      banner.alpha = Math.min(1, bannerTime * 3);
+      banner.scale.set(1 + Math.max(0, bannerTime - 1.3) * 1.5);
+      refusalTime = Math.max(0, refusalTime - dt);
+      refusal.alpha = Math.min(1, refusalTime * 3);
+      if (leaveArmed > 0) { leaveArmed -= dt; if (leaveArmed <= 0) { leave.set("Leave"); } }
+    },
+  };
+}

@@ -67,16 +67,18 @@ try {
     page.on("pageerror", (err) => problems.push(`${name}: ${err.message}`));
     page.on("console", (msg) => msg.type() === "error" && problems.push(`${name}: ${msg.text()} ${msg.location().url}`));
     await page.goto(url);
+    await page.waitForSelector("html[data-ready=true]", { state: "attached", timeout: 60_000 });
     pages.push(page);
   }
+  for (const page of pages) await page.keyboard.press("Enter"); // the menu's Play button
   for (const [i, page] of pages.entries()) {
     await page.waitForSelector("html[data-connected=true]", { state: "attached", timeout: 20_000 }).catch(() => {
       problems.push(`player ${i + 1}: never joined a room (does the client call markConnected()?)`);
     });
   }
-  await pages[0].keyboard.down("d");
-  await pages[0].waitForTimeout(1000);
-  await pages[0].keyboard.up("d");
+  await pages[0].waitForTimeout(3000); // the camera swings over the table
+  for (const page of pages) await page.keyboard.press("Space"); // ends the turn of whoever has it
+  await pages[0].waitForTimeout(2000);
   await pages[1].screenshot({ path: `${OUT}/screenshot.png` });
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("Smoke test passed: two players joined, no errors");

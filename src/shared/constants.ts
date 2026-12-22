@@ -1,12 +1,15 @@
-/** Simulation rate in Hz. One input advances exactly one step at this rate. */
-export const TICK_RATE = 30;
+export const WIN_SCORE = 8;
+/** Holding moons can't take a player past this: the last point has to be a capture. */
+export const HOLD_CAP = WIN_SCORE - 1;
+export const LAST_ROUND = 15;
+export const MOONS = 2;
+export const MOON_SLOTS = 4;
+export const PLANET_PILE = 8;
+export const OPENING_HAND = 4;
+export const GROW_MAX = 3;
 
-/** Meters, like everything in the simulation. The state's `y` runs along the 3D scene's `z`. */
-export const ARENA_WIDTH = 20;
-export const ARENA_HEIGHT = 15;
-
-/** Half-extent of a player square, used for wall clamping. */
-export const PLAYER_HALF = 0.5;
-
-/** Units per second at full stick. */
-export const PLAYER_SPEED = 6.5;
+/** Seconds. */
+export const TURN_SECONDS = 45;
+export const BOT_WAIT_SECONDS = 10;
+export const RECONNECT_SECONDS = 30;
+export const FINISHER_SECONDS = 3;

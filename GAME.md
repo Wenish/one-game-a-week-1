@@ -1,13 +1,73 @@
-# Weekly game
+# Moonhold Café
 
-Not decided yet. This file describes the game as it is now.
+The first version is built. "Later" lists what isn't yet.
 
 ## The game
-The goal, the rules and the controls.
+
+**Goal:** Reach 8 points by capturing and holding two moons in the middle of a café table.
+
+**Players:** 1v1. One click on Play finds a match. After 10 seconds alone, a bot sits down. A player who disconnects has 30 seconds to return (a page reload counts) before a bot takes over. Leaving on purpose hands the seat to a bot at once.
+
+**Decks:** 25 cards, at most 2 copies of each and at most 2 planet colors. Shuffled once; no deck searching. Three card types:
+- **Monster:** has a cost and one number, Power.
+- **Trick:** a one-time effect.
+- **Gear:** stays on one monster. A monster wears one at most.
+
+**Planets** are the resource cards, in a separate pile of 8. One flips automatically each turn and gives 1 energy per turn of any color. The second player starts with one extra. Unspent energy is lost.
+
+**Your turn (45 seconds, no enemy reactions):**
+1. Score 1 point per moon you hold.
+2. Flip a planet, refill energy, ready your monsters, draw a card. Opening hand is 4. An empty deck has no penalty.
+3. Play cards. Monsters land in your dock, tired.
+4. Move each ready monster once: dock to moon or back. Each side fits 4 monsters per moon.
+5. End the turn. Contested moons clash, left first.
+
+**Clash:** Both sides deal their total Power at once, filling enemy monsters in arrival order. Damage equal to Power destroys a monster. Survivors heal at end of turn. Power is both attack and health, so the weaker side is always wiped out and equal sides both are. (The first plan sent attackers home "if both sides survive", which can't happen.)
+
+**Capture:** Be alone on a moon at end of turn that you didn't hold when the turn began: 1 point. You hold it while a monster stays there.
+
+**Last point:** Holding can't take you past 7. The eighth must be a capture, even if you step off a moon and retake it on a later turn. After round 15 the leader wins. A tie goes to more total Power on the moons, then to the next capture. (The Power tiebreak was added because 7-7 with a moon each is safe for both to sit on forever: about 30% of bot matches never ended.)
+
+**Controls:** Drag cards and monsters with the mouse. Hover to enlarge. Click End Turn or press Space. Enter presses the main button on the menu and result screens.
+
+The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only to their owner.
+
+## Cards
+
+Pick two planets, or take a random pair, and play. Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. Names and texts are in `src/shared/cards.ts`.
+
+| Planet | Inspired by | Keyword | 2-cost Trick | 3-cost Trick |
+|---|---|---|---|---|
+| Cindra, red | 55 Cancri e | Rush: enters ready | 3 damage to an enemy monster | 2 damage to all enemies on a moon |
+| Vitrix, blue | HD 189733 b | Drift: moves twice | Send an enemy to its dock | Ready two monsters: the one you pick and your strongest other one that can't move |
+| Mosshara, green | K2-18 b | Grow: +1 Power each turn, up to +3 | +2 Power permanently | Flip an extra planet, with its energy right away |
+| Nocthra, violet | TrES-2 b | Shell: +2 Power on a moon during the enemy's turn | Enemy can't move next turn | Your monsters on a moon get +2 Power each until your next turn |
+
+Decks hold two copies of everything except both Gears and the second planet's 3-cost Trick: one each.
+
+Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`).
+
+## Later, in order
+1. Walkable station café, with name and ELO on each chest. Bot games don't change ELO.
+2. Coins from matches, a cashier, deck building and planet boosters: 3 common, 1 uncommon, 1 rare, with a chance to upgrade one slot to a cosmetic super rare.
+3. Trading table: both players confirm.
+4. Team tables, 2v2 to 4v4, with teams acting together.
+
+## Interface rules
+Asked for by wenish:
+- Every screen has one clear primary action: the filled lamp-colored button (Play, End turn, Rematch). Everything else is a quiet outlined button.
+- Rules live in tooltips (hover a planet, the score, energy, End turn or "?"). On screen there's at most one short line saying what to do next.
+- Yours is always teal and at the bottom, theirs always pink and at the top. A lamp-colored base means "you can move this".
+- When something isn't allowed, say why in a few words.
 
 ## Art direction
-- **Style:** the look in a sentence or two, with what it should and shouldn't resemble
-- **Palette:** the main colors, as hex values
-- **Shape and scale:** proportions, level of detail, units
-- **Light and camera:** time of day, mood, viewpoint
-- **How assets are made:** existing packs, procedural, Blender, or a mix, and which for what
+
+**Style:** Cozy neon, low-poly 3D, flat-shaded.
+
+**Palette:** space `#0B1026`, table `#3A2A3F`, lamp `#FFB866`, neon pink `#FF5FA2`, neon teal `#3DE0D0`, text `#FFF3E0`. Planets: `#FF5A3C`, `#4DA3FF`, `#5FD068`, `#9B6BFF`.
+
+**Shape and scale:** Table 4 × 2.6 units, moons 0.6 wide, cards 0.36 × 0.5. Monsters stand 0.3 to 0.6 tall by cost, each with one clear silhouette. Power floats above them in large digits.
+
+**Light and camera:** Warm lamp overhead, pink and teal rim lights, a window showing stars and the orbited planet. Fixed camera, 50° down, 40° field of view. The finisher swings low, freezes the winning monster in speed lines, then bursts the moon in its color.
+
+**Assets:** Everything is made in code: meshes from primitives (`src/client/models.ts`), card art from layered shapes, gradients and photos of those same models (`src/client/cardArt.ts`). Commons are framed, uncommons get metallic trim, rares full art with holo shine. Super rares later add animated edge-to-edge art and fine gold lines.

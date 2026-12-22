@@ -1,0 +1,85 @@
+import { CARDS } from "./cards.js";
+import { HOLD_CAP, MOONS } from "./constants.js";
+import { DOCK, act, at, endTurn, movesLeft, other, powerOf, whyNot, type Action, type Match } from "./rules.js";
+
+/** Copies what a turn can change. The bot never looks at decks or at the other hand. */
+function copy(match: Match, seat: number): Match {
+  return {
+    ...match,
+    sides: match.sides.map((side, i) => ({ ...side, deck: [] as string[], hand: i === seat ? [...side.hand] : [] })),
+    moons: match.moons.map((moon) => ({ ...moon })),
+    monsters: match.monsters.map((m) => ({ ...m })),
+  };
+}
+
+/** How good the table looks for `seat` once this turn ends. */
+function judge(before: Match, seat: number): number {
+  const match = copy(before, seat);
+  endTurn(match);
+  if (match.winner !== -1) { return match.winner === seat ? 10_000 : -10_000; }
+  let value = 0;
+  for (const s of [0, 1]) {
+    const sign = s === seat ? 1 : -1;
+    const side = match.sides[s];
+    value += sign * (side.score * 9 + side.flipped * 1.5);
+    match.moons.forEach((moon, i) => {
+      if (moon.holder === s) {
+        value += sign * (side.score >= HOLD_CAP ? 4 : 8);
+      } else if (s === seat && side.score >= HOLD_CAP && at(match, i, other(s)).length === 0) {
+        value += 6; // a free moon to capture for the last point
+      }
+    });
+    for (const m of match.monsters) {
+      if (m.owner !== s) { continue; }
+      value += sign * (1 + powerOf(match, m) * (m.zone === DOCK ? 1 : 1.25) - (m.hushed ? 2 : 0));
+    }
+  }
+  for (const { card } of match.sides[seat].hand) { value += 0.6 + CARDS[card].cost * 0.5; }
+  return value;
+}
+
+/** Every plan worth weighing: one card, one move, or several monsters going to one moon together. */
+function plans(match: Match, seat: number): Action[][] {
+  const result: Action[][] = [];
+  const seen = new Set<string>();
+  for (const { id, card } of match.sides[seat].hand) {
+    if (seen.has(card) || CARDS[card].cost > match.sides[seat].energy) { continue; }
+    seen.add(card);
+    const { aim } = CARDS[card];
+    if (aim === "table") {
+      result.push([{ type: "play", card: id }]);
+    } else if (aim === "moon") {
+      for (let moon = 0; moon < MOONS; moon++) { result.push([{ type: "play", card: id, moon }]); }
+    } else {
+      for (const m of match.monsters) { result.push([{ type: "play", card: id, monster: m.id }]); }
+    }
+  }
+  const movable = match.monsters.filter((m) => m.owner === seat && movesLeft(m) > 0);
+  for (const m of movable) {
+    if (m.zone !== DOCK) { result.push([{ type: "move", monster: m.id, to: DOCK }]); }
+  }
+  const ready = movable.filter((m) => m.zone === DOCK).sort((a, b) => powerOf(match, b) - powerOf(match, a));
+  for (let moon = 0; moon < MOONS; moon++) {
+    for (const m of ready) { result.push([{ type: "move", monster: m.id, to: moon }]); }
+    for (let n = 2; n <= ready.length; n++) {
+      result.push(ready.slice(0, n).map((m) => ({ type: "move", monster: m.id, to: moon })));
+    }
+  }
+  return result;
+}
+
+/** The bot's next action, or null to end the turn. Ask again after each action. */
+export function nextAction(match: Match, seat: number): Action | null {
+  let best: Action | null = null;
+  let bestValue = judge(match, seat) + 0.01;
+  for (const plan of plans(match, seat)) {
+    const trial = copy(match, seat);
+    if (!plan.every((action) => whyNot(trial, seat, action) === null && act(trial, seat, action))) { continue; }
+    const value = judge(trial, seat);
+    if (value > bestValue) {
+      bestValue = value;
+      best = plan[0];
+    }
+  }
+  return best;
+}

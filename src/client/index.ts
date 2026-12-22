@@ -1,88 +1,648 @@
-import { ColyseusSDK, Callbacks } from "@colyseus/sdk";
-import { Predict } from "@colyseus/sdk/predict";
+import { ColyseusSDK, type Room } from "@colyseus/sdk";
+import { Container, Graphics, Point, Rectangle, Sprite, type Text } from "pixi.js";
 import type { default as server } from "../app.config.js";
-import type { MoveInput } from "../rooms/schema/MyRoomState.js";
-import { stepEntity } from "../shared/movement.js";
+import type { CafeState } from "../rooms/schema/CafeState.js";
+import { CARDS, KEYWORDS, PLANETS, type PlanetId } from "../shared/cards.js";
+import { MOONS } from "../shared/constants.js";
+import {
+  DOCK, at, hasKeyword, movesLeft, powerOf, totalPower, whyNot,
+  type Action, type GameEvent, type HandCard, type Match, type Monster,
+} from "../shared/rules.js";
+import { CARD_HEIGHT, CARD_WIDTH, createCardArt } from "./cardArt.js";
 import { endpoint, markConnected } from "./endpoint.js";
+import { createHud } from "./hud.js";
+import { createMenu } from "./menu.js";
 import { createScene } from "./scene.js";
-
-const statusEl = document.getElementById("status")!;
+import { COLORS, label, sideColor } from "./theme.js";
+import { createTooltip } from "./widgets.js";
 
 const client = new ColyseusSDK<typeof server>(endpoint);
+const TOKEN = "moonhold-seat";
+/** Hand cards on screen, before the window's own scale. */
+const CARD_SCALE = 0.42;
 
-const held = new Set<string>();
-addEventListener("keydown", (e) => held.add(e.key.toLowerCase()));
-addEventListener("keyup", (e) => held.delete(e.key.toLowerCase()));
-
-/** Opposite keys cancel out, so the axis is always exactly -1, 0 or 1. */
-function axis(negative: string[], positive: string[]): -1 | 0 | 1 {
-  const back = negative.some((k) => held.has(k));
-  const forward = positive.some((k) => held.has(k));
-  if (back === forward) { return 0; }
-  return back ? -1 : 1;
+/** Storage can be blocked where the game is embedded; then a reload just loses the seat. */
+function remember(token: string | null) {
+  try {
+    if (token) { sessionStorage.setItem(TOKEN, token); } else { sessionStorage.removeItem(TOKEN); }
+  } catch { /* blocked */ }
 }
+function recall(): string | null {
+  try { return sessionStorage.getItem(TOKEN); } catch { return null; }
+}
+
+/** The shared rules work on plain data: this is the match as this player may see it. */
+function readMatch(state: CafeState, seat: number, hand: HandCard[]): Match {
+  return {
+    round: state.round, turn: state.turn, first: state.first, sudden: state.sudden,
+    winner: state.winner, winMoon: state.winMoon, nextId: 0,
+    sides: [...state.sides].map((side, i) => ({
+      planets: [...side.planets] as PlanetId[],
+      deck: Array.from({ length: side.deck }, () => ""),
+      hand: i === seat ? hand : [],
+      flipped: side.flipped, energy: side.energy, score: side.score,
+    })),
+    moons: [...state.moons].map(({ holder, heldAtStart, shadow }) => ({ holder, heldAtStart, shadow })),
+    monsters: [...state.monsters.values()].map((m) => m.toJSON() as Monster),
+  };
+}
+
+interface HandSprite { id: number; card: string; sprite: Sprite; x: number; y: number; scale: number; }
+interface Floater { text: Text; life: number; }
+type Drag = { kind: "card"; card: HandSprite } | { kind: "monster"; id: number };
 
 async function main() {
   const scene = await createScene();
-  const room = await client.joinOrCreate("my_room");
-  const predict = Predict.get(room);
+  const { app } = scene;
+  const art = createCardArt(app);
+  document.getElementById("loading")?.remove();
 
-  // Other players' inputs aren't ours to predict: interpolate them toward the
-  // latest snapshot instead. `smoothMs` springs the interpolated output — ~65 ms
-  // of extra display lag buys velocity that stays continuous even when the
-  // snapshot stream is rough. Use 0 where draw == hit precision matters most.
-  predict.attachAll("players", { mode: "lerp", fields: ["x", "y"], smoothMs: 65 });
+  // The UI is laid out in units that keep one size on any window
+  const ui = new Container();
+  const labels = new Container({ eventMode: "none" });
+  const lines = new Graphics({ eventMode: "none" });
+  const aim = new Graphics({ eventMode: "none" });
+  const handLayer = new Container({ eventMode: "none" });
+  const preview = new Container({ eventMode: "none", visible: false });
+  const previewCard = new Sprite({ anchor: { x: 0, y: 0 } });
+  const previewNote = label("", 17, { fontWeight: "700", wordWrap: true, wordWrapWidth: 230, lineHeight: 23, stroke: { color: COLORS.space, width: 6 } });
+  preview.addChild(previewCard, previewNote);
+  const shown = new Sprite({ anchor: 0.5, visible: false });
+  const over = new Container();
+  let size = { width: 1280, height: 720 };
+  const tooltip = createTooltip(over, () => size);
 
-  const input = room.input<MoveInput>({ mode: "reliable" });
-
-  // The first patch is what creates our own Player.
-  await new Promise<void>((resolve) => room.onStateChange.once(() => resolve()));
-  const self = room.state.players.get(room.sessionId);
-
-  predict.reconciler(self, {
-    input,
-    fields: ["x", "y", "vx", "vy"],
-    // The same function the server runs — determinism is the whole contract.
-    step: (ctx, predicted, command) => stepEntity(predicted, command, ctx.dt),
+  let room: Room<any, CafeState> | null = null;
+  let seat = 0;
+  let hand: HandCard[] = [];
+  let match: Match | null = null;
+  let connecting = false;
+  let drag: Drag | null = null;
+  let hovered: { card?: HandSprite; monster?: number } = {};
+  let lastPhase = "", lastTurn = -1;
+  let shownTime = 0;
+  let time = 0;
+  let dirty = false;
+  const pointer = new Point(-1, -1);
+  const handSprites: HandSprite[] = [];
+  /** Cards and moves sent but not confirmed yet, so nothing snaps back while the server answers. */
+  const pendingCards = new Map<number, number>();
+  const pendingMoves = new Map<number, { to: number; from: number; until: number }>();
+  const floaters: Floater[] = [];
+  const powers = new Map<number, { root: Container; text: Text; note: Text }>();
+  const moonLabels = Array.from({ length: MOONS }, () => {
+    const root = new Container({ visible: false });
+    const back = new Graphics();
+    const text = label("", 19, { fontWeight: "900" });
+    text.anchor.set(0.5);
+    root.addChild(back, text);
+    labels.addChild(root);
+    return { root, back, text };
   });
 
-  statusEl.textContent = `Connected as ${room.sessionId}`;
-  markConnected();
-
-  const callbacks = Callbacks.get(room);
-
-  callbacks.onAdd("players", (_player, sessionId) => {
-    scene.addPlayer(sessionId, sessionId === room.sessionId);
+  const hud = createHud(tooltip, {
+    endTurn,
+    leave: () => { const old = room; backToMenu(); old?.leave(); },
+    rematch: () => room?.send("rematch"),
   });
+  const menu = createMenu(tooltip, play, () => { const old = room; backToMenu(); old?.leave(); });
+  ui.addChild(labels, hud.root, handLayer, shown, preview, menu.root, over);
+  app.stage.addChild(lines, ui, aim);
 
-  callbacks.onRemove("players", (_player, sessionId) => {
-    scene.removePlayer(sessionId);
-  });
+  function layout() {
+    const { width, height } = app.screen;
+    const scale = Math.max(0.5, Math.min(1.7, Math.min(width / 1180, height / 720)));
+    ui.scale.set(scale);
+    size = { width: width / scale, height: height / scale };
+    app.stage.hitArea = new Rectangle(0, 0, width, height);
+    menu.layout(size.width, size.height);
+    hud.layout(size.width, size.height);
+  }
+  layout();
+  app.renderer.on("resize", layout);
 
-  room.onLeave(() => {
-    statusEl.textContent = "Disconnected";
-  });
+  // ---------------------------------------------------------------- connection
 
-  scene.app.ticker.add(() => {
-    // Drives prediction, interpolation and the reconciler, and returns how many
-    // fixed steps came due — so input rate follows the simulation rate, not the
-    // monitor's refresh rate.
-    const steps = predict.tick(performance.now());
-
-    for (let i = 0; i < steps; i++) {
-      input.data.moveX = axis(["a", "arrowleft"], ["d", "arrowright"]);
-      input.data.moveY = axis(["w", "arrowup"], ["s", "arrowdown"]);
-      input.send();
+  async function play(planets: PlanetId[]) {
+    if (connecting || room) { return; }
+    connecting = true;
+    menu.showWaiting("Finding a table…", "");
+    try {
+      enter(await client.joinOrCreate("cafe", { planets }));
+    } catch (e) {
+      console.warn(e);
+      menu.showPicker();
+      say("The café is closed. Try again in a moment", COLORS.danger);
     }
+    connecting = false;
+  }
 
-    for (const [sessionId, player] of room.state.players) {
-      // Predicted for us, interpolated for everyone else — one read either way.
-      scene.movePlayer(sessionId, predict.value(player, "x"), predict.value(player, "y"));
+  function enter(joined: Room<any, any>) {
+    room = joined;
+    const current = () => room === joined;
+    joined.reconnection.minUptime = 0;
+    joined.onMessage("hand", (data: { seat: number; cards: HandCard[] }) => {
+      if (!current()) { return; }
+      seat = data.seat;
+      hand = data.cards;
+      dirty = true;
+    });
+    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { events.forEach(showEvent); } });
+    joined.onMessage("refused", (reason: string) => {
+      pendingCards.clear();
+      pendingMoves.clear();
+      hud.refuse(reason);
+      dirty = true;
+    });
+    joined.onStateChange(() => { dirty = true; markConnected(); });
+    joined.onDrop(() => say("Reconnecting…", COLORS.danger));
+    joined.onReconnect(() => { say("You're back", COLORS.teal); remember(joined.reconnectionToken); });
+    joined.onLeave(() => {
+      if (!current()) { return; }
+      backToMenu();
+      say("Connection lost", COLORS.danger);
+    });
+    joined.send("ready");
+    remember(joined.reconnectionToken);
+  }
+
+  function backToMenu() {
+    room = null;
+    match = null;
+    hand = [];
+    drag = null;
+    lastPhase = "";
+    lastTurn = -1;
+    remember(null);
+    scene.clear();
+    scene.setMode("menu");
+    for (const { root } of powers.values()) { root.destroy({ children: true }); }
+    powers.clear();
+    for (const { root } of moonLabels) { root.visible = false; }
+    for (const { sprite } of handSprites) { sprite.destroy(); }
+    handSprites.length = 0;
+    pendingCards.clear();
+    pendingMoves.clear();
+    hovered = {};
+    shown.visible = false;
+    hud.root.visible = false;
+    menu.root.visible = true;
+    menu.showPicker();
+    tooltip.hide();
+  }
+
+  // ---------------------------------------------------------------- state
+
+  const canAct = () => match !== null && room !== null && room.state.phase === "playing" && match.turn === seat;
+
+  function refresh() {
+    const { state } = room;
+    if (state.sides?.length !== 2) { return; } // the hand can arrive before the first state
+    if (state.phase === "waiting") {
+      menu.showWaiting("Finding an opponent…", `A bot sits down in ${state.seconds}s`);
+      return;
+    }
+    match = readMatch(state, seat, hand);
+    for (const [id, move] of pendingMoves) {
+      const m = match.monsters.find((m) => m.id === id);
+      if (!m || m.zone !== move.from || time > move.until) { pendingMoves.delete(id); } else { m.zone = move.to; m.order = 60_000; m.used++; }
+    }
+    if (menu.root.visible) {
+      menu.root.visible = false;
+      hud.root.visible = true;
+      scene.setMode("match");
+      tooltip.hide();
+    }
+    if (state.phase !== lastPhase || state.turn !== lastTurn) {
+      if (state.phase === "playing") {
+        if (lastPhase === "over") { scene.clear(); scene.setMode("match"); }
+        if (state.turn !== lastTurn || lastPhase === "over") {
+          say(state.turn === seat ? "Your turn" : `${state.sides[1 - seat].name}'s turn`, sideColor(state.turn === seat));
+        }
+      }
+      if (state.phase !== "playing" && drag) { drag = null; }
+    }
+    scene.sync(match, seat, canAct());
+    if (state.phase === "finisher" && lastPhase !== "finisher") { scene.startFinisher(match); }
+    lastPhase = state.phase;
+    lastTurn = state.turn;
+
+    const options = canAct() ? choices() : { cards: false, moves: false };
+    hud.update(match, {
+      seat, names: [...state.sides].map((side) => side.name), seconds: state.seconds, phase: state.phase,
+      opponentConnected: state.sides[1 - seat].connected, opponentHand: state.sides[1 - seat].hand,
+    }, advise(options));
+    hud.setRematch(state.sides[seat].rematch ? state.sides[1 - seat].name : null);
+    syncHand();
+    syncLabels();
+  }
+
+  function choices() {
+    const moves = match.monsters.some((m) => m.owner === seat && m.zone === DOCK && movesLeft(m) > 0);
+    const cards = hand.some((c) => !pendingCards.has(c.id) && playable(c));
+    return { cards, moves };
+  }
+
+  /** One short line about what to do next. */
+  function advise({ cards, moves }: { cards: boolean; moves: boolean }): string {
+    if (!canAct()) { return ""; }
+    if (moves) { return "Drag a glowing monster to a moon"; }
+    if (cards) { return "Drag a card onto the table"; }
+    return "Nothing left to do. End your turn";
+  }
+
+  /** Every way this card could be played right now. */
+  function targets(card: HandCard): Action[] {
+    const play = { type: "play" as const, card: card.id };
+    const { aim } = CARDS[card.card];
+    const all: Action[] = aim === "table" ? [play]
+      : aim === "moon" ? match.moons.map((_, moon) => ({ ...play, moon }))
+      : match.monsters.map((m) => ({ ...play, monster: m.id }));
+    return all.filter((action) => whyNot(match, seat, action) === null);
+  }
+  const playable = (card: HandCard) => canAct() && targets(card).length > 0;
+
+  function send(action: Action) {
+    const reason = whyNot(match, seat, action);
+    if (reason) { return hud.refuse(reason); }
+    if (action.type === "play") {
+      pendingCards.set(action.card, time + 1);
+    } else {
+      pendingMoves.set(action.monster, { to: action.to, from: match.monsters.find((m) => m.id === action.monster).zone, until: time + 1 });
+    }
+    room.send("act", action);
+    dirty = true;
+  }
+
+  function endTurn() {
+    if (canAct()) { room.send("endTurn"); }
+  }
+
+  const say = (text: string, color: number) => {
+    if (hud.root.visible) { return hud.say(text, color); }
+    notice.text = text;
+    notice.style.fill = color;
+    noticeTime = 3;
+  };
+  const notice = label("", 22, { stroke: { color: COLORS.space, width: 6 } });
+  notice.anchor.set(0.5);
+  let noticeTime = 0;
+  over.addChild(notice);
+
+  // ---------------------------------------------------------------- events
+
+  function float(text: string, at: Point | null, color: number, fontSize = 34) {
+    if (!at) { return; }
+    const node = label(text, fontSize, { fontWeight: "900", fill: color, stroke: { color: COLORS.space, width: 7 } });
+    node.anchor.set(0.5);
+    ui.toLocal(at, undefined, node.position);
+    labels.addChild(node);
+    floaters.push({ text: node, life: 1.3 });
+  }
+
+  function showEvent(event: GameEvent) {
+    if (!match) { return; }
+    if (event.type === "clash") {
+      scene.lunge(match, event.moon);
+    } else if (event.type === "damage") {
+      float(`-${event.amount}`, scene.pieceOnScreen(event.monster, 0.8), COLORS.danger, 30);
+    } else if (event.type === "capture") {
+      scene.celebrate(event.moon, sideColor(event.seat === seat));
+      float("Captured +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat));
+    } else if (event.type === "hold") {
+      float("Held +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat), 28);
+    } else if (event.type === "play" && event.seat !== seat) {
+      shown.texture = art.card(event.card);
+      shown.visible = true;
+      shownTime = 1.7;
+    }
+  }
+
+  // ---------------------------------------------------------------- hand, labels and preview
+
+  function syncHand() {
+    const ids = new Set(hand.map((c) => c.id));
+    for (const id of pendingCards.keys()) { if (!ids.has(id)) { pendingCards.delete(id); } }
+    for (let i = handSprites.length - 1; i >= 0; i--) {
+      if (!ids.has(handSprites[i].id)) {
+        const [gone] = handSprites.splice(i, 1);
+        if (hovered.card === gone) { hovered = {}; }
+        if (drag?.kind === "card" && drag.card === gone) { drag = null; }
+        gone.sprite.destroy();
+      }
+    }
+    for (const { id, card } of hand) {
+      if (handSprites.some((h) => h.id === id)) { continue; }
+      const sprite = new Sprite({ texture: art.card(card), anchor: 0.5 });
+      sprite.position.set(size.width + 120, size.height);
+      handLayer.addChild(sprite);
+      handSprites.push({ id, card, sprite, x: 0, y: 0, scale: CARD_SCALE });
+    }
+    for (const h of handSprites) { h.sprite.tint = playable(h) ? 0xffffff : 0x8a8098; }
+  }
+
+  function syncLabels() {
+    const alive = new Set(match.monsters.map((m) => m.id));
+    for (const [id, { root }] of powers) {
+      if (!alive.has(id)) { root.destroy({ children: true }); powers.delete(id); }
+    }
+    for (const m of match.monsters) {
+      let entry = powers.get(m.id);
+      if (!entry) {
+        const root = new Container();
+        const text = label("", 32, { fontWeight: "900", stroke: { color: COLORS.space, width: 7 } });
+        const note = label("", 14, { fill: COLORS.muted, stroke: { color: COLORS.space, width: 5 } });
+        text.anchor.set(0.5);
+        note.anchor.set(0.5);
+        note.position.y = -24;
+        root.addChild(text, note);
+        labels.addChild(root);
+        entry = { root, text, note };
+        powers.set(m.id, entry);
+      }
+      const power = powerOf(match, m);
+      entry.text.text = String(power - m.damage);
+      entry.text.style.fill = m.damage > 0 ? COLORS.danger : power > CARDS[m.card].power ? 0xa8f0a0 : COLORS.text;
+      entry.note.text = m.hushed ? "hushed" : m.tired ? "zzz" : "";
+    }
+    match.moons.forEach((moon, i) => {
+      const { root, back, text } = moonLabels[i];
+      const mine = totalPower(match, i, seat), theirs = totalPower(match, i, 1 - seat);
+      const contested = at(match, i, 0).length > 0 && at(match, i, 1).length > 0;
+      root.visible = room.state.phase !== "finisher" && room.state.phase !== "over";
+      text.text = contested ? `${mine} vs ${theirs}` : moon.holder === seat ? "Yours" : moon.holder !== -1 ? "Theirs" : at(match, i, seat).length ? "Capturing" : "Free";
+      const color = contested ? (mine > theirs ? COLORS.teal : mine < theirs ? COLORS.pink : COLORS.lamp)
+        : moon.holder !== -1 ? sideColor(moon.holder === seat) : COLORS.muted;
+      text.style.fill = color;
+      const width = text.width + 24;
+      back.clear().roundRect(-width / 2, -15, width, 30, 15).fill({ color: COLORS.panel, alpha: 0.9 }).stroke({ width: 2, color });
+    });
+  }
+
+  function describe(m: Monster): string {
+    const notes: string[] = [];
+    if (m.gear) { notes.push(`Wears ${CARDS[m.gear].name}: +${CARDS[m.gear].power} Power`); }
+    if (m.grown) { notes.push(`Grown +${m.grown}`); }
+    if (m.bonus) { notes.push(`Rich Soil +${m.bonus}`); }
+    if (m.zone !== DOCK && match.moons[m.zone].shadow & (1 << m.owner)) { notes.push("Long Shadow +2"); }
+    for (const keyword of ["rush", "drift", "grow", "shell"] as const) {
+      if (m.gear && CARDS[m.gear].keyword === keyword && hasKeyword(m, keyword)) { notes.push(`${KEYWORDS[keyword].name}: ${KEYWORDS[keyword].text}`); }
+    }
+    if (m.hushed) { notes.push("Hushed: can't move on its next turn"); }
+    else if (m.owner === seat && match.turn === seat) {
+      notes.push(m.tired ? "Just arrived. Ready next turn" : movesLeft(m) > 0 ? "Ready to move" : "Already moved");
+    }
+    return notes.join("\n");
+  }
+
+  // ---------------------------------------------------------------- pointer
+
+  function cardUnder(p: Point): HandSprite | undefined {
+    const at = ui.toLocal(p);
+    const inside = (h: HandSprite, scale: number) =>
+      Math.abs(at.x - h.sprite.x) < (CARD_WIDTH * scale) / 2 && at.y > h.sprite.y - (CARD_HEIGHT * scale) / 2;
+    if (hovered.card && inside(hovered.card, hovered.card.sprite.scale.x) && Math.abs(at.x - hovered.card.x) < CARD_WIDTH * CARD_SCALE * 0.55) { return hovered.card; }
+    return handSprites.findLast((h) => !pendingCards.has(h.id) && inside(h, CARD_SCALE));
+  }
+
+  function monsterUnder(p: Point, accept: (id: number) => boolean = () => true): number | undefined {
+    let best: number | undefined;
+    let bestDistance = 46 * ui.scale.x;
+    for (const id of scene.pieces.keys()) {
+      const at = accept(id) && scene.pieceOnScreen(id, 0.45);
+      const distance = at ? Math.hypot(at.x - p.x, at.y - p.y) : Infinity;
+      if (distance < bestDistance) { best = id; bestDistance = distance; }
+    }
+    return best;
+  }
+
+  app.stage.eventMode = "static";
+  app.stage.on("globalpointermove", (e) => {
+    pointer.copyFrom(e.global);
+    if (!drag && match) { hovered = pick(); }
+  });
+  const pick = () => {
+    if (lastPhase === "over" || lastPhase === "finisher") { return {}; }
+    const card = cardUnder(pointer);
+    return card ? { card } : { monster: monsterUnder(pointer) };
+  };
+  app.stage.on("pointerdown", (e) => {
+    if (e.button !== 0 || !match) { return; }
+    pointer.copyFrom(e.global);
+    hovered = pick();
+    if (hovered.card) {
+      if (!canAct()) { return hud.refuse("Wait for your turn"); }
+      const { cost } = CARDS[hovered.card.card];
+      if (cost > match.sides[seat].energy) { return hud.refuse(`Not enough energy: it costs ${cost}`); }
+      drag = { kind: "card", card: hovered.card };
+    } else if (hovered.monster !== undefined) {
+      const m = match.monsters.find((m) => m.id === hovered.monster);
+      if (!m || m.owner !== seat) { return; }
+      const reason = whyNot(match, seat, { type: "move", monster: m.id, to: m.zone === DOCK ? 0 : DOCK });
+      // a full left moon is no reason to refuse picking the monster up
+      if (reason && (!canAct() || movesLeft(m) === 0)) { return hud.refuse(reason); }
+      drag = { kind: "monster", id: m.id };
     }
   });
+  const drop = () => {
+    if (!drag || !match) { return; }
+    const dropped = drag;
+    drag = null;
+    hovered = {};
+    if (dropped.kind === "monster") {
+      const to = scene.zoneAt(pointer);
+      const m = match.monsters.find((m) => m.id === dropped.id);
+      if (m && to !== null && to !== m.zone) { send({ type: "move", monster: m.id, to }); }
+      return;
+    }
+    const action = aimAt(dropped.card);
+    if (action) { return send(action); }
+    if (ui.toLocal(pointer).y < size.height - 190) {
+      const { aim } = CARDS[dropped.card.card];
+      hud.refuse(targets(dropped.card).length === 0 ? "There's no target for it right now"
+        : aim === "moon" ? "Drop it on a moon" : aim === "ally" ? "Drop it on one of your monsters" : aim === "enemyOnMoon" ? "Drop it on an enemy on a moon" : "Drop it on an enemy");
+    }
+  };
+  app.stage.on("pointerup", drop);
+  app.stage.on("pointerupoutside", drop);
+
+  /** What dropping the card here would do, or null. */
+  function aimAt(card: HandSprite): Action | null {
+    const options = targets(card);
+    if (ui.toLocal(pointer).y > size.height - 190) { return null; }
+    const { aim } = CARDS[card.card];
+    if (aim === "table") { return options[0] ?? null; }
+    if (aim === "moon") {
+      const zone = scene.zoneAt(pointer);
+      return options.find((o) => o.type === "play" && o.moon === zone) ?? null;
+    }
+    const id = monsterUnder(pointer, (id) => options.some((o) => o.monster === id));
+    return options.find((o) => o.monster === id) ?? null;
+  }
+
+  addEventListener("keydown", (e) => {
+    if (e.repeat || (e.code !== "Space" && e.code !== "Enter")) { return; }
+    e.preventDefault();
+    if (menu.root.visible) { menu.press(); }
+    else if (lastPhase === "over") { if (e.code === "Enter") { room?.send("rematch"); } }
+    else if (e.code === "Space") { endTurn(); }
+  });
+
+  // ---------------------------------------------------------------- every frame
+
+  function drawAim() {
+    aim.clear();
+    if (!drag || !match) { return; }
+    const scale = ui.scale.x;
+    const mark = (p: Point | null, radius: number, on: boolean) => {
+      if (p) { aim.ellipse(p.x, p.y, radius * scale, radius * 0.66 * scale).stroke({ width: (on ? 5 : 3) * scale, color: on ? COLORS.lamp : COLORS.text, alpha: on ? 1 : 0.45 }); }
+    };
+    if (drag.kind === "monster") {
+      const over = scene.zoneAt(pointer);
+      const { id } = drag;
+      for (const to of [0, 1]) {
+        if (whyNot(match, seat, { type: "move", monster: id, to }) === null) { mark(scene.moonOnScreen(to), 118, over === to); }
+      }
+      if (whyNot(match, seat, { type: "move", monster: id, to: DOCK }) === null) { mark(scene.pointOnScreen(0, 0, 1.02), 200, over === DOCK); }
+      return;
+    }
+    const chosen = aimAt(drag.card);
+    const { aim: kind } = CARDS[drag.card.card];
+    if (kind === "table") { return mark(scene.pointOnScreen(0, 0, 1.02), 230, chosen !== null); }
+    for (const option of targets(drag.card)) {
+      if (option.type !== "play") { continue; }
+      if (option.moon !== undefined) { mark(scene.moonOnScreen(option.moon), 118, chosen?.type === "play" && chosen.moon === option.moon); }
+      else { mark(scene.pieceOnScreen(option.monster, 0.3), 42, chosen?.monster === option.monster); }
+    }
+  }
+
+  function drawFinisher() {
+    lines.clear();
+    const strength = scene.finisherFreeze();
+    if (strength === 0) { return; }
+    const { width, height } = app.screen;
+    const reach = Math.hypot(width, height);
+    for (let i = 0; i < 64; i++) {
+      const angle = (i / 64) * Math.PI * 2 + Math.sin(i * 12.9) * 0.05;
+      const inner = reach * (0.25 + 0.09 * Math.sin(i * 7.7 + Math.floor(time * 18) * 1.7));
+      const spread = 0.008 + 0.014 * Math.abs(Math.sin(i * 3.3));
+      const x = width / 2, y = height * 0.5;
+      lines.poly([
+        x + Math.cos(angle) * inner, y + Math.sin(angle) * inner,
+        x + Math.cos(angle - spread) * reach, y + Math.sin(angle - spread) * reach,
+        x + Math.cos(angle + spread) * reach, y + Math.sin(angle + spread) * reach,
+      ]).fill({ color: i % 3 ? COLORS.text : COLORS.lamp, alpha: 0.75 * strength });
+    }
+  }
+
+  function placeHand(dt: number) {
+    const ease = 1 - Math.exp(-14 * dt);
+    const visible = handSprites.filter((h) => !pendingCards.has(h.id));
+    const cardWidth = CARD_WIDTH * CARD_SCALE;
+    const room = Math.max(200, size.width - 500);
+    const gap = Math.min(cardWidth + 8, (room - cardWidth) / Math.max(1, visible.length - 1));
+    const hide = lastPhase === "finisher" || lastPhase === "over";
+    for (const h of handSprites) {
+      const i = visible.indexOf(h);
+      h.sprite.visible = i !== -1;
+      if (i === -1) { continue; }
+      const middle = i - (visible.length - 1) / 2;
+      h.x = size.width / 2 + middle * gap;
+      h.y = size.height - 78 + Math.abs(middle) * 4 + (hide ? 260 : 0);
+      h.scale = CARD_SCALE;
+      let angle = middle * 0.02;
+      const held = drag?.kind === "card" && drag.card === h;
+      if (held) {
+        const at = ui.toLocal(pointer);
+        h.x = at.x;
+        h.y = at.y;
+        h.scale = 0.34;
+        angle = 0;
+      } else if (hovered.card === h && !drag) {
+        h.scale = 0.84;
+        h.y = size.height - (CARD_HEIGHT * h.scale) / 2 - 10;
+        angle = 0;
+      }
+      h.sprite.zIndex = held || hovered.card === h ? 100 : i;
+      const speed = held ? 1 : ease;
+      h.sprite.x += (h.x - h.sprite.x) * speed;
+      h.sprite.y += (h.y - h.sprite.y) * speed;
+      h.sprite.rotation += (angle - h.sprite.rotation) * ease;
+      h.sprite.scale.set(h.sprite.scale.x + (h.scale - h.sprite.scale.x) * ease);
+      h.sprite.alpha = held ? 0.85 : 1;
+    }
+  }
+  handLayer.sortableChildren = true;
+
+  function placePreview() {
+    const m = !drag && !hovered.card && hovered.monster !== undefined && match?.monsters.find((m) => m.id === hovered.monster);
+    preview.visible = !!m;
+    if (!m) { return; }
+    previewCard.texture = art.card(m.card);
+    previewCard.scale.set(0.76);
+    previewNote.text = describe(m);
+    previewNote.position.set(0, CARD_HEIGHT * 0.76 + 10);
+    const x = ui.toLocal(pointer).x;
+    preview.position.set(x > size.width / 2 ? 24 : size.width - 252, 112);
+  }
+
+  app.ticker.add((ticker) => {
+    const dt = Math.min(0.1, ticker.deltaMS / 1000);
+    time += dt;
+    for (const [id, until] of pendingCards) { if (time > until) { pendingCards.delete(id); dirty = true; } }
+    for (const move of pendingMoves.values()) { if (time > move.until) { dirty = true; } }
+    if (dirty && room) { dirty = false; refresh(); }
+
+    const held = drag?.kind === "monster" ? drag.id : null;
+    if (held !== null) { scene.hold(held, pointer); }
+    scene.update(dt, held);
+    app.canvas.style.cursor = drag ? "grabbing" : "";
+    app.stage.cursor = drag ? "grabbing" : hovered.card || hovered.monster !== undefined ? "grab" : "default";
+
+    if (match) {
+      const quiet = lastPhase === "finisher" || lastPhase === "over";
+      for (const [id, { root }] of powers) {
+        const p = quiet ? null : scene.pieceOnScreen(id, 1.18);
+        root.visible = p !== null;
+        if (p) { ui.toLocal(p, undefined, root.position); }
+      }
+      moonLabels.forEach(({ root }, i) => { ui.toLocal(scene.pointOnScreen(i ? 0.95 : -0.95, 0.3, 0), undefined, root.position); });
+      placeHand(dt);
+      drawAim();
+    }
+    drawFinisher();
+    placePreview();
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.life -= dt;
+      f.text.y -= 40 * dt;
+      f.text.alpha = Math.min(1, f.life * 2);
+      if (f.life <= 0) { f.text.destroy(); floaters.splice(i, 1); }
+    }
+    shownTime = Math.max(0, shownTime - dt);
+    if (shownTime === 0) { shown.visible = false; }
+    shown.position.set(150, size.height * 0.46);
+    shown.scale.set(0.7);
+    shown.alpha = Math.min(1, shownTime * 4);
+    noticeTime = Math.max(0, noticeTime - dt);
+    notice.alpha = Math.min(1, noticeTime * 2);
+    notice.position.set(size.width / 2, size.height * 0.34);
+    hud.tick(dt);
+  });
+
+  // Back to the same seat after a page reload
+  const token = recall();
+  if (token) {
+    connecting = true;
+    menu.showWaiting("Finding your seat…", "");
+    try { enter(await client.reconnect(token)); } catch { backToMenu(); }
+    connecting = false;
+  }
+  document.documentElement.dataset.ready = "true";
 }
 
 main().catch((e) => {
   console.error(e);
-  statusEl.textContent = "Could not connect";
+  const loading = document.getElementById("loading");
+  if (loading) { loading.textContent = "The café couldn't open. Reload to try again."; }
 });

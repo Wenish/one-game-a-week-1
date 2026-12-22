@@ -1,0 +1,105 @@
+import assert from "assert";
+import { ColyseusTestServer, boot } from "@colyseus/testing";
+
+import appConfig from "../src/app.config.js";
+import type { CafeRoom } from "../src/rooms/CafeRoom.js";
+import type { HandCard } from "../src/shared/rules.js";
+
+async function until(what: string, check: () => unknown) {
+  for (let i = 0; i < 1000; i++) {
+    if (check()) { return; }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.fail(`timed out waiting until ${what}`);
+}
+
+describe("CafeRoom", () => {
+  let colyseus: ColyseusTestServer<typeof appConfig>;
+
+  before(async () => colyseus = await boot(appConfig));
+  after(async () => colyseus.shutdown());
+  beforeEach(async () => { await colyseus.cleanup(); });
+
+  /** Two players at a table, each with the last hand they were sent. */
+  async function seatTwo() {
+    const room = await colyseus.createRoom("cafe", {}) as unknown as CafeRoom;
+    room.pace = 0.02;
+    const hands: { seat: number; cards: HandCard[] }[] = [];
+    const clients = [];
+    for (const planets of [["cindra", "vitrix"], ["mosshara", "nocthra"]]) {
+      const i = clients.length;
+      const client = await colyseus.connectTo(room as any, { planets });
+      client.onMessage("hand", (hand: any) => { hands[i] = hand; });
+      client.onMessage("events", () => {});
+      client.onMessage("refused", () => {});
+      client.send("ready");
+      clients.push(client);
+    }
+    await until("both hands arrive", () => hands[0]?.cards.length && hands[1]?.cards.length);
+    return { room, clients, hands };
+  }
+
+  it("starts when two players sit down, with the planets they picked", async () => {
+    const { room, clients, hands } = await seatTwo();
+    await until("the match shows", () => clients[1].state.phase === "playing");
+    assert.deepStrictEqual([...room.state.sides[0].planets], ["cindra", "vitrix"]);
+    assert.deepStrictEqual([...room.state.sides[1].planets], ["mosshara", "nocthra"]);
+    assert.deepStrictEqual(hands[0].cards, room.match.sides[0].hand);
+    assert.deepStrictEqual(hands[1].cards, room.match.sides[1].hand);
+    assert.ok(!JSON.stringify(clients[1].state.toJSON()).includes('"cindra-'), "hands stay out of the shared state");
+  });
+
+  it("plays a card and passes the turn, only for the player whose turn it is", async () => {
+    const { room, clients, hands } = await seatTwo();
+    const turn = room.match.turn;
+    const hand = room.match.sides[turn].hand;
+    hand[0].card = turn === 0 ? "cindra-m1" : "nocthra-m1";
+    const waiting = clients[1 - turn];
+    waiting.send("endTurn");
+    waiting.send("act", { type: "play", card: hands[1 - turn].cards[0].id });
+    clients[turn].send("act", { type: "nonsense" });
+    clients[turn].send("act", { type: "play", card: hand[0].id });
+    await until("the monster lands", () => waiting.state.monsters.size === 1);
+    assert.strictEqual(room.match.turn, turn);
+    clients[turn].send("endTurn");
+    await until("the turn passes", () => waiting.state.turn === 1 - turn && waiting.state.phase === "playing");
+  });
+
+  it("seats a bot when nobody comes, and plays a whole match and a rematch", async () => {
+    const room = await colyseus.createRoom("cafe", {}) as unknown as CafeRoom;
+    room.pace = 0.002;
+    const client = await colyseus.connectTo(room as any, {});
+    for (const type of ["hand", "events", "refused"]) { client.onMessage(type, () => {}); }
+    room.state.seconds = 1;
+    await until("a bot sits down", () => room.state.sides[1].bot && room.match);
+    const play = async () => {
+      await until("the match ends", () => {
+        if (room.state.phase === "playing" && room.match.turn === 0) { client.send("endTurn"); }
+        return room.state.phase === "over";
+      });
+    };
+    await play();
+    assert.strictEqual(room.state.winner, 1, "the bot beats someone who only passes");
+    client.send("rematch");
+    await until("the rematch starts", () => room.state.phase === "playing" && room.state.round === 1);
+    await play();
+  });
+
+  it("gives a leaver's seat to a bot", async () => {
+    const { room, clients } = await seatTwo();
+    await clients[0].leave();
+    await until("the bot takes over", () => room.state.sides[0].bot);
+    assert.ok(!room.state.sides[1].bot);
+    assert.notStrictEqual(room.state.phase, "waiting");
+  });
+
+  it("keeps the seat and the hand of a player who drops", async () => {
+    const { room, clients, hands } = await seatTwo();
+    clients[0].reconnection.minUptime = 0; // the SDK gives up on rooms this young otherwise
+    clients[0].connection.close(4010);
+    await until("the drop shows", () => !room.state.sides[0].connected);
+    hands[0] = undefined;
+    await until("they're back with their hand", () => room.state.sides[0].connected && hands[0]?.cards.length);
+    assert.ok(!room.state.sides[0].bot);
+  });
+});
