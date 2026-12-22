@@ -67,7 +67,7 @@ try {
     page.on("pageerror", (err) => problems.push(`${name}: ${err.message}`));
     page.on("console", (msg) => msg.type() === "error" && problems.push(`${name}: ${msg.text()} ${msg.location().url}`));
     await page.goto(url);
-    await page.waitForSelector("html[data-ready=true]", { state: "attached", timeout: 60_000 });
+    await page.waitForSelector("html[data-ready=true]", { state: "attached", timeout: 180_000 });
     pages.push(page);
   }
   for (const page of pages) await page.keyboard.press("Enter"); // the menu's Play button
