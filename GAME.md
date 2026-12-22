@@ -25,13 +25,13 @@ The first version is built. "Later" lists what isn't yet.
 **Loading** (asked for by endel): the game's name over a mug that a moon rises out of, as far as loading is, with a line saying what's happening. It stays until you've joined and the café, or your match after a reload, is drawn with everything in it. Then the camera moves in. If the server is away it says so and keeps trying; if the game can't start there's a Try again button.
 
 **Collecting** (asked for by endel): every card is something you own, and your deck is made of those. All numbers are in `src/shared/collection.ts`.
-- **Start:** pick two planets at the cashier for a free starter deck: two of each of their commons and of the café's own monsters, 20 cards. You also have 200 coins, enough for two boosters. Whoever sits down without a deck plays with a borrowed starter deck of two random planets.
-- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 20 boosters complete everything.
+- **Start:** pick two planets at the cashier for a free starter deck: two of each of their 1st century commons and of the café's own monsters, 20 cards. You also have 200 coins, enough for two boosters. Whoever sits down without a deck plays with a borrowed starter deck of two random planets.
+- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 42 boosters complete everything.
 - **Single cards** can be bought in the deck browser: 30, 60 or 120 coins by rarity, for the one you're after.
 - **Coins:** 50 for beating a player, 20 for losing to one, 30 and 10 against a bot, and 60 more for the first win of the day (UTC). That's more for playing with people, and something for everyone.
 - **Stamp card:** each finished match is a stamp, won or lost, and 5 are a free booster.
 - A match pays only who stays until the end and made at least 3 plays or moves. Leaving pays nothing.
-- Bots play a starter deck against decks with up to 2 rares, and a full one (`buildDeck`) against better ones.
+- Bots play a starter deck against decks with up to 2 rares, and a full one (`buildDeck`) against better ones, with random cards of both centuries.
 - Coins can't be bought with money, and cards can't be traded or lost.
 
 **Accounts** (asked for by endel): everyone starts as a guest, whose collection is kept in this browser. "Log in" at the top creates an account from it, with a name and a password, which works on any device. Only you see that name: in the café you keep your dessert name. No email is asked for, so a lost password can't be reset. Logging in to another account leaves the guest's collection in the browser until you log out.
@@ -44,9 +44,9 @@ The first version is built. "Later" lists what isn't yet.
 - Everyone in the café and in matches sees your Discord name, and the button says so first.
 
 **Deck browser** (asked for by endel): the Deck button in the café and in a match, or Browse cards at the cashier.
-- **Building:** click a card, then − and + change how many are in the deck. It's saved whenever it can be played; until then you play with the last one. "Build it for me" makes a good deck of your planets from what you own. Clear it first to switch planets. In a match it's only for reading.
-- Tabs: your deck, each planet and the café cards. Cards are sorted by cost, all in view, with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean. **Keywords** opens the glossary (see Cards).
-- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. All cards so far are 1st century.
+- **Building:** click a card, then − and + change how many are in the deck. It's saved whenever it can be played; until then you play with the last one. "Build it for me" makes a good deck of your planets from what you own: the rarest cards first, on a curve of costs, with about 7 Tricks and Gear (`pickDeck` in `src/shared/collection.ts`). Clear it first to switch planets. In a match it's only for reading.
+- Tabs: your deck, each planet and the café cards. Cards are sorted by cost, all in view, with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean. **Keywords** opens the glossary (see Cards); on phones its triggers are a page of their own.
+- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's 40 cards are the 2nd.
 - In a match it shows how many cards are left to draw (never which) and whose move it is, with the clock. It closes when you have to pick a card or the match ends.
 - Left and Right change tabs. Enter, Space or Escape close it.
 
@@ -71,10 +71,10 @@ The first version is built. "Later" lists what isn't yet.
 - Whoever has focus plays a Showdown Trick or passes, which hands focus over. Two passes in a row with no Tricks waiting start the clash.
 - A Trick played here waits on the **chain**, and the other player gets **priority** to respond with one of their own. Two passes in a row (playing a Trick counts as its player's first) resolve the newest Trick, then whoever played the next one gets priority. A Trick whose target is gone does nothing. Once the chain is empty, focus goes to the player who didn't have it.
 - If only one side is left on the moon and the chain is empty, the showdown ends without a clash.
-- Showdown Tricks say so on the card: Flare Shot, Lava Spill, Cold Gust, Rich Soil and Long Shadow. Everything else is for your own turn, outside showdowns.
+- Showdown Tricks say so on the card, like Flare Shot or Bubble Wrap (`showdown` in `src/shared/cards.ts`). Everything else is for your own turn, outside showdowns.
 - The game passes for a player who, from what everyone can see (cards in hand, energy, monsters that could join), can't do anything. It doesn't when they merely hold no such Trick, because that would give their hand away.
 
-**Clash:** Both sides deal their total Power at once, filling enemy monsters in arrival order. Damage equal to Power destroys a monster. Survivors heal at end of turn. Power is both attack and health, so the weaker side is always wiped out and equal sides both are. (The first plan sent attackers home "if both sides survive", which can't happen.)
+**Clash:** Both sides deal their total Power at once, filling enemy monsters in arrival order. Damage equal to Power destroys a monster. Survivors heal at end of turn. Power is both attack and health, so the weaker side is always wiped out and equal sides both are. Only a Shield can leave both sides standing: then the attackers go back to their dock.
 
 **Capture:** Be alone on a moon at end of turn that you didn't hold when the turn began: 1 point. You hold it while a monster stays there.
 
@@ -86,9 +86,9 @@ The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only
 
 ## Cards
 
-Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
+In the 1st century each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
 
-Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster costing 4 with 3 Power that draws a card whenever it moves. It shares the 4-cost place with Fern Stag, one copy of each.
+Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster costing 4 with 3 Power that draws a card whenever it moves. It shares the 4-cost place with Fern Stag.
 
 Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare Trick costing 6 that destroys all monsters on both moons, your own too. The docks are safe, "On Death" still fires, and it can't be played in a showdown. Keep a ready monster in the dock and you can take an empty moon in the same turn.
 
@@ -99,6 +99,73 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 | Mosshara, green | K2-18 b | Grow 3 | Boost 2 | Flip an extra planet, with its energy right away |
 | Nocthra, violet | TrES-2 b | Shell 2 | Pin an enemy | Your monsters on a moon get +2 Power each until your next turn |
 
+**The 2nd century** (asked for by wenish) adds 10 cards to each planet: 5 commons, 3 uncommons and 2 rares. No monster in it is plain. They come from boosters or as single cards; starter decks stay as they were.
+
+*Cindra, red: attack.* Surge makes its monsters strong only on the turn that counts, damage opens the way, and On Kill keeps a won clash going.
+
+| Card | Type | Cost | Power | Text |
+|---|---|---|---|---|
+| Match Gremlin, common | Monster | 1 | 1 | On Attack: Surge 2 for itself |
+| Popcorn Toad, common | Monster | 2 | 2 | On Death: 2 damage to the strongest enemy on its moon |
+| Cinder Boar, common | Monster | 3 | 4 | On Kill: 2 energy |
+| Overheat, common | Showdown Trick | 1 | | Surge 3 for 1 of yours |
+| Ember Rain, common | Showdown Trick | 2 | | 1 damage to all enemies, in the dock too |
+| Pepper Rooster, uncommon | Monster | 3 | 3 | On Attack: Surge 1 for all of yours |
+| Last Bite, uncommon | Showdown Trick | 2 | | Destroy 1 damaged enemy |
+| Caldera Bull, uncommon | Monster | 5 | 6 | On Kill: 3 damage to the strongest enemy in their dock |
+| Comet Phoenix, rare | Monster | 5 | 5 | Ambush. On Death: back to your hand |
+| Solar Rhino, rare | Monster | 6 | 6 | On Kill: Ready all of yours |
+
+*Vitrix, blue: control.* Shields win time, On Trick rewards a deck full of Tricks, and monsters end up where they shouldn't be.
+
+| Card | Type | Cost | Power | Text |
+|---|---|---|---|---|
+| Static Shrimp, common | Monster | 1 | 1 | On Trick: Boost 1 for itself |
+| Bubble Seal, common | Monster | 2 | 2 | Shield |
+| Telescope Heron, common | Monster | 3 | 3 | On Play: keep 1 of your top 2 cards |
+| Slipstream, common | Showdown Trick | 1 | | Send 1 of yours to your dock and Ready it |
+| Bubble Wrap, common | Showdown Trick | 2 | | Shield for 1 of yours, draw 1 |
+| Bubble Helmet, uncommon | Gear | 1 | +1 | Shield |
+| Absolute Zero, uncommon | Trick | 4 | | Pin all enemies in their dock |
+| Undertow Eel, uncommon | Monster | 5 | 4 | On Attack: the weakest enemy there goes to its dock |
+| Orbit Swap, rare | Trick | 4 | | Swap the monsters of both moons |
+| Library Kraken, rare | Monster | 5 | 5 | On Trick: draw 1 |
+
+*Mosshara, green: grow wide.* It fills the table with Sproutlings, and Formation, the Marshal, Garden Party and the Bear turn numbers into Power.
+
+| Card | Type | Cost | Power | Text |
+|---|---|---|---|---|
+| Clover Cub, common | Monster | 1 | 1 | Formation 2 |
+| Compost Slug, common | Monster | 2 | 2 | On Death: Boost 2 for your strongest |
+| Acorn Squirrel, common | Monster | 3 | 2 | On Play: 1 Sproutling in your dock |
+| Rain Newt, common | Monster | 3 | 3 | End of Turn: Boost 1 for your weakest other one |
+| Garden Party, common | Trick | 3 | | Boost 1 for all of yours |
+| Seed Bomb, uncommon | Trick | 2 | | 2 Sproutlings in your dock |
+| Solar Ladybug, uncommon | Monster | 3 | 2 | Start of Turn: 1 energy |
+| Bramble Marshal, uncommon | Monster | 4 | 4 | On a Moon: +1 Power for your others there |
+| Mushroom Queen, rare | Monster | 5 | 4 | End of Turn: 1 Sproutling in your dock |
+| Great Grove Bear, rare | Monster | 6 | 4 | On a Moon: +1 Power for each other monster you have, anywhere |
+
+*Nocthra, violet: trade.* Its own losses pay in cards, energy and Power, and Weaken makes enemies small enough to take.
+
+| Card | Type | Cost | Power | Text |
+|---|---|---|---|---|
+| Gloom Moth, common | Monster | 1 | 1 | On Death: Weaken 2 for the strongest enemy |
+| Umbra Cat, common | Monster | 2 | 2 | On Loss: Boost 1 for itself |
+| Siphon Bat, common | Monster | 3 | 3 | On Attack: Weaken 1 for all enemies there |
+| Dark Roast, common | Trick | 1 | | Destroy 1 of yours, draw 2 |
+| Dim the Lights, common | Showdown Trick | 2 | | Weaken 2 for 1 enemy |
+| Night Echo, uncommon | Trick | 1 | | The last monster you lost returns to your hand |
+| Abyss Angler, uncommon | Monster | 3 | 5 | On Play: destroy your weakest other monster |
+| Midnight Raccoon, uncommon | Monster | 3 | 3 | On Loss: 1 energy |
+| Moonlit Invitation, rare | Trick | 5 | | Take 1 enemy with 4 Power or less, as shown now, into your dock |
+| Nebula Ferryman, rare | Monster | 6 | 5 | On Play: the last monster you lost returns to your dock |
+
+- **Across planets:** Dark Roast sets off every On Death (Popcorn Toad, Compost Slug, Comet Phoenix), Drift Fins make Undertow Eel attack more, Shields save a Bramble Marshal, and any cheap Tricks feed Library Kraken.
+- **Colors checked by what a card does:** the Phoenix comes back like a violet card, but it's an Ambush attacker, so it's red. Pinning is violet's, but a whole dock standing still is control, so Absolute Zero is blue. Energy comes from kills in red, over time in green and from losses in violet.
+- **"Strongest" and "weakest"** go by Power, ties by who arrived first (last for the weakest). Sproutlings stop at 8 monsters in a dock. Monsters put into a dock have their keywords, but no On Play. "The last monster you lost" is one card, seen by hovering Night Echo or Nebula Ferryman; a Phoenix isn't lost.
+- **Balance**, bot against bot with random decks of both centuries: Cindra 52%, Vitrix 47%, Mosshara 51%, Nocthra 50%, 9 rounds. No card moves its deck's win rate by more than 3.5 points per copy, from Moonlit Invitation (+3.4) to Dark Roast (-2.3), which the bot plays badly.
+
 **Keywords** (asked for by wenish): a mechanic that several cards share has one name and one definition, in `KEYWORDS` (`src/shared/cards.ts`). Cards show only the name, monsters as a label and texts in color. Hovering or holding a card explains it, and **Keywords** in the deck browser lists them all, with the triggers and an example card for each.
 
 | Keyword | Means | On |
@@ -107,13 +174,17 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 | Drift | One more move each turn | Glass Ray, Tempest Whale, Drift Fins |
 | Grow X | +1 Power at the start of each of your turns, up to +X | Moss Snail, Canopy Titan, Vine Mantle |
 | Shell X | +X Power on a moon during the enemy's turn | Dusk Crab, Eclipse Tortoise, Obsidian Shell |
+| Formation X | +X Power while another of yours is on the same moon | Clover Cub |
+| Shield | Blocks the next damage, all of it, then it's used up; no help against Destroy or Weaken | Bubble Seal, Bubble Helmet, Bubble Wrap |
 | Boost X | +X Power for as long as the monster lives; adds up | Fern Stag, Rich Soil |
+| Surge X | +X Power until the end of the turn; adds up | Match Gremlin, Overheat |
+| Weaken X | -X Power for as long as the monster lives; without Power left it's destroyed | Siphon Bat, Dim the Lights |
 | Pin | Can't move until its owner's next turn is over | Hush |
 | Ready | Can move again this turn; doesn't undo Pin | Second Wind |
 
-- The first four are abilities: a monster has them itself or from its Gear. The same one twice doesn't add up, the higher number counts.
+- Ambush, Drift, Grow, Shell, Formation and Shield are abilities: a monster has them itself or from its Gear. The same one twice doesn't add up, the higher number counts.
 - A new keyword needs a mechanic that at least two cards share, or will. One card's own effect stays text.
-- From wenish's list, for when a card needs them: Armor X, Guard, Formation, Rally, Overrun, Cloak, Warp, Anchor, Salvage X. Use those names and meanings.
+- From wenish's list, for when a card needs them: Armor X, Guard, Rally, Overrun, Cloak, Warp, Anchor, Salvage X. Use those names and meanings.
 
 **Triggers** (asked for by wenish): every other effect is written as **when: what**, and the *when* is always one of the names in `TRIGGERS` (`src/shared/cards.ts`). The card prints it in lamp color before the effect, hovering a card explains it, and its name (or the keyword's) floats over a monster when it fires.
 
@@ -124,20 +195,25 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 | On Move | each time its owner moves it, to a moon or back to the dock; being sent away by a Trick doesn't count | Space Unicorn: draw 1 card |
 | On Attack | as it moves onto a moon with enemies, before anyone can respond | Toaster Golem: 2 damage to the enemy that arrived first |
 | On Capture | it's on a moon as its owner captures it | Storm Jelly: draw 1 card. Fern Stag: Boost 1 |
-| On Death | damage uses up its Power, on either turn | Night Owl: draw 1 card |
+| On Trick | each time its owner plays a Trick, before that does anything | Static Shrimp, Library Kraken |
+| On Kill | it's still standing after a clash that destroyed an enemy, once per clash, on either turn | Cinder Boar, Caldera Bull, Solar Rhino |
+| On Death | it's destroyed or its Power is used up, on either turn | Night Owl: draw 1 card |
+| On Loss | another of its owner's monsters is destroyed | Umbra Cat, Midnight Raccoon |
+| End of Turn | end of its owner's turn, after captures | Rain Newt, Mushroom Queen |
+| On a Moon | lasting: while it stands on one | Bramble Marshal, Great Grove Bear |
 | While Worn | lasting: on the monster wearing it | every Gear |
 
-New ones follow the same pattern: On Kill, On Damage, End of Turn.
+New ones follow the same pattern, like On Damage.
 
-Effect wording: start with a verb (Deal, Destroy, Draw, Give, Pin, Ready, Send, Flip), say how many as a digit ("Deal 3 damage to 1 enemy."), and use "all" for everyone. New cards reuse these keywords, triggers and words; the 1-cost and the café's own monsters stay without text.
+Effect wording: start with a verb (Deal, Destroy, Draw, Give, Pin, Ready, Send, Flip, Put, Return, Take, Swap, Gain), say how many as a digit ("Deal 3 damage to 1 enemy."), and use "all" for everyone. New cards reuse these keywords, triggers and words; only the 1st century's 1-cost and the café's own monsters are without text.
 
 **Café cards** belong to no planet and go with every deck, on top of the two planet colors:
 - **The café's own monsters** (common): Sugar Mouse (cost 2, Power 3), Teapot Pup (3, 4), Croissant Ram (5, 6) and Cake Colossus (6, 7). Everyone has two of each from the start and no booster holds them. They're plain on purpose: they fill a deck until something better comes.
 - **Stacked Coffee** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
 
-The full decks of bots and balance runs hold two copies of everything but the café's own monsters, except the Gears, the rare Tricks, Cold Gust (it made room for Dying Starlight) and monsters that share planet and cost (Fern Stag and Space Unicorn): one each, 25 in all.
+The full decks of bots and balance runs are 25 random cards of two planets and Stacked Coffee, at most two copies of each, on a curve of costs and with up to 9 Tricks and Gear where possible (`buildDeck`).
 
-Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`, and with `<games> <card id> [cost]` for what one card is worth).
+Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`, with `<games> <card id> [cost]` for what one card is worth, and with `<games> cards` for all of them).
 
 **Damage feedback** (asked for by endel), all on the client and stronger for bigger hits:
 - In a clash both sides lean back, dash and touch as the damage lands. A short hit stop holds that moment.
@@ -190,4 +266,12 @@ Asked for by wenish:
 | Moonbloom | petals behind petals | lace |
 | Eclipse Tortoise | a black sun and its corona | hexagon shield |
 | Long Shadow | a canyon of obsidian shards | cut glass |
+| Comet Phoenix | comets falling past | feathers |
+| Solar Rhino | the sun over a burnt plain | cut rays |
+| Library Kraken | bookshelves under the sea | curling lines of ink |
+| Orbit Swap | moons on crossing orbits | circles around two middles |
+| Mushroom Queen | a wood of glowing mushrooms | spots |
+| Great Grove Bear | pines under northern lights | rings of wood |
+| Moonlit Invitation | arches leading to the moon | damask |
+| Nebula Ferryman | a river that mirrors a nebula | moonlight on water |
 | Stacked Coffee | cream turning into a galaxy | record grooves and glitter |

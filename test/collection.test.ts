@@ -26,7 +26,7 @@ describe("collecting", () => {
 
   it("fills boosters with what's missing, and pays for spares less than a booster costs", () => {
     const owned: Record<string, number> = {};
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 60; i++) {
       const pulls = openBooster("mosshara", owned, Math.random);
       assert.deepStrictEqual(pulls.map(({ card }) => CARDS[card].rarity), BOOSTER);
       for (const { card, coins } of pulls) {

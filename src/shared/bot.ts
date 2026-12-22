@@ -39,7 +39,7 @@ function judge(before: Match, seat: number): number {
     });
     for (const m of match.monsters) {
       if (m.owner !== s) { continue; }
-      value += sign * (1 + powerOf(match, m) * (m.zone === DOCK ? 1 : 1.25) - (m.pinned ? 2 : 0));
+      value += sign * (1 + powerOf(match, m) * (m.zone === DOCK ? 1 : 1.25) - (m.pinned ? 2 : 0) + (m.shielded ? 2 : 0));
     }
   }
   for (const { card } of match.sides[seat].hand) { value += 0.6 + (CARDS[card]?.cost ?? 2.5) * 0.5; } // unknown cards count as average

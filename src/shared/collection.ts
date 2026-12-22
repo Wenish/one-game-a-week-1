@@ -1,4 +1,4 @@
-import { CARDS, PLANETS, PLANET_IDS, copiesOf, type Card, type PlanetId, type Rarity } from "./cards.js";
+import { CARDS, PLANETS, PLANET_IDS, type Card, type PlanetId, type Rarity } from "./cards.js";
 
 /** What each player collects: cards, coins and a deck made of the cards they own. The server keeps it, see `src/profiles.ts`. */
 export interface Profile {
@@ -46,9 +46,9 @@ export const isPlanet = (id: unknown): id is PlanetId => PLANET_IDS.includes(id 
 /** The café's own monsters: everyone has them from the start, so no booster holds them. */
 const isHouse = (card: Card) => !card.planet && card.rarity === "common";
 
-/** The free cards for two planets: two of each of their commons and of the café's. They're also a deck. */
+/** The free cards for two planets: two of each of their 1st century commons and of the café's. They're also a deck. */
 export const starterDeck = (planets: PlanetId[]) =>
-  all.filter((card) => card.rarity === "common" && (!card.planet || planets.includes(card.planet))).flatMap((card) => [card.id, card.id]);
+  all.filter((card) => card.rarity === "common" && card.century === 1 && (!card.planet || planets.includes(card.planet))).flatMap((card) => [card.id, card.id]);
 
 export const copiesIn = (deck: string[], id: string) => deck.filter((other) => other === id).length;
 export const planetsOf = (deck: string[]) => PLANET_IDS.filter((id) => deck.some((card) => CARDS[card].planet === id));
@@ -85,12 +85,52 @@ export function mainPlanets(owned: Record<string, number>, deck: string[]): Plan
   return [...chosen, ...PLANET_IDS.filter((id) => !chosen.includes(id)).sort((a, b) => count(b) - count(a))].slice(0, 2);
 }
 
-/** A good deck of two planets from the cards someone owns, filled up with café monsters where it's short. */
+/** How many cards of each cost make a deck that has something to play every turn, and how many of all may be Tricks or Gear. */
+const CURVE: Record<number, number> = { 1: 4, 2: 7, 3: 5, 4: 4, 5: 2, 6: 3 };
+const SUPPORT = 9;
+
+/** The first cards of a list that make a full deck with a good curve. */
+function pickDeck(ids: string[]): string[] {
+  const room = { ...CURVE };
+  let support = SUPPORT;
+  const deck: string[] = [], rest: string[] = [];
+  for (const id of ids) {
+    const { cost, type } = CARDS[id];
+    if (room[cost] > 0 && (type === "monster" || support > 0)) {
+      deck.push(id);
+      room[cost]--;
+      if (type !== "monster") { support--; }
+    } else {
+      rest.push(id);
+    }
+  }
+  return [...deck, ...rest].slice(0, DECK_MAX);
+}
+
+/** A full deck of any cards of two planets but the café's own monsters, for bots and balance runs. */
+export function buildDeck(planets: PlanetId[], random: () => number): string[] {
+  const pool = all.filter((card) => !isHouse(card) && (!card.planet || planets.includes(card.planet))).flatMap((card) => [card.id, card.id]);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pickDeck(pool);
+}
+
+const RARITIES: Rarity[] = ["rare", "uncommon", "common"];
+
+/** A good deck of two planets from the cards someone owns, the rarest first, filled up with café monsters where it's short. */
 export function autoDeck(owned: Record<string, number>, planets: PlanetId[]): string[] {
-  const usable = all.filter((card) => !card.planet || planets.includes(card.planet)).sort((a, b) => a.cost - b.cost);
+  const usable = all.filter((card) => !card.planet || planets.includes(card.planet)).sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity) || a.cost - b.cost);
   const have = (card: Card) => Math.min(COPIES, owned[card.id] ?? 0);
-  const deck = usable.filter((card) => !isHouse(card)).flatMap((card) => Array<string>(Math.min(have(card), copiesOf(card))).fill(card.id));
-  for (const card of [...usable.filter(isHouse), ...usable.filter((card) => !isHouse(card))]) {
+  const own = usable.filter((card) => !isHouse(card) && have(card) > 0);
+  const [monsters, support] = [own.filter((card) => card.type === "monster"), own.filter((card) => card.type !== "monster")];
+  const deck = pickDeck([
+    ...support.slice(0, 7).map((card) => card.id), ...monsters.flatMap((card) => Array<string>(have(card)).fill(card.id)),
+    // more Tricks and Gear only if there's room
+    ...support.slice(7).map((card) => card.id), ...support.filter((card) => have(card) > 1).map((card) => card.id),
+  ]);
+  for (const card of usable.filter(isHouse)) {
     while (deck.length < DECK_MIN && copiesIn(deck, card.id) < have(card)) { deck.push(card.id); }
   }
   return deck;

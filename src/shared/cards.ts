@@ -1,8 +1,8 @@
 export type PlanetId = "cindra" | "vitrix" | "mosshara" | "nocthra";
 /** Keywords a monster has, by itself or from its Gear. */
-export type Ability = "ambush" | "drift" | "grow" | "shell";
+export type Ability = "ambush" | "drift" | "grow" | "shell" | "formation" | "shield";
 /** With the ones that are done to monsters. */
-export type Keyword = Ability | "boost" | "pin" | "ready";
+export type Keyword = Ability | "boost" | "surge" | "weaken" | "pin" | "ready";
 export type CardType = "monster" | "trick" | "gear";
 export type Rarity = "common" | "uncommon" | "rare";
 /** What a card is dropped on. "table" needs no aim. */
@@ -15,7 +15,7 @@ export interface Planet {
 }
 
 /** When a card came to the café: the game's editions. A new set of cards gets the next one. */
-export const CENTURIES = [{ id: 1, name: "1st century" }] as const;
+export const CENTURIES = [{ id: 1, name: "1st century" }, { id: 2, name: "2nd century" }] as const;
 export type Century = (typeof CENTURIES)[number]["id"];
 
 export interface Card {
@@ -51,7 +51,7 @@ export const PLANETS: Record<PlanetId, Planet> = {
 
 /**
  * The moments a card can act on. Every effect that isn't a keyword names one of these, and the card shows it as
- * "<name>: <effect>." `rules.ts` fires them; the last one is a lasting effect rather than a moment.
+ * "<name>: <effect>." `rules.ts` fires them; the last two are lasting effects rather than moments.
  */
 export const TRIGGERS = {
   played: { name: "On Play", meaning: "Once, as soon as you play the card." },
@@ -59,7 +59,12 @@ export const TRIGGERS = {
   moving: { name: "On Move", meaning: "Each time you move it, onto a moon or back to your dock. Being sent away by a Trick doesn't count." },
   attacking: { name: "On Attack", meaning: "As it moves onto a moon with enemies, before anyone can respond." },
   capturing: { name: "On Capture", meaning: "When it's on a moon as you capture it. Keeping a moon you already hold doesn't count." },
-  destroyed: { name: "On Death", meaning: "When damage uses up its Power, on either player's turn." },
+  casting: { name: "On Trick", meaning: "Each time you play a Trick, on either player's turn, before the Trick does anything." },
+  killing: { name: "On Kill", meaning: "When it's still standing after a clash that destroyed an enemy, on either player's turn." },
+  destroyed: { name: "On Death", meaning: "When it's destroyed or its Power is used up, on either player's turn." },
+  mourning: { name: "On Loss", meaning: "Each time another of your monsters is destroyed, on either player's turn." },
+  turnEnd: { name: "End of Turn", meaning: "At the end of each of your turns, after moons are captured, on a moon or in the dock." },
+  standing: { name: "On a Moon", meaning: "For as long as it stands on a moon." },
   worn: { name: "While Worn", meaning: "For as long as the monster wearing it is on the table." },
 } as const;
 export type Trigger = keyof typeof TRIGGERS;
@@ -73,7 +78,11 @@ export const KEYWORDS: Record<Keyword, { name: string; numbered?: true; meaning:
   drift: { name: "Drift", meaning: "Can move one more time each turn. A second Drift adds nothing." },
   grow: { name: "Grow", numbered: true, meaning: "Gets +1 Power at the start of each of your turns, up to +X in all." },
   shell: { name: "Shell", numbered: true, meaning: "Has +X Power on a moon during the enemy's turn." },
+  formation: { name: "Formation", numbered: true, meaning: "Has +X Power while another of your monsters is on the same moon." },
+  shield: { name: "Shield", meaning: "Blocks the next damage it takes, all of it, and is then used up. Doesn't stop Destroy or Weaken." },
   boost: { name: "Boost", numbered: true, meaning: "+X Power for as long as the monster lives. Boosts add up." },
+  surge: { name: "Surge", numbered: true, meaning: "+X Power until the end of this turn. Surges add up." },
+  weaken: { name: "Weaken", numbered: true, meaning: "-X Power for as long as the monster lives. It adds up, and a monster with no Power left is destroyed." },
   pin: { name: "Pin", meaning: "A pinned monster can't move until its owner's next turn is over." },
   ready: { name: "Ready", meaning: "It can move again this turn, even if it just arrived. Doesn't undo Pin." },
 };
@@ -178,27 +187,63 @@ for (const [cost, power, name] of [[2, 3, "Sugar Mouse"], [3, 4, "Teapot Pup"], 
   list.push({ id: `cafe-m${cost}`, name, century: 1, type: "monster", cost, power, rarity: "common", aim: "table", effect: "" });
 }
 
+/** The 2nd century: ten more cards for each planet, 5 commons, 3 uncommons and 2 rares. None is plain. */
+function second(planet: PlanetId, id: string, type: CardType, rarity: Rarity, cost: number, power: number, name: string, rest: Partial<Card>) {
+  list.push({ id: `${planet}-${id}`, name, century: 2, planet, type, cost, power, rarity, aim: "table", effect: "", ...rest });
+}
+
+// Red attacks: Surge, damage, and more for every enemy that falls
+second("cindra", "match", "monster", "common", 1, 1, "Match Gremlin", { trigger: "attacking", effect: "Give this monster {surge:2}." });
+second("cindra", "toad", "monster", "common", 2, 2, "Popcorn Toad", { trigger: "destroyed", effect: "Deal 2 damage to the strongest enemy on its moon." });
+second("cindra", "boar", "monster", "common", 3, 4, "Cinder Boar", { trigger: "killing", effect: "Gain 2 energy." });
+second("cindra", "heat", "trick", "common", 1, 0, "Overheat", { trigger: "played", aim: "ally", showdown: true, effect: "Give 1 of your monsters {surge:3}." });
+second("cindra", "rain", "trick", "common", 2, 0, "Ember Rain", { trigger: "played", showdown: true, effect: "Deal 1 damage to all enemies, in the dock too." });
+second("cindra", "rooster", "monster", "uncommon", 3, 3, "Pepper Rooster", { trigger: "attacking", effect: "Give all your monsters {surge:1}." });
+second("cindra", "bite", "trick", "uncommon", 2, 0, "Last Bite", { trigger: "played", aim: "enemy", showdown: true, effect: "Destroy 1 damaged enemy." });
+second("cindra", "bull", "monster", "uncommon", 5, 6, "Caldera Bull", { trigger: "killing", effect: "Deal 3 damage to the strongest enemy in their dock." });
+second("cindra", "phoenix", "monster", "rare", 5, 5, "Comet Phoenix", { abilities: { ambush: 1 }, trigger: "destroyed", effect: "Return this card to your hand." });
+second("cindra", "rhino", "monster", "rare", 6, 6, "Solar Rhino", { trigger: "killing", effect: "{ready} all your monsters." });
+
+// Blue controls: Shields, better cards, and monsters that aren't where they were
+second("vitrix", "shrimp", "monster", "common", 1, 1, "Static Shrimp", { trigger: "casting", effect: "Give this monster {boost:1}." });
+second("vitrix", "seal", "monster", "common", 2, 2, "Bubble Seal", { abilities: { shield: 1 } });
+second("vitrix", "heron", "monster", "common", 3, 3, "Telescope Heron", { trigger: "played", effect: "Look at your top 2 cards. Keep 1, the other goes to the bottom." });
+second("vitrix", "slip", "trick", "common", 1, 0, "Slipstream", { trigger: "played", aim: "ally", showdown: true, effect: "Send 1 of your monsters to your dock and {ready} it." });
+second("vitrix", "wrap", "trick", "common", 2, 0, "Bubble Wrap", { trigger: "played", aim: "ally", showdown: true, effect: "Give 1 of your monsters {shield}. Draw 1 card." });
+second("vitrix", "helm", "gear", "uncommon", 1, 1, "Bubble Helmet", { trigger: "worn", aim: "ally", abilities: { shield: 1 }, effect: "Gives +1 Power and {shield}." });
+second("vitrix", "zero", "trick", "uncommon", 4, 0, "Absolute Zero", { trigger: "played", effect: "{pin} all enemies in their dock." });
+second("vitrix", "eel", "monster", "uncommon", 5, 4, "Undertow Eel", { trigger: "attacking", effect: "Send the weakest enemy there to its dock." });
+second("vitrix", "swap", "trick", "rare", 4, 0, "Orbit Swap", { trigger: "played", effect: "Swap the monsters of both moons, yours and theirs." });
+second("vitrix", "kraken", "monster", "rare", 5, 5, "Library Kraken", { trigger: "casting", effect: "Draw 1 card." });
+
+// Green grows: many monsters that make each other bigger
+second("mosshara", "cub", "monster", "common", 1, 1, "Clover Cub", { abilities: { formation: 2 } });
+second("mosshara", "slug", "monster", "common", 2, 2, "Compost Slug", { trigger: "destroyed", effect: "Give your strongest monster {boost:2}." });
+second("mosshara", "squirrel", "monster", "common", 3, 2, "Acorn Squirrel", { trigger: "played", effect: "Put 1 Sproutling in your dock." });
+second("mosshara", "newt", "monster", "common", 3, 3, "Rain Newt", { trigger: "turnEnd", effect: "Give your weakest other monster {boost:1}." });
+second("mosshara", "party", "trick", "common", 3, 0, "Garden Party", { trigger: "played", effect: "Give all your monsters {boost:1}." });
+second("mosshara", "seeds", "trick", "uncommon", 2, 0, "Seed Bomb", { trigger: "played", effect: "Put 2 Sproutlings in your dock." });
+second("mosshara", "ladybug", "monster", "uncommon", 3, 2, "Solar Ladybug", { trigger: "turnStart", effect: "Gain 1 energy." });
+second("mosshara", "marshal", "monster", "uncommon", 4, 4, "Bramble Marshal", { trigger: "standing", effect: "Gives your other monsters there +1 Power." });
+second("mosshara", "queen", "monster", "rare", 5, 4, "Mushroom Queen", { trigger: "turnEnd", effect: "Put 1 Sproutling in your dock." });
+second("mosshara", "bear", "monster", "rare", 6, 4, "Great Grove Bear", { trigger: "standing", effect: "Has +1 Power for each of your other monsters." });
+
+// Violet trades: Weaken, and monsters worth more once they're gone
+second("nocthra", "moth", "monster", "common", 1, 1, "Gloom Moth", { trigger: "destroyed", effect: "Give the strongest enemy {weaken:2}." });
+second("nocthra", "cat", "monster", "common", 2, 2, "Umbra Cat", { trigger: "mourning", effect: "Give this monster {boost:1}." });
+second("nocthra", "bat", "monster", "common", 3, 3, "Siphon Bat", { trigger: "attacking", effect: "Give all enemies there {weaken:1}." });
+second("nocthra", "roast", "trick", "common", 1, 0, "Dark Roast", { trigger: "played", aim: "ally", effect: "Destroy 1 of your monsters. Draw 2 cards." });
+second("nocthra", "dim", "trick", "common", 2, 0, "Dim the Lights", { trigger: "played", aim: "enemy", showdown: true, effect: "Give 1 enemy {weaken:2}." });
+second("nocthra", "echo", "trick", "uncommon", 1, 0, "Night Echo", { trigger: "played", effect: "Return the last monster you lost to your hand." });
+second("nocthra", "angler", "monster", "uncommon", 3, 5, "Abyss Angler", { trigger: "played", effect: "Destroy your weakest other monster." });
+second("nocthra", "raccoon", "monster", "uncommon", 3, 3, "Midnight Raccoon", { trigger: "mourning", effect: "Gain 1 energy." });
+second("nocthra", "invite", "trick", "rare", 5, 0, "Moonlit Invitation", { trigger: "played", aim: "enemy", effect: "Take 1 enemy with 4 Power or less into your dock." });
+second("nocthra", "ferry", "monster", "rare", 6, 5, "Nebula Ferryman", { trigger: "played", effect: "Put the last monster you lost into your dock." });
+
 export const CARDS: Record<string, Card> = Object.fromEntries(list.map((card) => [card.id, card]));
 
 /** Less energy than this, and no Trick can be played in a showdown. */
 export const CHEAPEST_RESPONSE = Math.min(...list.filter((card) => card.showdown).map((card) => card.cost));
 
-/** Monsters of one planet with the same cost share its two copies, so decks stay at 25 cards. */
-const sharesCost = (card: Card) =>
-  list.some((c) => c !== card && c.type === "monster" && card.type === "monster" && c.planet === card.planet && c.cost === card.cost);
-
-/** Cards that gave up their second copy for an extra card of their planet: Cold Gust made room for Dying Starlight. */
-const MADE_ROOM = ["vitrix-t2"];
-
-/** How many of it a deck holds: two, except one of each Gear, rare Trick, monster that shares its cost and card that made room. */
-export const copiesOf = (card: Card) =>
-  (card.type === "gear" || (card.type === "trick" && card.rarity === "rare") || sharesCost(card) || MADE_ROOM.includes(card.id) ? 1 : 2);
-
 /** A card's planet color. Café cards have the lamp's. */
 export const colorOf = (card: Card) => (card.planet ? PLANETS[card.planet].color : 0xffb866);
-
-/** The best 25 cards of two planets, for bots and balance runs. */
-export function buildDeck(planets: PlanetId[]): string[] {
-  return list.filter((card) => (card.planet ? planets.includes(card.planet) : card.rarity !== "common"))
-    .flatMap((card) => Array.from({ length: copiesOf(card) }, () => card.id));
-}

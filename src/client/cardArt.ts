@@ -85,6 +85,97 @@ const TRICK_ART: Record<string, (g: Graphics) => void> = {
     g.poly([-46, 8, 46, 8, 92, 80, -92, 80]).fill({ color: 0x0d0918, alpha: 0.8 });
     g.poly([-20, 8, 20, 8, 44, 80, -44, 80]).fill(0x6a45c0);
   },
+  "cindra-heat": (g) => { // a gauge far in the red
+    g.circle(0, 0, 80).fill(0x6e2018).circle(0, 0, 68).fill(0xfff3e0);
+    g.moveTo(0, 0).arc(0, 0, 60, Math.PI * 0.85, Math.PI * 1.6).lineTo(0, 0).fill(0xffd9a8).moveTo(0, 0).arc(0, 0, 60, Math.PI * 1.6, Math.PI * 2.15).lineTo(0, 0).fill(0xff5a3c);
+    g.circle(0, 0, 36).fill(0xfff3e0).moveTo(-8, 10).lineTo(46, -16).stroke({ width: 10, color: 0x2a1a20, cap: "round" }).circle(0, 6, 13).fill(0x2a1a20);
+    g.star(66, -58, 7, 30, 15).fill(0xffb866).star(-72, 50, 6, 20, 10).fill(0xff7a4c);
+  },
+  "cindra-rain": (g) => { // embers falling out of a cloud of smoke
+    for (const [x, y, r] of [[-50, -44, 28], [-14, -58, 36], [30, -50, 32], [60, -36, 22]]) { g.circle(x, y, r).fill(0x7a3a3c); }
+    g.roundRect(-76, -46, 156, 32, 16).fill(0x7a3a3c);
+    for (const [x, y, s] of [[-58, 14, 1], [-24, 40, 1.2], [10, 8, 0.9], [40, 48, 1.1], [66, 12, 0.8], [-52, 70, 0.8], [8, 78, 0.8]]) {
+      g.poly([x - 7 * s, y, x + 7 * s, y, x + 13 * s, y - 34 * s]).fill({ color: 0xff7a4c, alpha: 0.75 }).circle(x, y, 10 * s).fill(0xff5a3c).circle(x - 1, y + 1, 5.5 * s).fill(0xffd166);
+    }
+  },
+  "cindra-bite": (g) => { // a cookie that's almost gone
+    g.circle(0, 0, 74).fill(0xb8743c).circle(-3, -4, 65).fill(0xe0a35a);
+    for (const [x, y] of [[-40, -18], [-16, 30], [-34, 40], [-6, -40], [14, 52]]) { g.circle(x, y, 9).fill(0x4a2a1c); }
+    for (const [x, y, r] of [[66, -44, 30], [42, -18, 26], [48, 18, 28], [70, 46, 26]]) { g.circle(x, y, r).fill(0x8a2a1e); }
+    for (const [x, y, s] of [[34, -58, 1], [18, -8, 1], [26, 34, 0.9]]) { g.poly([x - 9 * s, y - 13 * s, x + 14 * s, y, x - 9 * s, y + 13 * s]).fill(0xfff3e0); }
+    g.circle(64, 0, 6).fill(0xe0a35a).circle(78, 18, 4).fill(0xe0a35a).circle(80, -16, 5).fill(0xffb866);
+  },
+  "vitrix-slip": (g) => { // a paper plane turning back in its own wind
+    g.arc(4, 6, 58, -0.5, 3.4).stroke({ width: 13, color: 0x8fd0ff, cap: "round" }).arc(4, 6, 38, 0.1, 2.9).stroke({ width: 8, color: 0x3de0d0, cap: "round" });
+    g.poly([-84, 4, -10, -78, 24, -14]).fill(0xfff3e0).poly([-84, 4, 24, -14, -26, 22]).fill(0xbfd8f0).poly([-40, -6, 24, -14, -26, 22]).fill(0x8fb4dc);
+  },
+  "vitrix-wrap": (g) => { // a teacup safe in bubble wrap
+    g.roundRect(-78, -74, 156, 148, 26).fill({ color: 0x8fd0ff, alpha: 0.45 });
+    g.roundRect(34, -14, 34, 34, 15).stroke({ width: 9, color: 0xfff3e0 }).roundRect(-42, -28, 80, 66, 18).fill(0xfff3e0).ellipse(-2, -26, 38, 9).fill(0x6e4030);
+    for (let y = -56; y <= 56; y += 28) { for (let x = -60; x <= 60; x += 30) { g.circle(x, y, 12).fill({ color: 0xd8f0ff, alpha: 0.38 }).circle(x - 4, y - 4, 3.5).fill({ color: 0xffffff, alpha: 0.9 }); } }
+  },
+  "vitrix-zero": (g) => { // a snowflake over a frozen dock
+    g.roundRect(-88, 40, 176, 34, 10).fill(0x2f7bd6).roundRect(-88, 40, 176, 14, 7).fill(0xd8f0ff);
+    for (const x of [-66, -30, 12, 50, 74]) { g.poly([x - 9, 52, x + 9, 52, x, 84]).fill(0xbfeaff); }
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), y = -20;
+      g.moveTo(0, y).lineTo(c * 62, y + s * 62).stroke({ width: 10, color: 0xfff3e0, cap: "round" });
+      for (const b of [-0.45, 0.45]) { g.moveTo(c * 34, y + s * 34).lineTo(Math.cos(a + b) * 54, y + Math.sin(a + b) * 54).stroke({ width: 8, color: 0x8fd0ff, cap: "round" }); }
+    }
+    g.circle(0, -20, 12).fill(0x3de0d0);
+  },
+  "vitrix-swap": (g) => { // two moons trading places
+    for (const s of [-1, 1]) {
+      const from = s > 0 ? -2.6 : 0.54, to = s > 0 ? -0.62 : 2.52;
+      g.arc(0, 0, 66, from, to).stroke({ width: 12, color: s > 0 ? 0x3de0d0 : 0xff5fa2, cap: "round" });
+      const x = Math.cos(to) * 66, y = Math.sin(to) * 66;
+      g.poly([x - s * 24, y - s * 8, x + s * 22, y - s * 18, x + s * 14, y + s * 26]).fill(s > 0 ? 0x3de0d0 : 0xff5fa2);
+    }
+    g.circle(-44, 2, 34).fill(0xcfc4d8).circle(-38, 8, 27).fill(0xe8e0f0).circle(-52, -8, 8).fill(0xa79bb5).circle(-34, 14, 6).fill(0xa79bb5);
+    g.circle(44, -2, 34).fill(0x4a6fc0).circle(50, 4, 27).fill(0x8fb4ff).circle(38, -12, 7).fill(0x3a5aa8).circle(56, 10, 9).fill(0x3a5aa8);
+  },
+  "mosshara-party": (g) => { // a tea table under bunting
+    g.moveTo(-90, -66).quadraticCurveTo(0, -20, 90, -66).stroke({ width: 5, color: 0xfff3e0 });
+    [0xff5fa2, 0xffd166, 0x3de0d0, 0xffd166, 0xff5fa2].forEach((color, i) => {
+      const x = (i - 2) * 34, y = -44 + (1 - ((i - 2) / 2.6) ** 2) * 1 - Math.abs(i - 2) * 6;
+      g.poly([x - 13, y, x + 13, y, x, y + 28]).fill(color);
+    });
+    g.roundRect(-6, 40, 12, 44, 4).fill(0x7a5a3c).ellipse(0, 40, 78, 19).fill(0xfff3e0).ellipse(0, 36, 70, 14).fill(0x8fdc7a);
+    g.roundRect(-46, 6, 30, 26, 8).fill(0xff9ac0).ellipse(-31, 7, 14, 4).fill(0x6e4030);
+    g.poly([4, 32, 52, 32, 46, 6, 12, 6]).fill(0xe0a35a).ellipse(29, 6, 21, 10).fill(0xfff3e0).circle(29, -6, 7).fill(0xd9432c);
+  },
+  "mosshara-seeds": (g) => { // a seed with a fuse, two sprouts flying out
+    g.circle(0, 24, 50).fill(0x5a3f2a).circle(-7, 17, 41).fill(0x7a5a3c).ellipse(-22, 2, 13, 8).fill(0xa8845c);
+    for (const s of [-1, 1]) {
+      g.moveTo(s * 14, -12).quadraticCurveTo(s * 22, -44, s * 52, -50).stroke({ width: 8, color: 0x3f8f4a, cap: "round" });
+      g.ellipse(s * 66, -62, 23, 12).fill(0x5fd068).ellipse(s * 42, -68, 12, 20).fill(0x8fdc7a);
+    }
+    g.moveTo(0, -24).quadraticCurveTo(6, -40, 0, -52).stroke({ width: 7, color: 0xe0b98a, cap: "round" }).star(0, -66, 7, 21, 9).fill(0xffb866).circle(0, -66, 6).fill(0xfff3e0);
+  },
+  "nocthra-roast": (g) => { // a cup of coffee black as night, with a ghost for steam
+    g.ellipse(0, 66, 82, 15).fill(0xb79cff).roundRect(40, 4, 40, 40, 18).stroke({ width: 11, color: 0xe8dcff });
+    g.poly([-54, -8, 54, -8, 40, 62, -40, 62]).fill(0xe8dcff).ellipse(0, -8, 54, 14).fill(0xfff3e0).ellipse(0, -7, 46, 10).fill(0x1a0f1e);
+    g.moveTo(-20, -10).quadraticCurveTo(-34, -84, 4, -86).quadraticCurveTo(40, -84, 24, -40).quadraticCurveTo(20, -22, 6, -10).fill({ color: 0x9b6bff, alpha: 0.95 });
+    g.ellipse(-3, -58, 5, 8).fill(0x1a1326).ellipse(17, -58, 5, 8).fill(0x1a1326).ellipse(7, -40, 5, 6).fill(0x1a1326);
+  },
+  "nocthra-dim": (g) => { // a hanging lamp, almost out
+    g.poly([-26, -16, 26, -16, 84, 82, -84, 82]).fill({ color: 0xffb866, alpha: 0.16 }).poly([-16, -16, 16, -16, 42, 82, -42, 82]).fill({ color: 0xffb866, alpha: 0.18 });
+    g.roundRect(-3, -90, 6, 34, 3).fill(0xe8dcff).poly([-18, -60, 18, -60, 56, -14, -56, -14]).fill(0x9b6bff).poly([-18, -60, 0, -60, -8, -14, -56, -14]).fill(0xb79cff);
+    g.circle(0, -8, 18).fill(0x6e4030).circle(0, -8, 9).fill(0xffb866);
+    g.moveTo(64, -76).lineTo(64, 6).stroke({ width: 4, color: 0xe8dcff }).circle(64, 12, 8).fill(0xffd166).poly([50, 28, 78, 28, 64, 50]).fill(0xe8dcff);
+  },
+  "nocthra-echo": (g) => { // a paw print answered from the dark
+    for (const [r, alpha] of [[84, 0.25], [66, 0.45], [48, 0.7]]) { g.circle(0, 0, r).stroke({ width: 6, color: 0x9b6bff, alpha }); }
+    for (const [dx, dy, color] of [[8, 8, 0x3a2570], [0, 0, 0xe8dcff]]) {
+      g.ellipse(dx, 18 + dy, 25, 20).fill(color);
+      for (const [x, y] of [[-29, -6], [-11, -23], [11, -23], [29, -6]]) { g.ellipse(x + dx, y + dy, 9, 12).fill(color); }
+    }
+  },
+  "nocthra-invite": (g) => { // a letter sealed with a moon
+    g.roundRect(-66, -84, 132, 90, 8).fill(0xfff3e0).circle(0, -46, 21).fill(0x9b6bff).circle(9, -52, 18).fill(0xfff3e0);
+    g.poly([-84, -24, 0, 34, 84, -24, 84, 74, -84, 74]).fill(0x7a52d8).poly([-84, 74, -14, 18, 14, 18, 84, 74]).fill(0x9b6bff).poly([-84, -24, 0, 34, 84, -24, 84, -14, 0, 46, -84, -14]).fill(0xb79cff);
+    g.star(0, 38, 12, 25, 21).fill(0xd9417a).circle(0, 38, 15).fill(0xff5fa2).circle(5, 34, 11).fill(0xd9417a);
+  },
 };
 
 export type CardArt = ReturnType<typeof createCardArt>;
@@ -205,8 +296,8 @@ export function createCardArt(app: Application) {
     }
     if (card.trigger) {
       // Always the same two parts: when it happens, then what happens
-      lines.push(label(`<t>${TRIGGERS[card.trigger].name}:</t> ${effectText(card.effect, term)}`, 22, {
-        fontWeight: "600", align: "center", wordWrap: true, wordWrapWidth: 256, lineHeight: 25,
+      lines.push(label(`<t>${TRIGGERS[card.trigger].name}:</t> ${effectText(card.effect, (name) => term(name.replace(" ", "\u00a0")))}`, 22, {
+        fontWeight: "600", padding: 6, align: "center", wordWrap: true, wordWrapWidth: 256, lineHeight: 25,
         tagStyles: { ...termTags(keyword), t: { fill: COLORS.lamp, fontWeight: "800" } },
       }));
     }

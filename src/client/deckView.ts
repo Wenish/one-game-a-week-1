@@ -18,7 +18,7 @@ const GLOSSARY: { term: Term; example: Card; keyword: boolean }[] = [
     term: TRIGGERS[id], keyword: false, example: Object.values(CARDS).find((card) => card.trigger === id),
   })),
 ].filter(({ example }) => example);
-const NAME_WIDTH = 132;
+const NAME_WIDTH = 146;
 const EDGE = 24;
 const SIDE = 276;
 const BIG = 0.72;
@@ -96,8 +96,6 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   const back = new Graphics();
   const title = label("", 28, { fontWeight: "900" });
   const summary = label("", 16, { fill: COLORS.muted });
-  const centuryName = label("Century", 16, { fill: COLORS.muted });
-  centuryName.anchor.set(1, 0.5);
   const empty = label("No cards from this century here yet", 20, { fill: COLORS.muted });
   empty.anchor.set(0.5);
   const grid = new Container();
@@ -183,12 +181,15 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     chip: createChip(id === "mine" ? "Your deck" : id === "cafe" ? "Café" : PLANETS[id].name,
       id === "mine" ? COLORS.teal : id === "cafe" ? COLORS.lamp : PLANETS[id].color, () => open(id), tabIcon(id)),
   }));
-  const wordsChip = createChip("Keywords", COLORS.lamp, () => open("words"));
+  const wordsChip = createChip("Keywords", COLORS.lamp, () => { moments = false; open("words"); });
+  /** Phones don't have the height for the whole glossary: there the triggers are a page of their own. */
+  let moments = false;
+  const momentsChip = createChip("Triggers", COLORS.lamp, () => { moments = true; open("words"); });
   const centuries = [null, ...CENTURIES].map((id) => ({
     id,
     chip: createChip(id === null ? "All" : id.name, COLORS.lamp, () => { century = id?.id ?? null; fill(); }),
   }));
-  page.addChild(back, ...tabs.map(({ chip }) => chip.root), title, summary, centuryName, ...centuries.map(({ chip }) => chip.root), wordsChip.root, empty, grid, glossary, big, facts, meaning, status, tools, refusal, done);
+  page.addChild(back, ...tabs.map(({ chip }) => chip.root), title, summary, ...centuries.map(({ chip }) => chip.root), wordsChip.root, momentsChip.root, empty, grid, glossary, big, facts, meaning, status, tools, refusal, done);
   root.addChild(dim, page);
 
   const deck = () => playing ?? draft;
@@ -247,7 +248,6 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     empty.text = tab === "mine" && deck().length === 0 ? (profile.starter ? "An empty deck. Add cards from the other tabs" : "Your free starter deck is waiting at the cashier") : "No cards from this century here yet";
     title.style.fill = tab === "cafe" || tab === "words" ? COLORS.lamp : tab === "mine" ? COLORS.teal : PLANETS[tab].color;
     for (const { id, chip } of tabs) { chip.set(id === tab); }
-    wordsChip.set(tab === "words");
     for (const { id, chip } of centuries) { chip.set((id?.id ?? null) === century); }
     if (tab === "words") { words[0].show(); } else if (!list.some((card) => card.id === pinned)) { pinned = list[0]?.id ?? ""; }
     if (tab !== "words") { read(pinned); }
@@ -333,15 +333,17 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     if (narrow) { y += 72; }
     let x = EDGE + area;
     for (const { id, chip } of [...centuries].reverse()) {
-      const chipWidth = id === null ? 56 : 116;
+      const chipWidth = id === null ? 56 : narrow ? Math.min(116, (area - 56 - 110 - 24) / 2) : 116;
       x -= chipWidth;
       chip.place(x, y + (narrow ? 0 : 10), chipWidth);
       x -= 8;
     }
-    centuryName.position.set(x - 4, y + (narrow ? 18 : 28));
-    for (const each of [centuryName, ...centuries.map(({ chip }) => chip.root)]) { each.visible = tab !== "words"; }
-    centuryName.visible &&= !narrow || area > 400;
-    if (narrow) { wordsChip.place(EDGE, y, 110); } else { wordsChip.place(tab === "words" ? EDGE + area - 110 : x - centuryName.width - 134, y + 10, 110); }
+    for (const { chip } of centuries) { chip.root.visible = tab !== "words"; }
+    momentsChip.root.visible = narrow && tab === "words";
+    wordsChip.set(tab === "words" && !(narrow && moments));
+    momentsChip.set(moments);
+    momentsChip.place(EDGE + 118, y, 110);
+    if (narrow) { wordsChip.place(EDGE, y, 110); } else { wordsChip.place(tab === "words" ? EDGE + area - 110 : x - 126, y + 10, 110); }
     y += narrow ? 52 : 74;
 
     // as large as the cards can be with all of them in view
@@ -364,10 +366,11 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       big.visible = facts.visible = meaning.visible = !narrow;
       const tall = height - EDGE - (narrow ? 58 + 44 : 0) - y;
       const split = area > 640;
+      const shown = words.filter(({ row, keyword }) => (row.visible = !narrow || keyword !== moments));
       for (let s = 1; s > 0.5; s -= 0.05) {
         const columnWidth = split ? (area / s - 16) / 2 : area / s;
         const ends = [0, 0];
-        for (const word of words) {
+        for (const word of shown) {
           const column = split && !word.keyword ? 1 : 0;
           ends[column] += word.place(column * (columnWidth + 16), ends[column], columnWidth) + 6;
         }

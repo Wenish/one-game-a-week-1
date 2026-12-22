@@ -68,7 +68,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: Ha
       deck: Array.from({ length: side.deck }, () => ""),
       hand: i === seat ? hand : [],
       looking: i === seat ? looking : [],
-      flipped: side.flipped, energy: side.energy, score: side.score,
+      flipped: side.flipped, energy: side.energy, score: side.score, lost: side.lost,
     })),
     moons: [...state.moons].map(({ holder, heldAtStart, shadow }) => ({ holder, heldAtStart, shadow })),
     monsters: [...state.monsters.values()].map((m) => m.toJSON() as Monster),
@@ -723,9 +723,12 @@ async function main() {
 
   /** Says who won the clash, and lets the winners cheer. The match still shows both sides as they went in. */
   function showClashResult(events: GameEvent[]) {
-    if (clashing === -1 || !match || !events.some((e) => e.type === "damage")) { return; }
+    if (clashing === -1 || !match || !events.some((e) => e.type === "damage" || e.type === "block")) { return; }
+    const standoff = events.some((e) => e.type === "standoff");
     const mine = totalPower(match, clashing, seat), theirs = totalPower(match, clashing, 1 - seat);
-    if (mine === theirs) {
+    if (standoff) {
+      verdict = { text: "A Shield held! Attackers go home", color: COLORS.lamp, wait: 0.5 };
+    } else if (mine === theirs) {
       verdict = { text: "Everyone's down!", color: COLORS.lamp, wait: 0.5 };
     } else {
       verdict = { text: watching ? `${nameOf(mine > theirs ? seat : 1 - seat)} wins the clash!` : mine > theirs ? "Clash won!" : "Clash lost", color: sideColor(mine > theirs), wait: 0.5 };
@@ -740,7 +743,7 @@ async function main() {
     if (event.type === "showdown") {
       hud.say("Showdown!", COLORS.lamp);
     } else if (event.type === "resolve") {
-      const where = event.monster !== undefined ? scene.pieceOnScreen(event.monster, 2) : event.moon !== undefined ? scene.moonOnScreen(event.moon) : null;
+      const where = event.monster !== undefined ? scene.pieceOnScreen(event.monster, 2) : scene.moonOnScreen(event.moon ?? match.showdown?.moon ?? 0);
       float(CARDS[event.card].name, where, sideColor(event.seat === seat), 26);
       if (event.fizzled) { hud.refuse(`${CARDS[event.card].name} lost its target`); }
     } else if (event.type === "clash") {
@@ -751,6 +754,9 @@ async function main() {
       float((event.ability ? KEYWORDS[event.ability] : TRIGGERS[event.trigger]).name, scene.pieceOnScreen(event.monster, 1.6), COLORS.lamp, 22);
     } else if (event.type === "damage") {
       showDamage(event.monster, event.amount);
+    } else if (event.type === "block") {
+      scene.block(event.monster);
+      float("Blocked", scene.pieceOnScreen(event.monster, 0.8), COLORS.shield, 28);
     } else if (event.type === "capture") {
       scene.celebrate(event.moon, sideColor(event.seat === seat));
       float("Captured +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat));
@@ -807,7 +813,7 @@ async function main() {
       }
       const power = powerOf(match, m);
       entry.text.text = String(power - m.damage);
-      entry.text.style.fill = m.damage > 0 ? COLORS.danger : power > CARDS[m.card].power ? 0xa8f0a0 : COLORS.text;
+      entry.text.style.fill = m.damage > 0 ? COLORS.danger : power > CARDS[m.card].power ? 0xa8f0a0 : power < CARDS[m.card].power ? 0xd3b0ff : COLORS.text;
       entry.note.text = m.pinned ? "pinned" : m.tired ? "zzz" : "";
     }
     match.moons.forEach((moon, i) => {
@@ -829,7 +835,9 @@ async function main() {
     const notes: string[] = [];
     if (m.gear) { notes.push(`Wears ${CARDS[m.gear].name}: +${CARDS[m.gear].power} Power`); }
     if (m.grown) { notes.push(`Grow: +${m.grown} so far`); }
-    if (m.bonus) { notes.push(`Boost: +${m.bonus}`); }
+    if (m.bonus) { notes.push(m.bonus > 0 ? `Boost: +${m.bonus}` : `Weaken: ${m.bonus}`); }
+    if (m.surge) { notes.push(`Surge: +${m.surge} this turn`); }
+    if (m.shielded) { notes.push("Shield: blocks the next damage"); }
     if (m.zone !== DOCK && match.moons[m.zone].shadow & (1 << m.owner)) { notes.push("Long Shadow +2"); }
     for (const [ability, value] of m.gear ? abilitiesOf(CARDS[m.gear]) : []) {
       const { name, meaning } = keywordTerm(ability, value);
@@ -1002,7 +1010,7 @@ async function main() {
     };
     ring(scene.moonOnScreen(match.showdown.moon), 128, COLORS.lamp);
     for (const { seat: owner, monster, moon } of match.showdown.chain) {
-      ring(monster >= 0 ? scene.pieceOnScreen(monster, 0.3) : scene.moonOnScreen(moon), monster >= 0 ? 46 : 112, sideColor(owner === seat));
+      ring(monster >= 0 ? scene.pieceOnScreen(monster, 0.3) : scene.moonOnScreen(moon >= 0 ? moon : match.showdown.moon), monster >= 0 ? 46 : 112, sideColor(owner === seat));
     }
   }
 
@@ -1131,13 +1139,20 @@ async function main() {
     terms.y = y;
   }
 
+  /** For cards that bring back the last monster you lost: which one that is. */
+  function lostNote(id: string): string {
+    if (id !== "nocthra-echo" && id !== "nocthra-ferry") { return ""; }
+    const { lost } = match.sides[seat];
+    return `The last one you lost: ${lost ? CARDS[lost].name : "none yet"}`;
+  }
+
   function placePreview() {
     const reading = choice.reading();
     if (reading) { return placeTouchPreview(reading.card, "", reading); }
     if (touch) {
       const m = match?.monsters.find((m) => m.id === hovered.monster);
       const id = hovered.card?.card ?? m?.card;
-      if (press && id) { return placeTouchPreview(id, m ? describe(m) : "", press); }
+      if (press && id) { return placeTouchPreview(id, m ? describe(m) : lostNote(id), press); }
       preview.visible = terms.visible = false;
       return;
     }
@@ -1146,7 +1161,7 @@ async function main() {
     preview.visible = !!m;
     if (!m) {
       const half = (CARD_WIDTH * 0.84) / 2;
-      return placeTerms(card ? card.card : null, card ? card.x - half : 0, card ? card.x + half : 0, size.height - 24);
+      return placeTerms(card ? card.card : null, card ? card.x - half : 0, card ? card.x + half : 0, size.height - 24, card ? lostNote(card.card) : "");
     }
     showPreview(m.card, 0.76);
     previewNote.visible = true;

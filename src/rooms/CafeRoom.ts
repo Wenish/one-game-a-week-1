@@ -2,8 +2,8 @@ import { Room, type Client, type Delayed } from "colyseus";
 import { CafeState, ChainState, MonsterState, MoonState, SideState, type Phase } from "./schema/CafeState.js";
 import { nextAction } from "../shared/bot.js";
 import { discordName, loadProfile, updateProfile } from "../profiles.js";
-import { CARDS, PLANET_IDS, buildDeck, type PlanetId } from "../shared/cards.js";
-import { MIN_ACTIONS, payMatch, planetsOf, starterDeck, whyNotDeck } from "../shared/collection.js";
+import { CARDS, PLANET_IDS, type PlanetId } from "../shared/cards.js";
+import { MIN_ACTIONS, buildDeck, payMatch, planetsOf, starterDeck, whyNotDeck } from "../shared/collection.js";
 import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, SHOWDOWN_SECONDS, SPECTATORS, TURN_SECONDS } from "../shared/constants.js";
 import { BOT_NAME, GUEST_NAMES, isNameOf, uniqueName } from "../shared/lobby.js";
 import {
@@ -197,7 +197,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
       if (side.bot) {
         // a new player's starter deck meets another one, a real collection meets the best cards
         const strong = this.decks[1 - seat].filter((id) => CARDS[id].rarity === "rare").length > 2;
-        this.decks[seat] = (strong ? buildDeck : starterDeck)(choosePlanets([...side.planets]));
+        const planets = choosePlanets([...side.planets]);
+        this.decks[seat] = strong ? buildDeck(planets, Math.random) : starterDeck(planets);
       }
       const planets = planetsOf(this.decks[seat]);
       side.planets.clear();
@@ -337,8 +338,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     state.winner = match.winner;
     state.winMoon = match.winMoon;
     match.sides.forEach((side, seat) => {
-      const { flipped, energy, score } = side;
-      Object.assign(state.sides[seat], { flipped, energy, score, hand: side.hand.length, deck: side.deck.length });
+      const { flipped, energy, score, lost } = side;
+      Object.assign(state.sides[seat], { flipped, energy, score, lost, hand: side.hand.length, deck: side.deck.length });
     });
     match.moons.forEach((moon, i) => Object.assign(state.moons[i], moon));
     const alive = new Set(match.monsters.map((m) => String(m.id)));

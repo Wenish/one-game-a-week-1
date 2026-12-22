@@ -1,7 +1,7 @@
 import assert from "assert";
 import { nextAction } from "../src/shared/bot.js";
-import { CARDS, CENTURIES, KEYWORDS, PLANET_IDS, TRIGGERS, abilitiesOf, buildDeck, effectText, explain, keywordsOn, type Keyword } from "../src/shared/cards.js";
-import { starterDeck } from "../src/shared/collection.js";
+import { CARDS, CENTURIES, KEYWORDS, PLANET_IDS, TRIGGERS, abilitiesOf, effectText, explain, keywordsOn, type Keyword } from "../src/shared/cards.js";
+import { DECK_MAX, buildDeck, starterDeck } from "../src/shared/collection.js";
 import { DOCK, act, activeSeat, clash, createMatch, finishTurn, movesLeft, passThrough, powerOf, startTurn, whyNot, type Match } from "../src/shared/rules.js";
 
 /** A match on seat 0's turn with plenty of energy and empty hands. */
@@ -16,7 +16,7 @@ function table(): Match {
 function put(match: Match, owner: number, card: string, zone: number, extra = {}) {
   const id = match.nextId++;
   match.monsters.push({
-    id, owner, card, zone, order: id, bonus: 0, grown: 0, gear: "", damage: 0, tired: false, used: 0, pinned: false, ...extra,
+    id, owner, card, zone, order: id, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false, ...extra,
   });
   return id;
 }
@@ -27,16 +27,18 @@ function give(match: Match, seat: number, card: string) {
   return id;
 }
 
+const ready = (m: Match["monsters"][number]) => { m.tired = false; m.used = 0; };
 const find = (match: Match, id: number) => match.monsters.find((m) => m.id === id);
 
 describe("rules", () => {
   it("builds 25-card decks with at most two copies", () => {
     for (const a of PLANET_IDS) for (const b of PLANET_IDS) {
       if (a === b) { continue; }
-      const deck = buildDeck([a, b]);
-      assert.strictEqual(deck.length, 25);
+      const deck = buildDeck([a, b], Math.random);
+      assert.strictEqual(deck.length, DECK_MAX);
+      assert.ok(deck.filter((id) => CARDS[id].type === "monster").length >= 12, "enough monsters");
+      assert.ok(deck.every((id) => !CARDS[id].planet || [a, b].includes(CARDS[id].planet)));
       for (const id of deck) { assert.ok(deck.filter((other) => other === id).length <= 2); }
-      assert.strictEqual(deck.filter((id) => id === "cafe-t1").length, 1);
     }
   });
 
@@ -44,8 +46,17 @@ describe("rules", () => {
     for (const card of Object.values(CARDS)) { assert.ok(CENTURIES.some(({ id }) => id === card.century), card.id); }
   });
 
+  it("has 5 commons, 3 uncommons and 2 rares per planet in the 2nd century, all of them working", () => {
+    const fresh = Object.values(CARDS).filter((card) => card.century === 2);
+    assert.strictEqual(fresh.length, 40);
+    for (const planet of PLANET_IDS) {
+      const count = (rarity: string) => fresh.filter((card) => card.planet === planet && card.rarity === rarity).length;
+      assert.deepStrictEqual([count("common"), count("uncommon"), count("rare")], [5, 3, 2], planet);
+    }
+  });
+
   it("gives the second player an extra planet", () => {
-    const match = createMatch([["cindra", "vitrix"], ["cindra", "vitrix"]], [buildDeck(["cindra", "vitrix"]), buildDeck(["cindra", "vitrix"])], 0);
+    const match = createMatch([["cindra", "vitrix"], ["cindra", "vitrix"]], [starterDeck(["cindra", "vitrix"]), starterDeck(["cindra", "vitrix"])], 0);
     startTurn(match);
     assert.strictEqual(match.sides[0].energy, 1);
     assert.strictEqual(match.sides[0].hand.length, 5);
@@ -139,7 +150,7 @@ describe("rules", () => {
     const used = new Set<Keyword>();
     for (const card of Object.values(CARDS)) {
       assert.strictEqual(!!card.trigger, card.effect !== "", card.name);
-      if (card.type === "monster" && (card.cost === 1 || !card.planet)) { assert.deepStrictEqual(explain(card), [], card.name); continue; }
+      if (card.type === "monster" && card.century === 1 && (card.cost === 1 || !card.planet)) { assert.deepStrictEqual(explain(card), [], card.name); continue; }
       if (card.effect) { assert.match(effectText(card.effect), /^[A-Z][^{}]*\.$/, card.name); }
       assert.ok(card.trigger || abilitiesOf(card).length, card.name);
       for (const [keyword, value] of keywordsOn(card)) {
@@ -394,10 +405,197 @@ describe("rules", () => {
     assert.strictEqual(match.winner, 0);
   });
 
+  const play = (match: Match, card: string, target: { monster?: number; moon?: number } = {}) => {
+    const action = { type: "play" as const, card: give(match, match.turn, card), ...target };
+    assert.strictEqual(whyNot(match, match.turn, action), null, card);
+    return act(match, match.turn, action);
+  };
+  const refused = (match: Match, card: string, target: { monster?: number } = {}) =>
+    whyNot(match, 0, { type: "play", card: give(match, 0, card), ...target });
+  const power = (match: Match, id: number) => powerOf(match, find(match, id));
+  /** Attacks with it, and has nobody respond. */
+  const attack = (match: Match, id: number, to = 0) => { act(match, match.turn, { type: "move", monster: id, to }); passThrough(match); };
+
+  it("Cindra: Surges until the end of the turn, and rewards kills", () => {
+    let match = table();
+    const gremlin = put(match, 0, "cindra-match", DOCK), rooster = put(match, 0, "cindra-rooster", DOCK);
+    put(match, 1, "nocthra-m6", 0);
+    act(match, 0, { type: "move", monster: gremlin, to: 0 });
+    act(match, 0, { type: "move", monster: rooster, to: 0 });
+    assert.deepStrictEqual([power(match, gremlin), power(match, rooster)], [4, 4]);
+    match = table();
+    const mine = put(match, 0, "cindra-m1", DOCK);
+    play(match, "cindra-heat", { monster: mine });
+    assert.strictEqual(power(match, mine), 5);
+    finishTurn(match);
+    assert.strictEqual(power(match, mine), 2);
+
+    match = table();
+    const boar = put(match, 0, "cindra-boar", DOCK, { bonus: 5 }), rhino = put(match, 0, "cindra-rhino", DOCK), bull = put(match, 0, "cindra-bull", DOCK, { bonus: 5 });
+    const docked = put(match, 1, "nocthra-m2", DOCK);
+    put(match, 1, "nocthra-m1", 0);
+    put(match, 1, "nocthra-m1", 1);
+    attack(match, boar);
+    assert.strictEqual(match.sides[0].energy, 22);
+    attack(match, rhino, 1);
+    assert.strictEqual(movesLeft(find(match, boar)), 1, "ready again");
+    put(match, 1, "nocthra-m1", 0);
+    act(match, 0, { type: "move", monster: boar, to: DOCK });
+    attack(match, bull);
+    assert.strictEqual(find(match, docked), undefined, "3 damage in the dock");
+  });
+
+  it("Cindra: burns everyone, finishes the damaged and brings the phoenix back", () => {
+    const match = table();
+    const crab = put(match, 1, "nocthra-m6", DOCK), other = put(match, 1, "nocthra-m1", 0), toad = put(match, 1, "cindra-toad", 1);
+    assert.match(refused(match, "cindra-bite", { monster: crab }), /damaged/);
+    play(match, "cindra-rain");
+    assert.deepStrictEqual([crab, other, toad].map((id) => find(match, id).damage), [1, 1, 1]);
+    play(match, "cindra-bite", { monster: crab });
+    assert.strictEqual(find(match, crab), undefined);
+    const phoenix = put(match, 0, "cindra-phoenix", DOCK, { bonus: -3 });
+    attack(match, phoenix, 1);
+    assert.ok(!find(match, phoenix) && !find(match, toad));
+    assert.ok(match.sides[0].hand.some(({ card }) => card === "cindra-phoenix"));
+    assert.strictEqual(match.sides[0].lost, "");
+  });
+
+  it("Vitrix: a Shield takes one blow, and attackers go home when both sides stand", () => {
+    const match = table();
+    play(match, "vitrix-seal");
+    const seal = match.monsters[0].id;
+    assert.ok(find(match, seal).shielded);
+    ready(find(match, seal));
+    const tortoise = put(match, 1, "nocthra-m6", 0);
+    match.moons[0].holder = match.moons[0].heldAtStart = 1;
+    attack(match, seal);
+    assert.deepStrictEqual([find(match, seal).zone, find(match, seal).shielded, find(match, tortoise).damage], [DOCK, false, 2]);
+    assert.strictEqual(match.showdown, null);
+    assert.strictEqual(match.moons[0].holder, 1);
+    play(match, "vitrix-helm", { monster: seal });
+    assert.ok(find(match, seal).shielded);
+    assert.strictEqual(power(match, seal), 3);
+    play(match, "vitrix-star");
+    match.sides[0].deck = ["cindra-m1"];
+    const bean = put(match, 0, "cindra-m1", 0, { shielded: true });
+    match.sides[1].hand = [];
+    play(match, "vitrix-wrap", { monster: bean });
+    assert.ok(match.sides[0].hand.some(({ card }) => card === "cindra-m1"));
+    play(match, "vitrix-star");
+    assert.strictEqual(find(match, bean), undefined, "Destroy goes through");
+  });
+
+  it("Vitrix: repositions, looks ahead and answers Tricks", () => {
+    const match = table();
+    match.sides[0].deck = ["cindra-m1", "cindra-m2", "cindra-m4", "cindra-m6"];
+    play(match, "vitrix-heron");
+    assert.strictEqual(match.sides[0].looking.length, 2);
+    act(match, 0, { type: "pick", card: match.sides[0].looking[1].id });
+    assert.strictEqual(match.sides[0].deck.length, 3);
+    const shrimp = put(match, 0, "vitrix-shrimp", 0, { used: 1 });
+    put(match, 0, "vitrix-kraken", DOCK);
+    const cards = match.sides[0].hand.length;
+    play(match, "vitrix-slip", { monster: shrimp });
+    assert.deepStrictEqual([find(match, shrimp).zone, movesLeft(find(match, shrimp)), power(match, shrimp)], [DOCK, 1, 2]);
+    assert.strictEqual(match.sides[0].hand.length, cards + 1, "the kraken draws");
+    const weak = put(match, 1, "nocthra-m1", 0);
+    put(match, 0, "vitrix-m1", 1);
+    match.moons[1].holder = match.moons[1].heldAtStart = 0;
+    match.moons[0].holder = match.moons[0].heldAtStart = 1;
+    play(match, "vitrix-swap");
+    assert.strictEqual(find(match, weak).zone, 1);
+    const eel = put(match, 0, "vitrix-eel", DOCK);
+    act(match, 0, { type: "move", monster: eel, to: 1 });
+    assert.strictEqual(find(match, weak).zone, DOCK);
+    assert.strictEqual(match.showdown, null);
+    play(match, "vitrix-zero");
+    assert.ok(find(match, weak).pinned);
+    assert.match(refused(match, "vitrix-zero"), /nobody/);
+    finishTurn(match);
+    assert.strictEqual(match.sides[0].score, 1, "their moon is new, the other was held as the turn began");
+  });
+
+  it("Mosshara: grows wide, and gets stronger together", () => {
+    const match = table();
+    const cub = put(match, 0, "mosshara-cub", 0);
+    assert.strictEqual(power(match, cub), 1);
+    const marshal = put(match, 0, "mosshara-marshal", 0);
+    assert.deepStrictEqual([power(match, cub), power(match, marshal)], [4, 4]);
+    play(match, "mosshara-seeds");
+    play(match, "mosshara-squirrel");
+    const bear = put(match, 0, "mosshara-bear", 1);
+    assert.strictEqual(match.monsters.filter((m) => m.card === "mosshara-m1").length, 3);
+    assert.strictEqual(power(match, bear), 4 + 6);
+    play(match, "mosshara-party");
+    assert.strictEqual(power(match, bear), 11);
+    const queen = put(match, 0, "mosshara-queen", 1);
+    finishTurn(match);
+    assert.strictEqual(match.monsters.filter((m) => m.card === "mosshara-m1").length, 4);
+    match.turn = 0;
+    put(match, 0, "mosshara-ladybug", DOCK);
+    const newt = put(match, 0, "mosshara-newt", DOCK), weak = put(match, 0, "mosshara-cub", DOCK), slug = put(match, 0, "mosshara-slug", DOCK);
+    startTurn(match);
+    assert.strictEqual(match.sides[0].energy, match.sides[0].flipped + 1);
+    match.sides[0].energy = 20;
+    play(match, "nocthra-roast", { monster: slug });
+    assert.strictEqual(find(match, bear).bonus, 3, "the slug feeds the strongest");
+    find(match, queen).zone = DOCK;
+    finishTurn(match);
+    assert.strictEqual(find(match, weak).bonus, 1, "the newt waters the weakest");
+    assert.ok(find(match, newt));
+  });
+
+  it("Nocthra: weakens, and makes losses pay", () => {
+    let match = table();
+    match.sides[0].deck = ["cindra-m1", "cindra-m1", "cindra-m1"];
+    const cat = put(match, 0, "nocthra-cat", DOCK), moth = put(match, 0, "nocthra-moth", DOCK);
+    put(match, 0, "nocthra-raccoon", DOCK);
+    const strong = put(match, 1, "cindra-m4", DOCK), bean = put(match, 1, "cindra-m1", DOCK);
+    assert.match(refused(match, "nocthra-echo"), /lost/);
+    assert.match(refused(match, "nocthra-invite", { monster: strong }), /4 Power/);
+    match.sides[0].hand = [];
+    play(match, "nocthra-roast", { monster: moth });
+    assert.deepStrictEqual([power(match, strong), power(match, cat), match.sides[0].hand.length], [3, 3, 2]);
+    assert.strictEqual(match.sides[0].energy, 20 - 1 + 1);
+    play(match, "nocthra-dim", { monster: bean });
+    assert.strictEqual(find(match, bean), undefined, "no Power left");
+    play(match, "nocthra-invite", { monster: strong });
+    assert.strictEqual(find(match, strong).owner, 0);
+    assert.strictEqual(match.sides[0].lost, "nocthra-moth");
+    play(match, "nocthra-echo");
+    assert.strictEqual(match.sides[0].hand.at(-1).card, "nocthra-moth");
+
+    match = table();
+    const owl = put(match, 0, "nocthra-m1", DOCK);
+    play(match, "nocthra-angler");
+    assert.strictEqual(find(match, owl), undefined);
+    play(match, "nocthra-ferry");
+    assert.ok(match.monsters.some((m) => m.owner === 0 && m.card === "nocthra-m1"));
+    const bat = put(match, 0, "nocthra-bat", DOCK);
+    put(match, 1, "nocthra-m1", 0, { bonus: -1 });
+    const other = put(match, 1, "nocthra-m1", 0);
+    act(match, 0, { type: "move", monster: bat, to: 0 });
+    assert.deepStrictEqual(match.monsters.filter((m) => m.owner === 1).map((m) => m.id), [other]);
+    assert.strictEqual(power(match, other), 1);
+  });
+
+  it("lets a weakened monster go when its Surge or Shell ends", () => {
+    const match = table();
+    const crab = put(match, 0, "nocthra-m2", 0, { bonus: -4, surge: 2 });
+    finishTurn(match);
+    assert.strictEqual(find(match, crab), undefined);
+    const shell = put(match, 0, "nocthra-m2", 0, { bonus: -4 });
+    assert.strictEqual(power(match, shell), 1);
+    startTurn(match);
+    finishTurn(match);
+    startTurn(match);
+    assert.strictEqual(find(match, shell), undefined);
+  });
+
   it("always ends when two bots play", () => {
     for (let n = 0; n < 20; n++) {
       const pairs = [[PLANET_IDS[n % 4], PLANET_IDS[(n + 1) % 4]], [PLANET_IDS[(n + 2) % 4], PLANET_IDS[(n + 3) % 4]]];
-      const match = createMatch(pairs, pairs.map((pair) => (n % 3 ? buildDeck : starterDeck)(pair)), n % 2);
+      const match = createMatch(pairs, pairs.map((pair) => n % 3 ? buildDeck(pair, Math.random) : starterDeck(pair)), n % 2);
       while (match.winner === -1) {
         assert.ok(match.round < 25);
         startTurn(match);

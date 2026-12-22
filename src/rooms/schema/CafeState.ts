@@ -6,8 +6,10 @@ export const MonsterState = schema({
   card: t.string(),
   zone: t.int8(),
   order: t.uint16(),
-  bonus: t.uint8(),
+  bonus: t.int8(),
   grown: t.uint8(),
+  surge: t.uint8(),
+  shielded: t.boolean(),
   gear: t.string().default(""),
   damage: t.uint8(),
   tired: t.boolean(),
@@ -57,6 +59,7 @@ export const SideState = schema({
   flipped: t.uint8().default(0),
   energy: t.uint8().default(0),
   score: t.uint8().default(0),
+  lost: t.string().default(""),
 }, "SideState");
 export type SideState = SchemaType<typeof SideState>;
 

@@ -496,6 +496,313 @@ vec3 foil(vec2 p) {
 vec3 front() { return vec3(0.75, 0.55, 1.0) * (motes(at(-0.5), 2.2, vec2(0.05, -0.2), 0.08) + motes(at(0.6) + 2.0, 4.0, vec2(0.04, -0.16), 0.1)); }
 `,
 
+  // Comet Phoenix: comets falling past, and feathers
+  "cindra-phoenix": `
+const vec3 TRIM = vec3(1.0, 0.56, 0.42);
+vec3 scene() {
+  vec2 sky = at(4.2);
+  vec3 c = mix(vec3(0.07, 0.03, 0.18), vec3(0.42, 0.1, 0.24), ramp(-1.2, 1.3, sky.y + fbm(sky * 1.4) * 0.8 - 0.4));
+  c += vec3(1.0, 0.85, 0.8) * motes(sky, 6.0, vec2(0), 0.09);
+  for (int i = 0; i < 6; i++) {
+    float n = float(i), near = n / 5.0;
+    vec2 q = turn(-0.65) * at(3.5 - n * 0.5);
+    q.x += uTime * (0.22 + near * 0.2) + n * 1.7;
+    q.y += n * 0.31;
+    float lane = floor(q.y * 1.3), h = hash(vec2(lane, n));
+    float x = fract(q.x * 0.28 + h) / 0.28, y = (fract(q.y * 1.3) - 0.5) / 1.3;
+    // x runs back from the head along the tail
+    float wide = 0.05 + x * 0.075, tail = exp(-x * 1.15) * ramp(0.0, 0.06, x);
+    float torn = 0.6 + 0.7 * noise(vec2(x * 3.0 - uTime * 0.8, y * 16.0 + n * 7.0));
+    float glow = exp(-y * y / (wide * wide)) * tail * torn * step(0.35, h);
+    c += mix(vec3(1.0, 0.36, 0.2), vec3(1.0, 0.45, 0.65), h) * glow * (0.5 + near * 0.6);
+    c += vec3(1.0, 0.9, 0.65) * ramp(0.09, 0.0, length(vec2(x - 0.08, y))) * step(0.35, h);
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  vec2 q = turn(0.35) * p * vec2(3.4, 2.1);
+  float row = floor(q.y);
+  q.x += 0.5 * mod(row, 2.0);
+  vec2 f = vec2(fract(q.x) - 0.5, fract(q.y));
+  float h = hash(vec2(floor(q.x), row));
+  float inside = 0.46 * sqrt(max(0.0, sin(f.y * 3.1416))) - abs(f.x);
+  float barb = pow(0.5 + 0.5 * sin((f.y * 2.0 - abs(f.x) * 2.4) * 30.0), 2.0);
+  float lit = pow(0.5 + 0.5 * sin(h * 3.0 + p.y * 1.6 + dot(uTilt, vec2(4.0, 3.4))), 5.0);
+  return mix(vec3(1.0, 0.55, 0.25), rainbow(f.y * 0.5 + h * 0.3 + dot(uTilt, vec2(0.6))), 0.45)
+    * lit * ramp(0.0, 0.05, inside) * (0.16 + 0.35 * barb + 0.6 * ramp(0.03, 0.0, abs(f.x)));
+}
+vec3 front() { return vec3(1.0, 0.6, 0.3) * (motes(at(-0.5), 2.4, vec2(-0.5, 0.45), 0.09) + motes(at(-0.85) + 3.0, 1.7, vec2(-0.6, 0.5), 0.06)); }
+`,
+
+  // Solar Rhino: the sun rising over a burnt plain
+  "cindra-rhino": `
+const vec3 TRIM = vec3(1.0, 0.82, 0.36);
+vec3 scene() {
+  vec2 q = at(3.6) - MID - vec2(0, 0.1);
+  float r = length(q);
+  vec3 c = mix(vec3(1.0, 0.55, 0.22), vec3(0.36, 0.06, 0.16), ramp(0.6, 2.2, r));
+  vec2 dir = q / max(r, 0.001);
+  c += vec3(1.0, 0.6, 0.2) * pow(noise(dir * 4.0 + uTime * 0.1), 2.0) * exp(-max(r - 1.0, 0.0) * 1.6) * 0.8;
+  float cells = fbm(q * 5.0 + vec2(uTime * 0.07, fbm(q * 3.0 - uTime * 0.05) * 2.0));
+  vec3 sun = mix(vec3(1.0, 0.45, 0.1), vec3(1.0, 0.95, 0.6), ramp(0.3, 0.65, cells)) * (1.1 - 0.3 * r);
+  c = mix(c, sun, ramp(1.04, 1.0, r));
+  for (int i = 0; i < 6; i++) {
+    float n = float(i), near = n / 5.0;
+    vec2 g = at(3.0 - n * 0.5);
+    float ridge = -0.12 + near * 0.62 + (noise(vec2(g.x * 1.7 + n * 5.3, n)) - 0.5) * 0.5 + (noise(vec2(g.x * 7.0, n + 4.0)) - 0.5) * 0.08;
+    float below = g.y - ridge;
+    vec3 rock = mix(vec3(0.75, 0.24, 0.12), vec3(0.14, 0.04, 0.09), near);
+    rock += vec3(1.0, 0.6, 0.25) * ramp(0.05, 0.0, below) * (1.0 - near * 0.5) + vec3(1.0, 0.35, 0.1) * motes(g + n * 3.0, 5.0, vec2(0), 0.1) * 0.4;
+    c = mix(c, rock, ramp(0.0, 0.015, below));
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // rays cut into rings, turning against each other
+  vec2 q = p - MID;
+  float r = length(q), a = atan(q.y, q.x), ring = floor(r * 4.0);
+  float ray = fract(a / TAU * (10.0 + ring * 4.0) + ring * 0.37 + dot(uTilt, vec2(0.5, 0.4)) * (mod(ring, 2.0) * 2.0 - 1.0));
+  float wedge = ramp(0.03, 0.08, 0.5 * (1.0 - fract(r * 4.0) * 0.8) - abs(ray - 0.5));
+  float lit = pow(0.5 + 0.5 * cos(a - dot(uTilt, vec2(3.4, 2.8)) + ring), 4.0);
+  return mix(vec3(1.0, 0.75, 0.3), rainbow(ring * 0.17 + ray * 0.2 + dot(uTilt, vec2(0.6))), 0.4) * wedge * lit * 0.5 * ramp(0.1, 0.5, r);
+}
+vec3 front() { return vec3(1.0, 0.75, 0.35) * (motes(at(-0.45), 2.2, vec2(0.35, -0.2), 0.08) + motes(at(-0.8) + 2.0, 1.6, vec2(0.45, -0.15), 0.06)); }
+`,
+
+  // Library Kraken: shelves of books at the bottom of the sea
+  "vitrix-kraken": `
+const vec3 TRIM = vec3(0.5, 0.78, 1.0);
+vec3 scene() {
+  vec3 c = vec3(0.04, 0.2, 0.36);
+  for (int i = 0; i < 5; i++) {
+    float n = float(i), near = n / 4.0;
+    vec2 q = at(3.7 - n * 0.7);
+    // an aisle in the middle, wider toward you
+    float into = abs(q.x) - (0.32 + near * 0.62);
+    vec2 s = vec2(q.x * 7.0, q.y * 1.9 + n * 0.4);
+    float shelf = floor(s.y), book = floor(s.x + shelf * 3.7), h = hash(vec2(book, shelf + n * 13.0));
+    float up = fract(s.y), across = fract(s.x + shelf * 3.7);
+    vec3 cover = h < 0.3 ? vec3(0.75, 0.25, 0.3) : h < 0.55 ? vec3(0.9, 0.7, 0.35) : h < 0.8 ? vec3(0.2, 0.6, 0.65) : vec3(0.4, 0.35, 0.8);
+    cover *= 0.55 + 0.45 * sin(across * 3.14);
+    cover += vec3(0.9, 0.75, 0.4) * ramp(0.02, 0.0, abs(up - 0.45 - h * 0.2)) * 0.5;
+    vec3 wood = mix(vec3(0.03, 0.1, 0.2), cover, step(0.1 + h * 0.22, up) * step(up, 0.93));
+    wood += vec3(0.3, 0.2, 0.12) * step(0.93, up);
+    wood = mix(vec3(0.05, 0.26, 0.45), wood, 0.3 + near * 0.7);
+    c = mix(c, wood, ramp(0.0, 0.015, into));
+    vec2 sun = q - vec2(0.3, -2.4);
+    c += vec3(0.25, 0.6, 0.75) * ramp(0.5, 0.95, noise(vec2(atan(sun.x, sun.y) * 9.0 + n, uTime * 0.15))) * 0.15;
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // lines of ink, curling
+  vec2 q = p * 1.7;
+  q += 0.35 * vec2(sin(q.y * 2.6 + uTime * 0.15), cos(q.x * 2.2 - uTime * 0.12));
+  float line = pow(0.5 + 0.5 * sin(q.y * 24.0 + sin(q.x * 5.0) * 2.0), 6.0);
+  float lit = pow(0.5 + 0.5 * sin(q.x * 2.4 + q.y + dot(uTilt, vec2(4.0, 3.2))), 3.0);
+  return mix(vec3(0.45, 0.8, 1.0), rainbow(q.x * 0.25 + dot(uTilt, vec2(0.6, 0.5))), 0.5) * line * lit * 0.55;
+}
+vec3 front() {
+  // bubbles
+  vec2 q = at(-0.5) * 2.1 + vec2(sin(uTime * 0.6) * 0.08, uTime * 0.28);
+  vec2 cell = floor(q), h = hash2(cell);
+  float size = 0.09 + h.x * 0.11, d = length(fract(q) - 0.3 - h * 0.4);
+  float on = step(0.6, hash(cell + 3.3));
+  return vec3(0.65, 0.9, 1.0) * on * (ramp(0.03, 0.0, abs(d - size)) * 0.7 + ramp(size, 0.0, d) * 0.12);
+}
+`,
+
+  // Orbit Swap: a clockwork of orbits, seen from above
+  "vitrix-swap": `
+const vec3 TRIM = vec3(0.45, 0.88, 1.0);
+vec3 scene() {
+  vec3 c = mix(vec3(0.03, 0.04, 0.16), vec3(0.14, 0.12, 0.42), fbm(at(4.4) * 1.1 + 2.0));
+  c += vec3(0.85, 0.9, 1.0) * (motes(at(4.4), 6.0, vec2(0), 0.09) + motes(at(3.4) + 3.0, 4.0, vec2(0), 0.07));
+  for (int i = 0; i < 6; i++) {
+    float n = float(i);
+    vec2 q = turn(0.5 - n * 0.22) * (at(3.0 - n * 0.42) - MID);
+    q.y *= 1.7;
+    float r = length(q), wide = 1.75 - n * 0.2, a = atan(q.y, q.x);
+    vec3 tone = mod(n, 2.0) < 0.5 ? vec3(0.24, 0.88, 0.82) : vec3(1.0, 0.42, 0.68);
+    float spin = uTime * (0.25 + n * 0.05) * (mod(n, 2.0) * 2.0 - 1.0);
+    float trail = pow(0.5 + 0.5 * cos((a - spin) * 0.5), 6.0);
+    c += tone * (ramp(0.05, 0.0, abs(r - wide)) * (0.25 + trail) + exp(-abs(r - wide) * 9.0) * 0.12);
+    vec2 moon = q - vec2(cos(spin), sin(spin)) * wide;
+    moon.y /= 1.7;
+    float d = length(moon);
+    vec3 ball = mix(tone, vec3(1), 0.55) * (0.65 - dot(moon, vec2(2.2, 2.8)));
+    c = mix(c, ball, ramp(0.17, 0.155, d));
+  }
+  return c + vec3(0.5, 0.6, 1.0) * exp(-length(at(2.0) - MID) * 2.2) * 0.4;
+}
+vec3 foil(vec2 p) {
+  // circles around two middles, crossing
+  vec2 q = p - MID, apart = vec2(0.42 + uTilt.x * 0.08, uTilt.y * 0.06);
+  float a = sin(length(q - apart) * 26.0), b = sin(length(q + apart) * 26.0);
+  float lit = 0.2 + 0.8 * pow(0.5 + 0.5 * sin(dot(p, vec2(1.8, 1.2)) + dot(uTilt, vec2(3.8, 3.0))), 3.0);
+  return rainbow((a + b) * 0.12 + length(q) * 0.4 + dot(uTilt, vec2(0.6))) * vec3(0.75, 0.95, 1.0) * pow(max(0.0, a * b), 2.0) * lit * 0.5;
+}
+vec3 front() { return vec3(0.7, 0.95, 1.0) * (motes(at(-0.5), 2.3, vec2(0.18, 0.06), 0.07) + motes(at(-0.8) + 5.0, 1.8, vec2(-0.18, -0.05), 0.05)); }
+`,
+
+  // Mushroom Queen: a wood of glowing mushrooms at night
+  "mosshara-queen": `
+const vec3 TRIM = vec3(1.0, 0.62, 0.78);
+vec3 scene() {
+  vec2 far = at(4.0);
+  vec3 c = mix(vec3(0.03, 0.12, 0.2), vec3(0.1, 0.42, 0.4), ramp(-1.3, 0.8, far.y + fbm(far * 1.5) * 0.6));
+  for (int i = 0; i < 7; i++) {
+    float n = float(i), near = n / 6.0;
+    vec2 q = at(3.6 - n * 0.52);
+    float scale = 1.0 + near * 0.25, x = (q.x + n * 0.73) * scale, cell = floor(x), h = hash(vec2(cell, n));
+    vec2 m = vec2(fract(x) - 0.5, q.y - (-0.35 + near * 0.75 - h * 0.5));
+    m.x += sin(m.y * 2.0 + h * 9.0) * 0.03;
+    float size = 0.3 + h * 0.13;
+    float cap = max(length(m * vec2(1.0, 1.25)) - size, m.y - 0.02);
+    float stem = max(abs(m.x) - 0.045 - max(0.0, m.y) * 0.03, -m.y);
+    vec3 tone = h < 0.4 ? vec3(0.95, 0.35, 0.55) : h < 0.7 ? vec3(0.4, 0.85, 0.55) : vec3(0.55, 0.45, 0.95);
+    vec3 dark = vec3(0.03, 0.1, 0.13);
+    c = mix(c, mix(vec3(0.75, 0.85, 0.75) * 0.7, dark, near * 0.6), ramp(0.01, -0.01, stem));
+    vec3 top = mix(tone * (0.65 - m.y * 1.3), dark, near * 0.45);
+    vec2 dots = m * 9.0;
+    top += vec3(1.0, 0.9, 0.85) * ramp(0.3, 0.2, length(fract(dots) - 0.5)) * step(0.5, hash(floor(dots) + h * 50.0)) * 0.6;
+    c = mix(c, top, ramp(0.01, -0.01, cap));
+    c += tone * exp(-max(0.0, abs(m.y - 0.05) * 5.0 + max(0.0, abs(m.x) - size) * 9.0)) * 0.3 * (0.8 + 0.2 * sin(uTime + h * 20.0));
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // spots of all sizes
+  vec3 sum = vec3(0);
+  for (int i = 0; i < 3; i++) {
+    float n = float(i);
+    vec2 q = turn(n * 0.7) * p * (2.4 + n * 1.7) + n * 4.0, cell = floor(q), h = hash2(cell);
+    float d = length(fract(q) - 0.35 - h * 0.3), size = 0.16 + h.x * 0.14;
+    float lit = pow(0.5 + 0.5 * sin(h.y * 4.0 + dot(p, vec2(1.0, 1.4)) + dot(uTilt, vec2(4.2, 3.4))), 5.0);
+    sum += mix(vec3(1.0, 0.7, 0.85), rainbow(h.x + d + dot(uTilt, vec2(0.6))), 0.5) * lit * (ramp(size, size - 0.03, d) * 0.2 + ramp(0.035, 0.0, abs(d - size)) * 0.5);
+  }
+  return sum;
+}
+vec3 front() { return vec3(0.75, 1.0, 0.75) * (motes(at(-0.45), 2.6, vec2(0.08, -0.25), 0.08) + motes(at(-0.8) + 7.0, 1.7, vec2(-0.06, -0.2), 0.07)); }
+`,
+
+  // Great Grove Bear: pines under northern lights, and rings of wood
+  "mosshara-bear": `
+const vec3 TRIM = vec3(0.62, 0.9, 0.6);
+vec3 scene() {
+  vec2 sky = at(4.2);
+  vec3 c = mix(vec3(0.02, 0.05, 0.16), vec3(0.06, 0.22, 0.3), ramp(-1.3, 0.6, sky.y));
+  c += vec3(0.9, 0.95, 1.0) * motes(sky, 6.0, vec2(0), 0.09);
+  for (int i = 0; i < 4; i++) {
+    float n = float(i);
+    vec2 q = at(3.9 - n * 0.3);
+    float fold = -0.62 + n * 0.16 + sin(q.x * 1.7 + n * 2.0 + uTime * 0.16) * 0.2 + (noise(vec2(q.x * 2.2 - uTime * 0.12, n)) - 0.5) * 0.35;
+    float up = fold - q.y;
+    float curtain = ramp(-0.03, 0.03, up) * exp(-max(0.0, up) * 2.6) * (0.45 + 0.75 * noise(vec2(q.x * 11.0 + n * 3.0, uTime * 0.3)));
+    c += mix(vec3(0.25, 1.0, 0.55), vec3(0.55, 0.4, 1.0), clamp(up * 1.3, 0.0, 1.0)) * curtain * 0.6;
+  }
+  for (int i = 0; i < 6; i++) {
+    float n = float(i), near = n / 5.0;
+    vec2 q = at(3.2 - n * 0.55);
+    float x = q.x * (2.4 - near * 0.9) + n * 0.61, h = hash(vec2(floor(x), n));
+    float top = -0.38 + near * 0.42 - h * 0.45, down = q.y - top;
+    float layer = fract(down * 4.5);
+    float pine = abs(fract(x) - 0.5) - down * 0.42 - layer * 0.07 + 0.05;
+    vec3 tone = mix(vec3(0.14, 0.42, 0.38), vec3(0.02, 0.1, 0.1), near);
+    tone += vec3(0.3, 0.9, 0.55) * ramp(0.35, 0.0, layer) * 0.18 * (1.0 - near * 0.6);
+    c = mix(c, tone, ramp(0.015, -0.015, pine) * step(0.0, down));
+    c = mix(c, tone, ramp(0.0, 0.05, q.y - 0.35 - near * 0.3));
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  vec2 q = p - vec2(0.5, 0.25);
+  float r = length(q * vec2(1.0, 0.8)) + (fbm(p * 1.8) - 0.5) * 0.45;
+  float ring = pow(0.5 + 0.5 * sin(r * 34.0), 5.0) * (0.5 + 0.5 * noise(vec2(floor(r * 5.4), 3.0)));
+  float lit = pow(0.5 + 0.5 * sin(atan(q.y, q.x) * 2.0 + r * 2.0 + dot(uTilt, vec2(3.8, 3.2))), 4.0);
+  return mix(vec3(0.7, 1.0, 0.5), rainbow(r * 0.7 + dot(uTilt, vec2(0.7, 0.5))), 0.5) * ring * lit * 0.65;
+}
+vec3 front() { return vec3(0.8, 1.0, 0.55) * (motes(at(-0.5), 2.0, vec2(0.1, -0.08), 0.08) + motes(at(0.5) + 3.0, 3.4, vec2(-0.08, -0.06), 0.09)); }
+`,
+
+  // Moonlit Invitation: a gallery of arches that leads to the moon
+  "nocthra-invite": `
+const vec3 TRIM = vec3(0.92, 0.7, 1.0);
+vec3 scene() {
+  vec2 q = at(4.6) - MID;
+  vec3 c = mix(vec3(0.5, 0.36, 0.85), vec3(0.08, 0.05, 0.24), ramp(0.3, 1.5, length(q)));
+  c += vec3(0.9, 0.85, 1.0) * motes(at(4.6), 6.0, vec2(0), 0.09);
+  c = mix(c, vec3(1.0, 0.93, 0.82) * (0.88 + 0.2 * noise(q * 7.0)), ramp(0.42, 0.4, length(q + vec2(0, 0.18))));
+  for (int i = 0; i < 6; i++) {
+    float n = float(i), near = n / 5.0;
+    vec2 p = at(4.0 - n * 0.68) - MID;
+    float wide = 0.92;
+    float arch = p.y < -0.25 ? length(p + vec2(0, 0.25)) - wide : abs(p.x) - wide;
+    float ground = 0.95 - p.y;
+    float wall = max(arch, -ground);
+    vec3 stone = mix(vec3(0.42, 0.28, 0.72), vec3(0.09, 0.05, 0.2), near) * (0.8 + 0.35 * noise(p * 6.0 + n * 3.0));
+    stone += mix(vec3(1.0, 0.85, 0.95), vec3(0.7, 0.45, 1.0), near) * ramp(0.07, 0.0, wall) * 0.55;
+    if (ground < 0.0 && arch < 0.0) { stone += vec3(0.9, 0.7, 1.0) * ramp(0.7, 0.0, abs(p.x)) * 0.25 * (1.0 - near * 0.6); }
+    c = mix(c, stone, ramp(0.0, 0.012, wall));
+    // a lantern hangs from each arch, left and right in turn
+    vec2 lamp = p - vec2((mod(n, 2.0) * 2.0 - 1.0) * 0.5, -0.72 + sin(uTime * 0.8 + n) * 0.015);
+    c += vec3(1.0, 0.6, 0.35) * (ramp(0.075, 0.04, length(lamp)) + exp(-length(lamp) * 7.0) * 0.55);
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // damask: curled diamonds
+  vec2 q = turn(0.785) * p * 2.6, cell = floor(q), f = fract(q) - 0.5;
+  float h = hash(cell), r = length(f), a = atan(f.y, f.x);
+  float curl = ramp(0.05, 0.0, abs(r - 0.3 - 0.1 * cos(a * 4.0))) + ramp(0.04, 0.0, abs(r - 0.15 - 0.06 * cos(a * 4.0 + 3.14)));
+  float edge = ramp(0.035, 0.0, 0.5 - max(abs(f.x), abs(f.y)));
+  float lit = pow(0.5 + 0.5 * sin(dot(cell, vec2(0.8, 0.5)) + dot(uTilt, vec2(4.2, 3.6))), 5.0);
+  return mix(vec3(1.0, 0.75, 0.95), rainbow(h * 0.3 + r * 0.6 + dot(uTilt, vec2(0.6))), 0.5) * (curl * 0.6 + edge * 0.35 + 0.08) * lit;
+}
+vec3 front() { return vec3(1.0, 0.75, 0.85) * (motes(at(-0.5), 2.2, vec2(0.06, 0.12), 0.07) + motes(at(-0.8) + 4.0, 1.6, vec2(-0.08, 0.1), 0.05)); }
+`,
+
+  // Nebula Ferryman: a river of stars between banks of cloud
+  "nocthra-ferry": `
+const vec3 TRIM = vec3(0.7, 0.62, 1.0);
+vec3 scene() {
+  const float SHORE = 0.0;
+  vec2 q = at(3.8);
+  // the water mirrors the sky, broken by waves
+  float water = step(SHORE, q.y);
+  vec2 s = vec2(q.x + water * sin(q.y * 26.0 + uTime * 1.2) * 0.035 * (1.0 + q.y * 2.0), water > 0.5 ? SHORE - (q.y - SHORE) * 1.4 : q.y);
+  float gas = fbm(s * 1.3 + vec2(uTime * 0.03, fbm(s * 1.7 + 3.0) * 1.6));
+  vec3 c = mix(vec3(0.04, 0.03, 0.16), vec3(0.5, 0.22, 0.75), ramp(0.35, 0.75, gas));
+  c = mix(c, vec3(1.0, 0.5, 0.65), ramp(0.58, 0.85, gas) * 0.8);
+  c += vec3(0.9, 0.9, 1.0) * motes(s, 6.0, vec2(0), 0.1);
+  vec2 moon = s - vec2(0.55, -0.85);
+  c = mix(c, vec3(1.0, 0.94, 0.85), ramp(0.24, 0.225, length(moon)) * ramp(0.2, 0.215, length(moon - vec2(-0.1, -0.04))));
+  c *= 1.0 - water * 0.3;
+  for (int i = 0; i < 5; i++) {
+    float n = float(i), near = n / 4.0;
+    vec2 p = at(3.0 - n * 0.55);
+    float side = mod(n, 2.0) * 2.0 - 1.0;
+    // banks of mist from both sides
+    float bank = p.y - 0.05 - near * 0.42 + (fbm(vec2(p.x * 2.0 + n * 4.0 + uTime * 0.05 * side, n)) - 0.5) * 0.5 - max(0.0, p.x * side) * 0.45 + 0.28;
+    vec3 mist = mix(vec3(0.42, 0.26, 0.7), vec3(0.1, 0.05, 0.24), near);
+    mist += vec3(0.8, 0.55, 1.0) * ramp(0.1, 0.0, bank) * 0.4;
+    c = mix(c, mist, ramp(0.0, 0.12, bank) * 0.85);
+  }
+  vec2 lamp = at(1.2) - vec2(0.45, -0.75);
+  return c + vec3(1.0, 0.6, 0.3) * exp(-length(lamp) * 3.0) * 0.5;
+}
+vec3 foil(vec2 p) {
+  // the moon's path on water: short dashes that light up in turn
+  vec2 q = vec2(p.x * 2.2, p.y * 15.0);
+  float row = floor(q.y), h = hash(vec2(row, 1.0));
+  float x = q.x + h * 7.0 + sin(uTime * 0.3 + h * 9.0) * 0.2, cell = floor(x), g = hash(vec2(cell, row));
+  float dash = ramp(0.5, 0.35, abs(fract(x) - 0.5) + 0.1) * ramp(0.5, 0.2, abs(fract(q.y) - 0.5) + abs(fract(x) - 0.5) * 0.5);
+  float lit = pow(0.5 + 0.5 * sin(g * 4.0 + p.x * 1.6 + dot(uTilt, vec2(4.4, 3.4))), 6.0);
+  return mix(vec3(0.75, 0.65, 1.0), rainbow(g * 0.5 + p.y * 0.3 + dot(uTilt, vec2(0.6))), 0.5) * dash * lit * 0.6;
+}
+vec3 front() { return vec3(1.0, 0.75, 0.5) * (motes(at(-0.5), 2.1, vec2(0.14, -0.06), 0.08) + motes(at(-0.85) + 6.0, 1.6, vec2(0.1, 0.05), 0.06)); }
+`,
+
   // Stacked Coffee: cream turning into a galaxy
   "cafe-t1": `
 const vec3 TRIM = vec3(1.0, 0.8, 0.45);

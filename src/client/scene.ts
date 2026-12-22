@@ -7,7 +7,7 @@ import { CARDS, PLANETS, colorOf } from "../shared/cards.js";
 import { MOONS, PLANET_PILE } from "../shared/constants.js";
 import { DOCK, at, other, type Match, type Monster } from "../shared/rules.js";
 import { createLobby } from "./lobby.js";
-import { build, buildModel, paint } from "./models.js";
+import { build, buildModel, paint, type Part } from "./models.js";
 import { COLORS, sideColor } from "./theme.js";
 
 const TABLE = { width: 4, depth: 2.6 };
@@ -19,6 +19,8 @@ interface Piece {
   model: Container3D;
   base: Mesh3D;
   gear: Mesh3D | null;
+  /** The bubble around a shielded monster. */
+  bubble: Container3D | null;
   monster: Monster;
   target: Vector3;
   height: number;
@@ -251,6 +253,7 @@ export async function createScene() {
     model.position.set(Math.sin(time * 78 + piece.phase) * tremble * 0.075, leap + hop, back + Math.cos(time * 63 + piece.phase) * tremble * 0.03);
     model.rotation.set((m.tired ? 0.18 : 0) + back * 1.3, -node.position.x * 0.16 + (m.owner === mySeat ? 0.35 : -0.1), Math.sin(time * 71 + piece.phase) * tremble * 0.22);
     if (piece.gear) { piece.gear.rotation.y += dt; }
+    if (piece.bubble) { piece.bubble.rotation.y += dt * 0.6; }
   }
 
   return {
@@ -300,7 +303,7 @@ export async function createScene() {
           const base = build([["tube", COLORS.line, [0, 0.012, 0], [0.32, 0.024, 0.32]]]).children[0] as Mesh3D;
           node.addChild(model, base);
           piece = {
-            node, model, base, gear: null, monster: m, target: new Vector3(), height, born: 0, lunge: -1, phase: Math.random() * 6,
+            node, model, base, gear: null, bubble: null, monster: m, target: new Vector3(), height, born: 0, lunge: -1, phase: Math.random() * 6,
             push: 0, pushSpeed: 0, shiver: 0, flash: 0, skin: null, cheer: 0, dying: 0,
           };
           node.position.set(0, 0.5, near(m.owner) * 1.4);
@@ -312,6 +315,16 @@ export async function createScene() {
         if (m.gear && !piece.gear) {
           piece.gear = build([["ring", PLANETS[CARDS[m.gear].planet].color, [0, 0.06, 0], [0.38, 0.4, 0.38], undefined, 1.4]]).children[0] as Mesh3D;
           piece.node.addChild(piece.gear);
+        }
+        if (m.shielded && !piece.bubble) {
+          const wide = piece.height * 1.3;
+          piece.bubble = build([[0, 0], [Math.PI / 2, 0], [0, Math.PI / 2]].map(([x, z]): Part =>
+            ["hoop", COLORS.shield, [0, 0, 0], [wide, wide, wide], [x, 0, z], 1.1]));
+          piece.bubble.position.y = piece.height * 0.55;
+          piece.node.addChild(piece.bubble);
+        } else if (!m.shielded && piece.bubble) {
+          piece.bubble.destroy({ children: true });
+          piece.bubble = null;
         }
       }
       layout(match);
@@ -363,6 +376,15 @@ export async function createScene() {
       stop = Math.max(stop, (lethal ? 0.09 : 0.04) + force * 0.05);
       punch = Math.max(punch, force);
       rattle = Math.max(rattle, force);
+    },
+
+    /** A Shield takes a blow: the bubble bursts and the monster barely moves. */
+    block(id: number) {
+      const piece = pieces.get(id);
+      if (!piece) { return; }
+      piece.shiver = 0.4;
+      burst(new Vector3().copyFrom(piece.node.position).add({ x: 0, y: piece.height * 0.55, z: 0 }), COLORS.shield, 12, 1.2);
+      ripple(piece.node.position, COLORS.shield, 0.9);
     },
 
     /** A monster hops, after what it destroyed has burst. */
