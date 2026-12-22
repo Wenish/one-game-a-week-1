@@ -60,7 +60,7 @@ The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only
 
 Order two planets from the cashier, or take a random pair, and play. Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
 
-Mosshara has an eighth card, **Clover Hare** (asked for by wenish): a monster costing 4 with 3 Power that draws a card whenever it moves. It shares the 4-cost place with Fern Stag, one copy of each.
+Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster costing 4 with 3 Power that draws a card whenever it moves. It shares the 4-cost place with Fern Stag, one copy of each.
 
 | Planet | Inspired by | Keyword | 2-cost Trick | 3-cost Trick |
 |---|---|---|---|---|
@@ -75,7 +75,7 @@ Mosshara has an eighth card, **Clover Hare** (asked for by wenish): a monster co
 |---|---|---|
 | When played | once, as the card is played | every Trick; Rush |
 | When your turn starts | start of its owner's turn | Grow |
-| When moving | each time its owner moves it, to a moon or back to the dock; being sent away by a Trick doesn't count | Clover Hare: draw 1 card |
+| When moving | each time its owner moves it, to a moon or back to the dock; being sent away by a Trick doesn't count | Space Unicorn: draw 1 card |
 | When attacking | as it moves onto a moon with enemies, before anyone can respond | Toaster Golem: 2 damage to the enemy that arrived first |
 | When capturing | it's on a moon as its owner captures it | Storm Jelly: draw 1 card. Fern Stag: +1 Power for good |
 | When destroyed | damage uses up its Power, on either turn | Night Owl: draw 1 card |
@@ -88,7 +88,7 @@ Effect wording: start with a verb (Deal, Draw, Give, Ready, Send, Flip) or "This
 **Café cards** belong to no planet and are in every deck, on top of the two planet colors:
 - **Coffee Grounds** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
 
-Decks hold two copies of everything except the Gears, the 3-cost Tricks, Coffee Grounds and monsters that share planet and cost (Fern Stag and Clover Hare): one each, 25 in all.
+Decks hold two copies of everything except the Gears, the 3-cost Tricks, Coffee Grounds and monsters that share planet and cost (Fern Stag and Space Unicorn): one each, 25 in all.
 
 Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`).
 

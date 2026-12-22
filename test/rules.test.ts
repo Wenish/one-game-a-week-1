@@ -240,22 +240,22 @@ describe("rules", () => {
     const match = table();
     match.sides[0].deck = ["cindra-m1", "cindra-m1", "cindra-m1"];
     const hand = match.sides[0].hand;
-    const hare = put(match, 0, "mosshara-m4b", DOCK, { gear: "vitrix-g" }); // Drift: two moves
-    const events = act(match, 0, { type: "move", monster: hare, to: 0 });
-    assert.deepStrictEqual(events, [{ type: "trigger", monster: hare, trigger: "moving" }]);
+    const unicorn = put(match, 0, "mosshara-m4b", DOCK, { gear: "vitrix-g" }); // Drift: two moves
+    const events = act(match, 0, { type: "move", monster: unicorn, to: 0 });
+    assert.deepStrictEqual(events, [{ type: "trigger", monster: unicorn, trigger: "moving" }]);
     assert.strictEqual(hand.length, 1);
-    act(match, 0, { type: "move", monster: hare, to: DOCK });
+    act(match, 0, { type: "move", monster: unicorn, to: DOCK });
     assert.strictEqual(hand.length, 2);
-    find(match, hare).used = 0;
+    find(match, unicorn).used = 0;
     put(match, 1, "nocthra-m1", 1);
-    act(match, 0, { type: "move", monster: hare, to: 1 });
+    act(match, 0, { type: "move", monster: unicorn, to: 1 });
     assert.ok(match.showdown);
     assert.strictEqual(hand.length, 3);
     match.sides[0].deck = ["cindra-m1"];
     act(match, 0, { type: "pass" });
-    act(match, 1, { type: "play", card: give(match, 1, "vitrix-t2"), monster: hare });
+    act(match, 1, { type: "play", card: give(match, 1, "vitrix-t2"), monster: unicorn });
     act(match, 0, { type: "pass" });
-    assert.strictEqual(find(match, hare).zone, DOCK);
+    assert.strictEqual(find(match, unicorn).zone, DOCK);
     assert.strictEqual(hand.length, 3, "Cold Gust isn't a move");
   });
 

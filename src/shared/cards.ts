@@ -113,7 +113,7 @@ gear("vitrix", "Drift Fins");
 
 monsters("mosshara", ["Sproutling", "Moss Snail", "Fern Stag", "Canopy Titan"], "capturing", "Give this monster +1 Power for good.");
 list.push({
-  id: "mosshara-m4b", name: "Clover Hare", century: 1, planet: "mosshara", type: "monster", cost: 4, power: 3, rarity: "uncommon", aim: "table",
+  id: "mosshara-m4b", name: "Space Unicorn", century: 1, planet: "mosshara", type: "monster", cost: 4, power: 3, rarity: "uncommon", aim: "table",
   trigger: "moving", effect: "Draw 1 card.",
 });
 trick("mosshara", 2, "Rich Soil", "ally", "Give 1 of your monsters +2 Power for good.", true);
