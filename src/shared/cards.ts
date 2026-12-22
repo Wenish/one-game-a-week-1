@@ -48,6 +48,7 @@ export const PLANETS: Record<PlanetId, Planet> = {
 export const TRIGGERS = {
   played: { name: "When played", meaning: "Happens once, as soon as you play the card." },
   turnStart: { name: "When your turn starts", meaning: "Happens at the start of each of your turns, on a moon or in the dock." },
+  moving: { name: "When moving", meaning: "Happens each time you move it, onto a moon or back to your dock. Being sent away by a Trick doesn't count." },
   attacking: { name: "When attacking", meaning: "Happens as it moves onto a moon with enemies, before anyone can respond." },
   capturing: { name: "When capturing", meaning: "Happens when it's on a moon as you capture it. Keeping a moon you already hold doesn't count." },
   destroyed: { name: "When destroyed", meaning: "Happens when its Power is used up by damage, on either player's turn." },
@@ -111,6 +112,10 @@ trick("vitrix", 3, "Second Wind", "ally", "Ready 1 of your monsters and your str
 gear("vitrix", "Drift Fins");
 
 monsters("mosshara", ["Sproutling", "Moss Snail", "Fern Stag", "Canopy Titan"], "capturing", "Give this monster +1 Power for good.");
+list.push({
+  id: "mosshara-m4b", name: "Clover Hare", century: 1, planet: "mosshara", type: "monster", cost: 4, power: 3, rarity: "uncommon", aim: "table",
+  trigger: "moving", effect: "Draw 1 card.",
+});
 trick("mosshara", 2, "Rich Soil", "ally", "Give 1 of your monsters +2 Power for good.", true);
 trick("mosshara", 3, "Moonbloom", "table", "Flip 1 extra planet and gain its energy now.");
 gear("mosshara", "Vine Mantle");
@@ -130,8 +135,13 @@ export const CARDS: Record<string, Card> = Object.fromEntries(list.map((card) =>
 /** Less energy than this, and no Trick can be played in a showdown. */
 export const CHEAPEST_RESPONSE = Math.min(...list.filter((card) => card.showdown).map((card) => card.cost));
 
-/** How many of it a deck holds: two, except one of each Gear, each 3-cost Trick and the café card. */
-export const copiesOf = (card: Card) => (card.type === "gear" || (card.type === "trick" && card.rarity === "rare") ? 1 : 2);
+/** Monsters of one planet with the same cost share its two copies, so decks stay at 25 cards. */
+const sharesCost = (card: Card) =>
+  list.some((c) => c !== card && c.type === "monster" && card.type === "monster" && c.planet === card.planet && c.cost === card.cost);
+
+/** How many of it a deck holds: two, except one of each Gear, 3-cost Trick, café card and monster that shares its cost. */
+export const copiesOf = (card: Card) =>
+  (card.type === "gear" || (card.type === "trick" && card.rarity === "rare") || sharesCost(card) ? 1 : 2);
 
 /** 25 cards for two planets. */
 export function buildDeck(planets: PlanetId[]): string[] {

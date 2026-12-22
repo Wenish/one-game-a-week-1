@@ -241,6 +241,7 @@ const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
   },
   "vitrix-m4": (match, self) => draw(match, self.owner),
   "mosshara-m4": (_match, self) => { self.bonus++; return true; },
+  "mosshara-m4b": (match, self) => draw(match, self.owner),
   "nocthra-m4": (match, self) => draw(match, self.owner),
 };
 
@@ -374,6 +375,7 @@ export function act(match: Match, seat: number, action: Action): GameEvent[] {
   if (action.type === "move") {
     target.used++;
     sendTo(match, target, action.to);
+    fire(match, "moving", target, events);
     if (action.to !== DOCK && isContested(match, action.to)) {
       if (!match.showdown) {
         match.showdown = { moon: action.to, focus: seat, priority: seat, passes: 0, opening: true, done: false, chain: [] };

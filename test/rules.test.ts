@@ -236,6 +236,29 @@ describe("rules", () => {
     assert.strictEqual(powerOf(match, find(match, stag)), 6);
   });
 
+  it("fires moving on every move, attacks and returns too, but not when sent away", () => {
+    const match = table();
+    match.sides[0].deck = ["cindra-m1", "cindra-m1", "cindra-m1"];
+    const hand = match.sides[0].hand;
+    const hare = put(match, 0, "mosshara-m4b", DOCK, { gear: "vitrix-g" }); // Drift: two moves
+    const events = act(match, 0, { type: "move", monster: hare, to: 0 });
+    assert.deepStrictEqual(events, [{ type: "trigger", monster: hare, trigger: "moving" }]);
+    assert.strictEqual(hand.length, 1);
+    act(match, 0, { type: "move", monster: hare, to: DOCK });
+    assert.strictEqual(hand.length, 2);
+    find(match, hare).used = 0;
+    put(match, 1, "nocthra-m1", 1);
+    act(match, 0, { type: "move", monster: hare, to: 1 });
+    assert.ok(match.showdown);
+    assert.strictEqual(hand.length, 3);
+    match.sides[0].deck = ["cindra-m1"];
+    act(match, 0, { type: "pass" });
+    act(match, 1, { type: "play", card: give(match, 1, "vitrix-t2"), monster: hare });
+    act(match, 0, { type: "pass" });
+    assert.strictEqual(find(match, hare).zone, DOCK);
+    assert.strictEqual(hand.length, 3, "Cold Gust isn't a move");
+  });
+
   it("fires destroyed for its owner on either turn", () => {
     const match = table();
     match.sides[1].deck = ["nocthra-m1"];
