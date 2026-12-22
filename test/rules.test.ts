@@ -1,7 +1,7 @@
 import assert from "assert";
 import { nextAction } from "../src/shared/bot.js";
-import { CARDS, PLANET_IDS, buildDeck } from "../src/shared/cards.js";
-import { DOCK, act, createMatch, endTurn, movesLeft, powerOf, startTurn, whyNot, type Match } from "../src/shared/rules.js";
+import { CARDS, PLANET_IDS, TRIGGERS, buildDeck, ruleText } from "../src/shared/cards.js";
+import { DOCK, act, attack, clash, createMatch, endTurn, finishTurn, movesLeft, powerOf, startTurn, whyNot, type Match } from "../src/shared/rules.js";
 
 /** A match on seat 0's turn with plenty of energy and empty hands. */
 function table(): Match {
@@ -78,7 +78,7 @@ describe("rules", () => {
 
   it("lets a stronger defense hold, losing monsters from the front", () => {
     const match = table();
-    put(match, 0, "cindra-m4", 0); // 5 attack
+    put(match, 0, "nocthra-m4", 0); // 5 attack
     const front = put(match, 1, "nocthra-m1", 0); // 2
     const back = put(match, 1, "mosshara-m4", 0); // 5, takes the other 3
     match.moons[0].holder = match.moons[0].heldAtStart = 1;
@@ -126,6 +126,50 @@ describe("rules", () => {
     for (let i = 0; i < 10; i++) { endTurn(match); startTurn(match); }
     assert.strictEqual(find(match, snail).grown, 3);
     if (match.turn === 0) { assert.strictEqual(movesLeft(match.monsters.find((m) => m.card === "vitrix-m2")), 2, "Drift"); }
+  });
+
+  it("writes every effect as a trigger, then what happens", () => {
+    const names = Object.values(TRIGGERS).map(({ name }) => name).join("|");
+    for (const card of Object.values(CARDS)) {
+      if (card.type === "monster" && card.cost === 1) { assert.strictEqual(card.trigger, undefined); continue; }
+      assert.match(ruleText(card), new RegExp(`^(${names}): [A-Z].*\\.$`), card.name);
+    }
+  });
+
+  it("fires attacking before the clash, only for whoever's turn it is", () => {
+    const match = table();
+    const golem = put(match, 0, "cindra-m4", 0);
+    const first = put(match, 1, "nocthra-m1", 0); // 2 Power: gone before it can hit back
+    put(match, 1, "cindra-m4", 0);
+    const events = attack(match, 0);
+    assert.strictEqual(find(match, first), undefined);
+    assert.strictEqual(find(match, golem).damage, 0);
+    assert.deepStrictEqual(events.filter((e) => e.type === "trigger"), [{ type: "trigger", monster: golem, trigger: "attacking" }]);
+  });
+
+  it("fires capturing on a new moon, not on one that's kept", () => {
+    const match = table();
+    match.sides[0].deck = ["cindra-m1", "cindra-m1", "cindra-m1"];
+    put(match, 0, "vitrix-m4", 0);
+    const stag = put(match, 0, "mosshara-m4", 0);
+    finishTurn(match);
+    assert.strictEqual(match.sides[0].hand.length, 1);
+    assert.strictEqual(powerOf(match, find(match, stag)), 6);
+    match.turn = 0;
+    startTurn(match);
+    finishTurn(match);
+    assert.strictEqual(match.sides[0].hand.length, 2, "only the turn's own draw");
+    assert.strictEqual(powerOf(match, find(match, stag)), 6);
+  });
+
+  it("fires destroyed for its owner on either turn", () => {
+    const match = table();
+    match.sides[1].deck = ["nocthra-m1"];
+    put(match, 0, "cindra-m6", 0);
+    const owl = put(match, 1, "nocthra-m4", 0);
+    const events = clash(match, 0);
+    assert.strictEqual(match.sides[1].hand.length, 1);
+    assert.ok(events.some((e) => e.type === "trigger" && e.monster === owl && e.trigger === "destroyed"));
   });
 
   it("lets Coffee Grounds keep one of the top three cards", () => {

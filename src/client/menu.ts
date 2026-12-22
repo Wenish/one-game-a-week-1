@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import { KEYWORDS, PLANETS, PLANET_IDS, type PlanetId } from "../shared/cards.js";
+import { KEYWORDS, PLANETS, PLANET_IDS, ruleText, type PlanetId } from "../shared/cards.js";
 import { COLORS, label } from "./theme.js";
 import { Button, panel, type Tooltip } from "./widgets.js";
 
@@ -51,7 +51,7 @@ export function createMenu(tooltip: Tooltip, onPlay: (planets: PlanetId[]) => vo
     tile.position.set(24 + i * (TILE.width + TILE.gap), 56);
     tooltip.attach(tile, () => {
       const { name, style, keyword } = PLANETS[id];
-      return { title: name, text: `${style}\n${KEYWORDS[keyword].name}: ${KEYWORDS[keyword].text}` };
+      return { title: name, text: `${style}\n${KEYWORDS[keyword].name}. ${ruleText(KEYWORDS[keyword])}` };
     });
     tile.on("pointertap", () => {
       picked = picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id].slice(-2);

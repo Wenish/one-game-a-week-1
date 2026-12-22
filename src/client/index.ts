@@ -2,7 +2,7 @@ import { ColyseusSDK, type Room } from "@colyseus/sdk";
 import { Container, Graphics, Point, Rectangle, Sprite, type Text } from "pixi.js";
 import type { default as server } from "../app.config.js";
 import type { CafeState } from "../rooms/schema/CafeState.js";
-import { CARDS, KEYWORDS, PLANETS, type PlanetId } from "../shared/cards.js";
+import { CARDS, KEYWORDS, TRIGGERS, ruleText, type PlanetId } from "../shared/cards.js";
 import { MOONS } from "../shared/constants.js";
 import {
   DOCK, at, hasKeyword, movesLeft, powerOf, totalPower, whyNot,
@@ -70,6 +70,12 @@ async function main() {
   const previewCard = new Sprite({ anchor: { x: 0, y: 0 } });
   const previewNote = label("", 17, { fontWeight: "700", wordWrap: true, wordWrapWidth: 230, lineHeight: 23, stroke: { color: COLORS.space, width: 6 } });
   preview.addChild(previewCard, previewNote);
+  /** Next to an enlarged card: what its trigger and keyword mean. */
+  const terms = new Container({ eventMode: "none", visible: false });
+  const termsBack = new Graphics();
+  const termsText = label("", 16, { fontWeight: "600", wordWrap: true, wordWrapWidth: 220, lineHeight: 21 });
+  termsText.position.set(14, 11);
+  terms.addChild(termsBack, termsText);
   const shown = new Sprite({ anchor: 0.5, visible: false });
   const over = new Container();
   let size = { width: 1280, height: 720 };
@@ -115,7 +121,7 @@ async function main() {
   const choice = createChoice(art.card, (card) => {
     send({ type: "pick", card });
   });
-  ui.addChild(labels, choice.root, hud.root, handLayer, shown, preview, menu.root, over);
+  ui.addChild(labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, over);
   app.stage.addChild(lines, ui, aim);
 
   function layout() {
@@ -326,6 +332,8 @@ async function main() {
     if (!match) { return; }
     if (event.type === "clash") {
       scene.lunge(match, event.moon);
+    } else if (event.type === "trigger") {
+      float(TRIGGERS[event.trigger].name, scene.pieceOnScreen(event.monster, 1.6), COLORS.lamp, 22);
     } else if (event.type === "damage") {
       float(`-${event.amount}`, scene.pieceOnScreen(event.monster, 0.8), COLORS.danger, 30);
     } else if (event.type === "capture") {
@@ -405,10 +413,10 @@ async function main() {
     const notes: string[] = [];
     if (m.gear) { notes.push(`Wears ${CARDS[m.gear].name}: +${CARDS[m.gear].power} Power`); }
     if (m.grown) { notes.push(`Grown +${m.grown}`); }
-    if (m.bonus) { notes.push(`Rich Soil +${m.bonus}`); }
+    if (m.bonus) { notes.push(`For good +${m.bonus}`); }
     if (m.zone !== DOCK && match.moons[m.zone].shadow & (1 << m.owner)) { notes.push("Long Shadow +2"); }
     for (const keyword of ["rush", "drift", "grow", "shell"] as const) {
-      if (m.gear && CARDS[m.gear].keyword === keyword && hasKeyword(m, keyword)) { notes.push(`${KEYWORDS[keyword].name}: ${KEYWORDS[keyword].text}`); }
+      if (m.gear && CARDS[m.gear].keyword === keyword && hasKeyword(m, keyword)) { notes.push(`${KEYWORDS[keyword].name}. ${ruleText(KEYWORDS[keyword])}`); }
     }
     if (m.hushed) { notes.push("Hushed: can't move on its next turn"); }
     else if (m.owner === seat && match.turn === seat) {
@@ -596,16 +604,35 @@ async function main() {
   }
   handLayer.sortableChildren = true;
 
+  function placeTerms(id: string | null, left: number, right: number, bottom: number) {
+    const card = id !== null && CARDS[id];
+    terms.visible = !!card && card.trigger !== undefined && card.trigger !== "always";
+    if (!terms.visible) { return; }
+    const lines = [`${TRIGGERS[card.trigger].name}: ${TRIGGERS[card.trigger].meaning}`];
+    if (card.type === "gear") { lines.push(`${KEYWORDS[card.keyword].name}. ${ruleText(KEYWORDS[card.keyword])}`); }
+    const text = lines.join("\n");
+    if (termsText.text !== text) {
+      termsText.text = text;
+      termsBack.clear().roundRect(0, 0, 248, termsText.height + 22, 14).fill({ color: COLORS.panel, alpha: 0.97 }).stroke({ width: 2, color: COLORS.line });
+    }
+    terms.position.set(right + 258 < size.width ? right + 10 : left - 258, bottom - termsText.height - 22);
+  }
+
   function placePreview() {
+    const card = !drag && hovered.card;
     const m = !drag && !hovered.card && hovered.monster !== undefined && match?.monsters.find((m) => m.id === hovered.monster);
     preview.visible = !!m;
-    if (!m) { return; }
+    if (!m) {
+      const half = (CARD_WIDTH * 0.84) / 2;
+      return placeTerms(card ? card.card : null, card ? card.x - half : 0, card ? card.x + half : 0, size.height - 24);
+    }
     previewCard.texture = art.card(m.card);
     previewCard.scale.set(0.76);
     previewNote.text = describe(m);
     previewNote.position.set(0, CARD_HEIGHT * 0.76 + 10);
     const x = ui.toLocal(pointer).x;
     preview.position.set(x > size.width / 2 ? 24 : size.width - 252, 112);
+    placeTerms(m.card, preview.x, preview.x + CARD_WIDTH * 0.76, 112 + CARD_HEIGHT * 0.76);
   }
 
   app.ticker.add((ticker) => {

@@ -4,7 +4,7 @@ import { nextAction } from "../shared/bot.js";
 import { PLANET_IDS, buildDeck, type PlanetId } from "../shared/cards.js";
 import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, TURN_SECONDS } from "../shared/constants.js";
 import {
-  act, clash, createMatch, finishTurn, isContested, startTurn, whyNot,
+  act, attack, clash, createMatch, finishTurn, isContested, startTurn, whyNot,
   type Action, type GameEvent, type Match,
 } from "../shared/rules.js";
 
@@ -194,6 +194,12 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     const clashFrom = (moon: number) => {
       while (moon < MOONS && !isContested(this.match, moon)) { moon++; }
       if (moon === MOONS) { return finish(); }
+      const before = attack(this.match, moon);
+      if (before.length === 0) { return clashOn(moon); }
+      this.publish(before);
+      wait(900, () => { if (isContested(this.match, moon)) { clashOn(moon); } else { clashFrom(moon + 1); } });
+    };
+    const clashOn = (moon: number) => {
       this.broadcast("events", [{ type: "clash", moon }] satisfies GameEvent[]);
       wait(500, () => {
         this.publish(clash(this.match, moon));

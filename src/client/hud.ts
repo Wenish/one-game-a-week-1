@@ -22,6 +22,7 @@ const HOW_TO = [
   "Drag a ready monster (glowing base) to a moon. End your turn alone there to capture it: +1 point.",
   "A moon you keep gives +1 at the start of each of your turns.",
   "If both sides are on a moon, they clash: total Power against total Power, and the stronger side stays.",
+  "Cards say when they work, like \"When attacking\". Hover a card to read what that means.",
   "The 8th point must come from a capture.",
 ].map((line) => `• ${line}`).join("\n");
 

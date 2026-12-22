@@ -1,4 +1,4 @@
-import { CARDS, type Keyword, type PlanetId } from "./cards.js";
+import { CARDS, KEYWORDS, type Keyword, type PlanetId, type Trigger } from "./cards.js";
 import { GROW_MAX, HOLD_CAP, LAST_ROUND, LOOK_CARDS, MOONS, MOON_SLOTS, OPENING_HAND, PLANET_PILE, WIN_SCORE } from "./constants.js";
 
 export type Seat = 0 | 1;
@@ -69,6 +69,7 @@ export type Action =
 /** Things that happened, for the client to show. The state already has the results. */
 export type GameEvent =
   | { type: "play"; seat: number; card: string; monster?: number; moon?: number }
+  | { type: "trigger"; monster: number; trigger: Trigger }
   | { type: "damage"; monster: number; amount: number }
   | { type: "clash"; moon: number }
   | { type: "capture"; seat: number; moon: number }
@@ -76,10 +77,12 @@ export type GameEvent =
 
 export const other = (seat: number) => 1 - seat;
 
-function draw(match: Match, seat: number) {
+function draw(match: Match, seat: number): boolean {
   const side = match.sides[seat];
   const card = side.deck.pop();
-  if (card) { side.hand.push({ id: match.nextId++, card }); }
+  if (!card) { return false; }
+  side.hand.push({ id: match.nextId++, card });
+  return true;
 }
 
 /** Decks come in already shuffled: this file has no randomness. The last card is the top. */
@@ -175,9 +178,53 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
   return null;
 }
 
+/** Returns false when there was nothing to do, so players aren't told about it. */
+type MonsterEffect = (match: Match, self: Monster, events: GameEvent[]) => boolean;
+
+/** What monsters do when their card's trigger fires. */
+const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
+  "cindra-m4": (match, self, events) => {
+    const [first] = at(match, self.zone, other(self.owner));
+    if (!first) { return false; }
+    hit(first, 2, events);
+    return true;
+  },
+  "vitrix-m4": (match, self) => draw(match, self.owner),
+  "mosshara-m4": (_match, self) => { self.bonus++; return true; },
+  "nocthra-m4": (match, self) => draw(match, self.owner),
+};
+
+/** Drift and Shell last, so `movesLeft` and `powerOf` handle them. */
+const KEYWORD_EFFECTS: Partial<Record<Keyword, MonsterEffect>> = {
+  rush: (_match, self) => { self.tired = false; return true; },
+  grow: (_match, self) => {
+    if (self.grown >= GROW_MAX) { return false; }
+    self.grown++;
+    return true;
+  },
+};
+
+function hit(m: Monster, amount: number, events: GameEvent[]) {
+  m.damage += amount;
+  events.push({ type: "damage", monster: m.id, amount });
+}
+
+/** Runs everything a monster does at this moment: its card's own effect, and its keywords, from Gear too. */
+function fire(match: Match, trigger: Trigger, self: Monster, events: GameEvent[]) {
+  const effects: MonsterEffect[] = [];
+  if (CARDS[self.card].trigger === trigger && MONSTER_EFFECTS[self.card]) { effects.push(MONSTER_EFFECTS[self.card]); }
+  for (const [keyword, effect] of Object.entries(KEYWORD_EFFECTS) as [Keyword, MonsterEffect][]) {
+    if (KEYWORDS[keyword].trigger === trigger && hasKeyword(self, keyword)) { effects.push(effect); }
+  }
+  const worked = effects.map((effect) => effect(match, self, events));
+  if (worked.includes(true)) { events.push({ type: "trigger", monster: self.id, trigger }); }
+}
+
 /** Removes what died, and frees moons nobody of the holder's stands on. */
-function cleanup(match: Match) {
-  match.monsters = match.monsters.filter((m) => m.damage < powerOf(match, m));
+function cleanup(match: Match, events: GameEvent[]) {
+  const dead = match.monsters.filter((m) => m.damage >= powerOf(match, m));
+  match.monsters = match.monsters.filter((m) => !dead.includes(m));
+  for (const m of dead) { fire(match, "destroyed", m, events); }
   match.moons.forEach((moon, i) => {
     if (moon.holder !== -1 && at(match, i, moon.holder).length === 0) { moon.holder = -1; }
   });
@@ -197,16 +244,11 @@ function pick(side: Side, id: number) {
   side.looking = [];
 }
 
+/** What Tricks do when played. */
 const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon: number, events: GameEvent[]) => void> = {
-  "cindra-t2": (_match, _seat, target, _moon, events) => {
-    target.damage += 3;
-    events.push({ type: "damage", monster: target.id, amount: 3 });
-  },
+  "cindra-t2": (_match, _seat, target, _moon, events) => hit(target, 3, events),
   "cindra-t3": (match, seat, _target, moon, events) => {
-    for (const m of at(match, moon, other(seat))) {
-      m.damage += 2;
-      events.push({ type: "damage", monster: m.id, amount: 2 });
-    }
+    for (const m of at(match, moon, other(seat))) { hit(m, 2, events); }
   },
   "vitrix-t2": (match, _seat, target) => sendTo(match, target, DOCK),
   "vitrix-t3": (match, seat, target) => {
@@ -249,22 +291,24 @@ export function act(match: Match, seat: number, action: Action): GameEvent[] {
     side.energy -= card.cost;
     if (card.type === "monster") {
       const monsterId = match.nextId++;
-      match.monsters.push({
+      const monster: Monster = {
         id: monsterId, owner: seat, card: id, zone: DOCK, order: monsterId, bonus: 0, grown: 0, gear: "",
-        damage: 0, tired: card.keyword !== "rush", used: 0, hushed: false,
-      });
+        damage: 0, tired: true, used: 0, hushed: false,
+      };
+      match.monsters.push(monster);
       events.push({ type: "play", seat, card: id, monster: monsterId });
+      fire(match, "played", monster, events);
     } else {
       events.push({ type: "play", seat, card: id, monster: target?.id, moon: action.moon });
       if (card.type === "gear") {
         target.gear = id;
-        if (card.keyword === "rush") { target.tired = false; }
+        if (KEYWORDS[card.keyword].trigger === "played") { fire(match, "played", target, events); }
       } else {
         TRICKS[id](match, seat, target, action.moon, events);
       }
     }
   }
-  cleanup(match);
+  cleanup(match, events);
   return events;
 }
 
@@ -272,10 +316,19 @@ function takeHits(match: Match, monsters: Monster[], total: number, events: Game
   for (const m of monsters) {
     if (total <= 0) { break; }
     const amount = Math.min(total, powerOf(match, m) - m.damage);
-    m.damage += amount;
+    hit(m, amount, events);
     total -= amount;
-    events.push({ type: "damage", monster: m.id, amount });
   }
+}
+
+/** "When attacking", before the clash. It can destroy the last defender, and then there is no clash. */
+export function attack(match: Match, moon: number): GameEvent[] {
+  const events: GameEvent[] = [];
+  for (const m of at(match, moon, match.turn)) {
+    fire(match, "attacking", m, events);
+    cleanup(match, events);
+  }
+  return events;
 }
 
 /**
@@ -286,11 +339,11 @@ export function clash(match: Match, moon: number): GameEvent[] {
   const events: GameEvent[] = [];
   const attackers = at(match, moon, match.turn);
   const defenders = at(match, moon, other(match.turn));
-  const attack = totalPower(match, moon, match.turn);
+  const offense = totalPower(match, moon, match.turn);
   const defense = totalPower(match, moon, other(match.turn));
-  takeHits(match, defenders, attack, events);
+  takeHits(match, defenders, offense, events);
   takeHits(match, attackers, defense, events);
-  cleanup(match);
+  cleanup(match, events);
   return events;
 }
 
@@ -306,6 +359,7 @@ export function finishTurn(match: Match): GameEvent[] {
     if (moon.heldAtStart === seat) { return; }
     side.score++;
     events.push({ type: "capture", seat, moon: i });
+    for (const m of at(match, i, seat)) { fire(match, "capturing", m, events); }
     if (side.score >= WIN_SCORE || match.sudden) {
       match.winner = seat;
       match.winMoon = i;
@@ -346,7 +400,7 @@ export function startTurn(match: Match): GameEvent[] {
     if (m.owner !== seat) { continue; }
     m.tired = false;
     m.used = 0;
-    if (hasKeyword(m, "grow")) { m.grown = Math.min(GROW_MAX, m.grown + 1); }
+    fire(match, "turnStart", m, events);
   }
   draw(match, seat);
   return events;
@@ -355,7 +409,9 @@ export function startTurn(match: Match): GameEvent[] {
 /** The whole end of a turn at once. The room runs the same steps with pauses in between. */
 export function endTurn(match: Match) {
   for (let moon = 0; moon < MOONS; moon++) {
-    if (isContested(match, moon)) { clash(match, moon); }
+    if (!isContested(match, moon)) { continue; }
+    attack(match, moon);
+    clash(match, moon);
   }
   finishTurn(match);
 }

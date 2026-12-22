@@ -20,7 +20,7 @@ The first version is built. "Later" lists what isn't yet.
 2. Flip a planet, refill energy, ready your monsters, draw a card. Opening hand is 4. An empty deck has no penalty.
 3. Play cards. Monsters land in your dock, tired.
 4. Move each ready monster once: dock to moon or back. Each side fits 4 monsters per moon.
-5. End the turn. Contested moons clash, left first.
+5. End the turn. On contested moons, "When attacking" effects happen, then the clash. Left moon first.
 
 **Clash:** Both sides deal their total Power at once, filling enemy monsters in arrival order. Damage equal to Power destroys a monster. Survivors heal at end of turn. Power is both attack and health, so the weaker side is always wiped out and equal sides both are. (The first plan sent attackers home "if both sides survive", which can't happen.)
 
@@ -34,7 +34,7 @@ The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only
 
 ## Cards
 
-Pick two planets, or take a random pair, and play. Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. Names and texts are in `src/shared/cards.ts`.
+Pick two planets, or take a random pair, and play. Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
 
 | Planet | Inspired by | Keyword | 2-cost Trick | 3-cost Trick |
 |---|---|---|---|---|
@@ -42,6 +42,21 @@ Pick two planets, or take a random pair, and play. Each planet has 7 cards: mons
 | Vitrix, blue | HD 189733 b | Drift: moves twice | Send an enemy to its dock | Ready two monsters: the one you pick and your strongest other one that can't move |
 | Mosshara, green | K2-18 b | Grow: +1 Power each turn, up to +3 | +2 Power permanently | Flip an extra planet, with its energy right away |
 | Nocthra, violet | TrES-2 b | Shell: +2 Power on a moon during the enemy's turn | Enemy can't move next turn | Your monsters on a moon get +2 Power each until your next turn |
+
+**Triggers** (asked for by wenish): every effect is written as **when: what**, and the *when* is always one of the names in `TRIGGERS` (`src/shared/cards.ts`). The card prints it in lamp color above the effect, hovering a card explains it, and the name floats over a monster when it fires.
+
+| Trigger | Fires | Used by |
+|---|---|---|
+| When played | once, as the card is played | every Trick; Rush |
+| When your turn starts | start of its owner's turn | Grow |
+| When attacking | its owner ends the turn while it shares a moon with enemies, before the clash | Toaster Golem: 2 damage to the enemy that arrived first |
+| When capturing | it's on a moon as its owner captures it | Storm Jelly: draw 1 card. Fern Stag: +1 Power for good |
+| When destroyed | damage uses up its Power, on either turn | Night Owl: draw 1 card |
+| While defending | lasting: on a moon during the enemy's turn | Shell |
+| While worn | lasting: on the monster wearing it | every Gear |
+| Always | lasting | Drift |
+
+Effect wording: start with a verb (Deal, Draw, Give, Ready, Send, Flip) or "This monster", say how many as a digit ("Deal 3 damage to 1 enemy."), use "all" for everyone, and "for good" for what doesn't wear off. New cards reuse these triggers and words; the 1-cost monsters stay without text.
 
 **Café cards** belong to no planet and are in every deck, on top of the two planet colors:
 - **Coffee Grounds** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.

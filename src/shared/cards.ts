@@ -16,7 +16,10 @@ export interface Card {
   cost: number;
   rarity: Rarity;
   aim: Aim;
-  text: string;
+  /** When the effect happens. None for cards without one. */
+  trigger?: Trigger;
+  /** What happens then, as printed on the card. */
+  effect: string;
   /** Base Power for monsters, bonus Power for gear, 0 for tricks. */
   power: number;
   keyword?: Keyword;
@@ -31,63 +34,88 @@ export const PLANETS: Record<PlanetId, Planet> = {
   nocthra: { id: "nocthra", name: "Nocthra", color: 0x9b6bff, keyword: "shell", style: "Tough and sneaky. Hard to push off a moon." },
 };
 
-export const KEYWORDS: Record<Keyword, { name: string; text: string }> = {
-  rush: { name: "Rush", text: "Enters ready, so it can move right away." },
-  drift: { name: "Drift", text: "Moves twice per turn." },
-  grow: { name: "Grow", text: "+1 Power at the start of each of your turns, up to +3." },
-  shell: { name: "Shell", text: "+2 Power on a moon during the enemy's turn." },
+/**
+ * The moments a card can act on. Every effect in the game names one of these, and the card shows it as
+ * "<name>: <effect>." `rules.ts` fires them; the last three are lasting effects rather than moments.
+ */
+export const TRIGGERS = {
+  played: { name: "When played", meaning: "Happens once, as soon as you play the card." },
+  turnStart: { name: "When your turn starts", meaning: "Happens at the start of each of your turns, on a moon or in the dock." },
+  attacking: { name: "When attacking", meaning: "Happens when you end your turn and it shares a moon with enemies, just before the clash." },
+  capturing: { name: "When capturing", meaning: "Happens when it's on a moon as you capture it. Keeping a moon you already hold doesn't count." },
+  destroyed: { name: "When destroyed", meaning: "Happens when its Power is used up by damage, on either player's turn." },
+  defending: { name: "While defending", meaning: "Works while it's on a moon during the enemy's turn." },
+  worn: { name: "While worn", meaning: "Works for as long as the monster wearing it is on the table." },
+  always: { name: "Always", meaning: "Works all the time." },
+} as const;
+export type Trigger = keyof typeof TRIGGERS;
+
+export const KEYWORDS: Record<Keyword, { name: string; trigger: Trigger; effect: string }> = {
+  rush: { name: "Rush", trigger: "played", effect: "Ready this monster." },
+  drift: { name: "Drift", trigger: "always", effect: "This monster can move twice per turn." },
+  grow: { name: "Grow", trigger: "turnStart", effect: "Give this monster +1 Power, up to +3." },
+  shell: { name: "Shell", trigger: "defending", effect: "This monster has +2 Power." },
 };
+
+/** The one way effects are written: "When attacking: Deal 2 damage to…" */
+export const ruleText = ({ trigger, effect }: { trigger?: Trigger; effect: string }) =>
+  trigger ? `${TRIGGERS[trigger].name}: ${effect}` : "";
 
 const list: Card[] = [];
 
-function monsters(planet: PlanetId, names: [string, string, string, string]) {
+/** Costs 1, 2, 4 and 6. The 2 and the 6 have the planet's keyword, the 4 an effect of its own. */
+function monsters(planet: PlanetId, names: [string, string, string, string], trigger: Trigger, effect: string) {
   const costs = [1, 2, 4, 6];
   const powers = [2, 3, 5, 8];
   names.forEach((name, i) => {
     const keyword = i === 1 || i === 3 ? PLANETS[planet].keyword : undefined;
+    const rule = keyword ? KEYWORDS[keyword] : i === 2 ? { trigger, effect } : { trigger: undefined, effect: "" };
     list.push({
       id: `${planet}-m${costs[i]}`, name, planet, type: "monster", cost: costs[i], power: powers[i], keyword,
       rarity: i === 3 ? "rare" : i === 1 ? "uncommon" : "common", aim: "table",
-      text: keyword ? KEYWORDS[keyword].text : "",
+      trigger: rule.trigger, effect: rule.effect,
     });
   });
 }
 
-function trick(planet: PlanetId, cost: 2 | 3, name: string, aim: Aim, text: string) {
-  list.push({ id: `${planet}-t${cost}`, name, planet, type: "trick", cost, power: 0, rarity: cost === 3 ? "rare" : "common", aim, text });
+function trick(planet: PlanetId, cost: 2 | 3, name: string, aim: Aim, effect: string) {
+  list.push({
+    id: `${planet}-t${cost}`, name, planet, type: "trick", cost, power: 0, rarity: cost === 3 ? "rare" : "common", aim,
+    trigger: "played", effect,
+  });
 }
 
 function gear(planet: PlanetId, name: string) {
   const { keyword } = PLANETS[planet];
   list.push({
     id: `${planet}-g`, name, planet, type: "gear", cost: 2, power: 2, keyword, rarity: "uncommon", aim: "ally",
-    text: `Your monster gets +2 Power and ${KEYWORDS[keyword].name}.`,
+    trigger: "worn", effect: `This monster has +2 Power and ${KEYWORDS[keyword].name}.`,
   });
 }
 
-monsters("cindra", ["Sparkbean", "Cinder Fox", "Toaster Golem", "Kiln Drake"]);
-trick("cindra", 2, "Flare Shot", "enemy", "Deal 3 damage to an enemy monster.");
-trick("cindra", 3, "Lava Spill", "moon", "Deal 2 damage to every enemy on a moon.");
+monsters("cindra", ["Sparkbean", "Cinder Fox", "Toaster Golem", "Kiln Drake"], "attacking", "Deal 2 damage to the enemy that arrived first.");
+trick("cindra", 2, "Flare Shot", "enemy", "Deal 3 damage to 1 enemy.");
+trick("cindra", 3, "Lava Spill", "moon", "Deal 2 damage to all enemies on 1 moon.");
 gear("cindra", "Rocket Kettle");
 
-monsters("vitrix", ["Dewdrop", "Glass Ray", "Storm Jelly", "Tempest Whale"]);
-trick("vitrix", 2, "Cold Gust", "enemyOnMoon", "Send an enemy on a moon back to its dock.");
-trick("vitrix", 3, "Second Wind", "ally", "Ready your monster and your strongest other one that can't move.");
+monsters("vitrix", ["Dewdrop", "Glass Ray", "Storm Jelly", "Tempest Whale"], "capturing", "Draw 1 card.");
+trick("vitrix", 2, "Cold Gust", "enemyOnMoon", "Send 1 enemy on a moon to its dock.");
+trick("vitrix", 3, "Second Wind", "ally", "Ready 1 of your monsters and your strongest other one that can't move.");
 gear("vitrix", "Drift Fins");
 
-monsters("mosshara", ["Sproutling", "Moss Snail", "Fern Stag", "Canopy Titan"]);
-trick("mosshara", 2, "Rich Soil", "ally", "Your monster gets +2 Power for good.");
-trick("mosshara", 3, "Moonbloom", "table", "Flip an extra planet and gain its energy now.");
+monsters("mosshara", ["Sproutling", "Moss Snail", "Fern Stag", "Canopy Titan"], "capturing", "Give this monster +1 Power for good.");
+trick("mosshara", 2, "Rich Soil", "ally", "Give 1 of your monsters +2 Power for good.");
+trick("mosshara", 3, "Moonbloom", "table", "Flip 1 extra planet and gain its energy now.");
 gear("mosshara", "Vine Mantle");
 
-monsters("nocthra", ["Inkling", "Dusk Crab", "Night Owl", "Eclipse Tortoise"]);
-trick("nocthra", 2, "Hush", "enemy", "An enemy monster can't move on its next turn.");
-trick("nocthra", 3, "Long Shadow", "moon", "Your monsters on a moon get +2 Power until your next turn.");
+monsters("nocthra", ["Inkling", "Dusk Crab", "Night Owl", "Eclipse Tortoise"], "destroyed", "Draw 1 card.");
+trick("nocthra", 2, "Hush", "enemy", "Stop 1 enemy from moving on its next turn.");
+trick("nocthra", 3, "Long Shadow", "moon", "Give your monsters on 1 moon +2 Power until your next turn.");
 gear("nocthra", "Obsidian Shell");
 
 list.push({
   id: "cafe-t1", name: "Coffee Grounds", type: "trick", cost: 1, power: 0, rarity: "rare", aim: "table",
-  text: "Look at the top 3 cards of your deck. Keep 1, the others go to the bottom.",
+  trigger: "played", effect: "Look at your top 3 cards. Keep 1, the others go to the bottom.",
 });
 
 export const CARDS: Record<string, Card> = Object.fromEntries(list.map((card) => [card.id, card]));
