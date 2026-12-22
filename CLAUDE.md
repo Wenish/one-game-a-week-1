@@ -29,6 +29,10 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
     a message to others or a log. Accounts are a name and a password, hashed. Never ask for an email or other personal data.
   - New fields go in `freshProfile()` in `src/shared/collection.ts`: older profiles get its default.
 - Don't commit secrets, and don't make the server call other services or run what players send it.
+- Discord is allowed for the game itself, only to sign players in: `discordTicket()` in `src/client/discord.ts` gets a
+  ticket and `readDiscordTicket()` in `src/discord.ts` checks it on the server. Leave those two files as they are, and
+  add nothing about Discord servers or the community. It can't work in development, so test with a made-up ticket as in
+  `test/discord.test.ts`. Save the `id` with the player's account, and keep signing in optional.
 - Files in `.github/workflows` can't be changed from here; a push that touches them is rejected.
 
 ## Rendering
