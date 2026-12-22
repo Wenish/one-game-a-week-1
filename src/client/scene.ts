@@ -21,13 +21,43 @@ interface Piece {
   monster: Monster;
   target: Vector3;
   height: number;
-  /** 0 to 1 while it pops in, and the time left of a lunge in a clash. */
+  /** 0 to 1 while it pops in. */
   born: number;
+  /** Seconds into its attack, or -1. */
   lunge: number;
   phase: number;
+  /** Knocked back from the enemy by this much, on a spring. */
+  push: number;
+  pushSpeed: number;
+  /** 0 to 1, how hard it trembles. */
+  shiver: number;
+  /** Seconds left of glowing white, and the materials to go back to. */
+  flash: number;
+  skin: Mesh3D["material"][] | null;
+  /** Seconds left of hopping for joy. */
+  cheer: number;
+  /** Seconds until it bursts, once destroyed. */
+  dying: number;
 }
 
-interface Spark { mesh: Mesh3D; velocity: Vector3; life: number; }
+interface Spark { mesh: Mesh3D; velocity: Vector3; life: number; size: number; }
+interface Ripple { mesh: Mesh3D; material: FlatMaterial; life: number; size: number; }
+
+const DEATH_SECONDS = 0.42;
+const CHEER_SECONDS = 0.5;
+/** An attack: lean back, dash, and touch the enemy just as the server's damage arrives, 0.5 seconds in. */
+const DASH = 0.36, CONTACT = 0.48, RETURN = 0.64, LUNGE_END = 0.95;
+/** For people who asked their system for less motion. */
+const MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.15 : 1;
+
+/** How far toward the enemy a monster is, this many seconds into its attack. */
+function reach(t: number): number {
+  if (t < 0 || t > LUNGE_END) { return 0; }
+  if (t < DASH) { return -0.1 * Math.sin((t / DASH) * Math.PI / 2); }
+  if (t < CONTACT) { return -0.1 + 0.33 * ((t - DASH) / (CONTACT - DASH)) ** 2; }
+  if (t < RETURN) { return 0.23; }
+  return 0.115 * (1 + Math.cos(((t - RETURN) / (LUNGE_END - RETURN)) * Math.PI));
+}
 
 export type Scene = Awaited<ReturnType<typeof createScene>>;
 
@@ -75,7 +105,7 @@ export async function createScene() {
     pad.position.set(x, 0, 0);
     ring.position.set(x, 0.025, 0);
     world.addChild(moon, ring, pad);
-    return { moon, ring };
+    return { moon, ring, jolt: 0 };
   });
   /** Planet piles: yours on the near left corner, theirs on the far right one. */
   const orbs = [1, -1].map((near) => Array.from({ length: PLANET_PILE }, (_, i) => {
@@ -97,12 +127,20 @@ export async function createScene() {
   });
 
   const pieces = new Map<number, Piece>();
+  /** Destroyed monsters, for the moment before they burst. */
+  const dying: Piece[] = [];
   const sparks: Spark[] = [];
+  const ripples: Ripple[] = [];
   let mySeat = 0;
   let mode: "menu" | "match" | "finisher" = "menu";
   let finisher: { focus: Vector3; moon: number; color: number; time: number; burst: boolean } | null = null;
   let time = 0;
   let shake = 0;
+  /** Seconds left of a hit stop: everything but the shaking nearly freezes. */
+  let stop = 0;
+  /** Camera zoom from an impact, and how much the mugs rattle. */
+  let punch = 0;
+  let rattle = 0;
 
   const cameraGoal = new Vector3();
   const lookGoal = new Vector3();
@@ -138,7 +176,8 @@ export async function createScene() {
     }
   }
 
-  function burst(position: Vector3, color: number, count: number, speed: number) {
+  /** `drift` carries the sparks along z, away from a blow. */
+  function burst(position: Vector3, color: number, count: number, speed: number, drift = 0) {
     for (let i = 0; i < count; i++) {
       const size = 0.03 + Math.random() * 0.05;
       const mesh = build([["gem", color, [0, 0, 0], [size, size, size], undefined, i % 3 ? 0 : 1.6]]).children[0] as Mesh3D;
@@ -146,17 +185,66 @@ export async function createScene() {
       world.addChild(mesh);
       const angle = Math.random() * Math.PI * 2;
       const power = speed * (0.4 + Math.random() * 0.6);
-      sparks.push({ mesh, velocity: new Vector3(Math.cos(angle) * power, power * (0.6 + Math.random()), Math.sin(angle) * power), life: 0.9 + Math.random() * 0.6 });
+      sparks.push({ mesh, velocity: new Vector3(Math.cos(angle) * power, power * (0.6 + Math.random()), Math.sin(angle) * power + drift), life: 0.9 + Math.random() * 0.6, size });
     }
   }
 
-  function remove(id: number, withBurst: boolean) {
-    const piece = pieces.get(id);
-    if (withBurst) {
-      burst(scratch.copyFrom(piece.node.position).add({ x: 0, y: piece.height / 2, z: 0 }), PLANETS[CARDS[piece.monster.card].planet].color, 14, 1.3);
+  /** A ring of light running outward over the table. */
+  function ripple(position: Vector3, color: number, size: number) {
+    const material = new FlatMaterial({ baseColor: color, alphaMode: "blend" });
+    const mesh = build([["ring", color, [position.x, 0.05, position.z], [0.1, 0.1, 0.1], undefined, 1]]).children[0] as Mesh3D;
+    mesh.material = material;
+    world.addChild(mesh);
+    ripples.push({ mesh, material, life: 1, size });
+  }
+
+  function explode({ node, height, monster }: Piece) {
+    const { color } = PLANETS[CARDS[monster.card].planet];
+    burst(new Vector3().copyFrom(node.position).add({ x: 0, y: height / 2, z: 0 }), color, 14 + Math.round(height * 24), 1.6, near(monster.owner) * 0.4);
+    ripple(node.position, color, 0.9 + height);
+    shake = Math.min(1, shake + 0.25);
+    node.destroy({ children: true });
+  }
+
+  function setFlash(piece: Piece, on: boolean) {
+    if (on === (piece.skin !== null)) { return; }
+    const meshes = piece.model.children as Mesh3D[];
+    if (on) {
+      piece.skin = meshes.map((mesh) => mesh.material);
+      for (const mesh of meshes) { mesh.material = paint(COLORS.text, 1.2); }
+    } else {
+      meshes.forEach((mesh, i) => { mesh.material = piece.skin[i]; });
+      piece.skin = null;
     }
-    piece.node.destroy({ children: true });
-    pieces.delete(id);
+  }
+
+  /** Poses one monster. `dt` is slowed by a hit stop, `real` isn't. */
+  function animate(piece: Piece, dt: number, real: number) {
+    const { node, model, monster: m } = piece;
+    piece.born = Math.min(1, piece.born + dt * 3);
+    if (piece.lunge >= 0) { piece.lunge += dt; if (piece.lunge > LUNGE_END) { piece.lunge = -1; } }
+    piece.pushSpeed += (-120 * piece.push - 11 * piece.pushSpeed) * dt;
+    piece.push += piece.pushSpeed * dt;
+    piece.shiver = Math.max(0, piece.shiver - real * 2.6);
+    piece.flash = Math.max(0, piece.flash - real);
+    piece.cheer = Math.max(0, piece.cheer - dt);
+
+    const doom = piece.dying > 0 ? 1 - piece.dying / DEATH_SECONDS : 0;
+    // about to burst, it flickers instead of flashing once
+    setFlash(piece, piece.flash > 0 || (doom > 0.55 && Math.floor(piece.dying * 24) % 2 === 0));
+    const tremble = Math.max(piece.shiver ** 2, doom * 0.7) * MOTION;
+    const pop = (piece.born < 1 ? 1 + Math.sin(piece.born * Math.PI) * 0.35 : 1) * (1 + doom * 0.25);
+    const breathe = 1 + Math.sin(time * 2.2 + piece.phase) * (m.tired ? 0.015 : 0.035);
+    const squash = Math.max(-0.25, Math.min(0.3, piece.push * 1.6));
+    const size = piece.height * pop * (0.3 + 0.7 * piece.born);
+    model.scale.set(size * (1 + squash * 0.6), size * breathe * (m.tired || m.hushed ? 0.86 : 1) * (1 - squash), size);
+    // away from the enemy is up the z axis for your side, down for theirs
+    const back = near(m.owner) * (piece.push - reach(piece.lunge));
+    const leap = piece.lunge > DASH ? Math.max(0, reach(piece.lunge)) * 0.3 : 0;
+    const hop = piece.cheer > 0 && piece.cheer < CHEER_SECONDS ? Math.abs(Math.sin((piece.cheer / CHEER_SECONDS) * Math.PI * 2)) * 0.13 : 0;
+    model.position.set(Math.sin(time * 78 + piece.phase) * tremble * 0.075, leap + hop, back + Math.cos(time * 63 + piece.phase) * tremble * 0.03);
+    model.rotation.set((m.tired ? 0.18 : 0) + back * 1.3, -node.position.x * 0.16 + (m.owner === mySeat ? 0.35 : -0.1), Math.sin(time * 71 + piece.phase) * tremble * 0.22);
+    if (piece.gear) { piece.gear.rotation.y += dt; }
   }
 
   return {
@@ -171,14 +259,22 @@ export async function createScene() {
     },
 
     clear() {
-      for (const id of [...pieces.keys()]) { remove(id, false); }
+      for (const { node } of [...pieces.values(), ...dying]) { node.destroy({ children: true }); }
+      pieces.clear();
+      dying.length = 0;
     },
 
     /** Matches the table to the state. */
     sync(match: Match, seat: number, movable: (m: Monster) => boolean) {
       mySeat = seat;
       const alive = new Set(match.monsters.map((m) => m.id));
-      for (const id of [...pieces.keys()]) { if (!alive.has(id)) { remove(id, true); } }
+      for (const [id, piece] of pieces) {
+        if (alive.has(id)) { continue; }
+        pieces.delete(id);
+        piece.dying = DEATH_SECONDS;
+        piece.base.visible = false;
+        dying.push(piece);
+      }
       for (const m of match.monsters) {
         let piece = pieces.get(m.id);
         if (!piece) {
@@ -188,7 +284,10 @@ export async function createScene() {
           model.scale.set(height, height, height);
           const base = build([["tube", COLORS.line, [0, 0.012, 0], [0.32, 0.024, 0.32]]]).children[0] as Mesh3D;
           node.addChild(model, base);
-          piece = { node, model, base, gear: null, monster: m, target: new Vector3(), height, born: 0, lunge: 0, phase: Math.random() * 6 };
+          piece = {
+            node, model, base, gear: null, monster: m, target: new Vector3(), height, born: 0, lunge: -1, phase: Math.random() * 6,
+            push: 0, pushSpeed: 0, shiver: 0, flash: 0, skin: null, cheer: 0, dying: 0,
+          };
           node.position.set(0, 0.5, near(m.owner) * 1.4);
           pieces.set(m.id, piece);
         }
@@ -216,8 +315,45 @@ export async function createScene() {
     },
 
     lunge(match: Match, moon: number) {
-      for (const m of match.monsters) { if (m.zone === moon && pieces.has(m.id)) { pieces.get(m.id).lunge = 1; } }
-      shake = 0.5;
+      for (const m of match.monsters) { if (m.zone === moon && pieces.has(m.id)) { pieces.get(m.id).lunge = 0; } }
+    },
+
+    /** One monster strikes at once, without leaning back first. */
+    jab(id: number) {
+      const piece = pieces.get(id);
+      if (piece) { piece.lunge = DASH; }
+    },
+
+    /** A monster takes damage: it recoils, and what stands around it feels it too. */
+    hit(id: number, amount: number, lethal: boolean) {
+      const piece = pieces.get(id);
+      if (!piece) { return; }
+      const { node, height, monster } = piece;
+      const force = Math.min(1, 0.35 + amount * 0.08);
+      piece.push -= reach(piece.lunge);
+      piece.lunge = -1;
+      piece.pushSpeed = 1.2 + force * 1.6;
+      piece.shiver = 0.6 + force * 0.4;
+      piece.flash = 0.09 + force * 0.05;
+      for (const next of pieces.values()) {
+        if (next !== piece && next.monster.zone === monster.zone && (monster.zone !== DOCK || next.monster.owner === monster.owner)) {
+          next.shiver = Math.max(next.shiver, force * 0.5);
+        }
+      }
+      if (monster.zone !== DOCK) { moons[monster.zone].jolt = Math.max(moons[monster.zone].jolt, force); }
+      const chest = new Vector3().copyFrom(node.position).add({ x: 0, y: height * 0.55, z: -near(monster.owner) * 0.12 });
+      burst(chest, COLORS.lamp, 5 + Math.min(9, amount), 1 + force * 0.5, near(monster.owner) * 0.9);
+      ripple(node.position, COLORS.text, 0.45 + force * 0.4);
+      shake = Math.min(1, shake + force * 0.55);
+      stop = Math.max(stop, (lethal ? 0.09 : 0.04) + force * 0.05);
+      punch = Math.max(punch, force);
+      rattle = Math.max(rattle, force);
+    },
+
+    /** A monster hops, after what it destroyed has burst. */
+    cheer(id: number) {
+      const piece = pieces.get(id);
+      if (piece) { piece.cheer = DEATH_SECONDS + CHEER_SECONDS; }
     },
 
     celebrate(moon: number, color: number) {
@@ -268,31 +404,56 @@ export async function createScene() {
     update(dt: number, held: number | null) {
       time += dt;
       const ease = (speed: number) => 1 - Math.exp(-speed * dt);
+      const slow = stop > 0 ? dt * 0.08 : dt;
+      stop = Math.max(0, stop - dt);
       for (const [id, piece] of pieces) {
-        const { node, model, monster: m } = piece;
         if (id !== held) {
-          node.position.addScaledVector(piece.target.subtract(node.position, scratch), ease(9));
+          piece.node.position.addScaledVector(piece.target.subtract(piece.node.position, scratch), ease(9));
         }
-        piece.born = Math.min(1, piece.born + dt * 3);
-        piece.lunge = Math.max(0, piece.lunge - dt * 1.8);
-        const pop = piece.born < 1 ? 1 + Math.sin(piece.born * Math.PI) * 0.35 : 1;
-        const breathe = 1 + Math.sin(time * 2.2 + piece.phase) * (m.tired ? 0.015 : 0.035);
-        const size = piece.height * pop * (0.3 + 0.7 * piece.born);
-        model.scale.set(size, size * breathe * (m.tired || m.hushed ? 0.86 : 1), size);
-        const strike = Math.sin(Math.min(1, (1 - piece.lunge) * 1.4) * Math.PI) * (piece.lunge > 0 ? 1 : 0);
-        model.position.set(0, strike * 0.12, -near(m.owner) * strike * 0.3);
-        model.rotation.set(m.tired ? 0.18 : 0, -node.position.x * 0.16 + (m.owner === mySeat ? 0.35 : -0.1), 0);
-        if (piece.gear) { piece.gear.rotation.y += dt; }
+        animate(piece, slow, dt);
+      }
+      for (let i = dying.length - 1; i >= 0; i--) {
+        const piece = dying[i];
+        piece.dying -= slow;
+        if (piece.dying > 0) { animate(piece, slow, dt); } else { dying.splice(i, 1); explode(piece); }
       }
       for (let i = sparks.length - 1; i >= 0; i--) {
         const spark = sparks[i];
-        spark.life -= dt;
-        spark.velocity.y -= 4 * dt;
-        spark.mesh.position.addScaledVector(spark.velocity, dt);
-        spark.mesh.rotation.x += dt * 6;
+        spark.life -= slow;
+        spark.velocity.y -= 4 * slow;
+        const { position } = spark.mesh;
+        position.addScaledVector(spark.velocity, slow);
+        if (position.y < 0.02 && spark.velocity.y < 0 && Math.abs(position.x) < TABLE.width / 2 && Math.abs(position.z) < TABLE.depth / 2) {
+          position.y = 0.02;
+          spark.velocity.multiplyScalar(0.6);
+          spark.velocity.y *= -0.8;
+        }
+        spark.mesh.rotation.x += slow * 6;
+        spark.mesh.scale = spark.size * Math.max(0.01, Math.min(1, spark.life * 3));
         if (spark.life <= 0) { spark.mesh.destroy(); sparks.splice(i, 1); }
       }
-      moons.forEach(({ moon }, i) => { moon.rotation.y = time * 0.08 * (i ? -1 : 1); });
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const { mesh, material, size } = ripples[i];
+        const life = ripples[i].life -= slow * 2.4;
+        if (life <= 0) { mesh.destroy(); material.destroy(); ripples.splice(i, 1); continue; }
+        const width = size * (1 - life ** 3);
+        mesh.scale.set(width, width * 0.3, width);
+        material.alpha = life;
+      }
+      moons.forEach((entry, i) => {
+        const { moon, ring } = entry;
+        entry.jolt = Math.max(0, entry.jolt - dt * 2.2);
+        const wobble = Math.sin(time * 38) * entry.jolt ** 2 * MOTION;
+        moon.rotation.y = time * 0.08 * (i ? -1 : 1);
+        moon.rotation.z = wobble * 0.12;
+        moon.scale.set(1 + wobble * 0.05, 1 - wobble * 0.12, 1 + wobble * 0.05);
+        ring.scale.set(0.8 + entry.jolt ** 2 * 0.1, 0.5, 0.8 + entry.jolt ** 2 * 0.1);
+      });
+      rattle = Math.max(0, rattle - dt * 1.6);
+      room.mugs.forEach((mug, i) => {
+        mug.position.y = Math.abs(Math.sin(time * 26 + i)) * rattle ** 2 * 0.05 * MOTION;
+        mug.rotation.z = Math.sin(time * 41 + i) * rattle ** 2 * 0.1 * MOTION;
+      });
       room.planet.rotation.y = time * 0.03;
 
       if (finisher) {
@@ -317,7 +478,10 @@ export async function createScene() {
       camera.position.addScaledVector(cameraGoal.subtract(camera.position, scratch), ease(mode === "menu" ? 2.5 : 4));
       look.addScaledVector(lookGoal.subtract(look, scratch), ease(4));
       shake = Math.max(0, shake - dt * 1.8);
-      camera.lookAt(scratch.set(look.x + Math.sin(time * 70) * shake * 0.02, look.y + Math.cos(time * 57) * shake * 0.02, look.z));
+      const quake = shake ** 2 * 0.045 * MOTION;
+      camera.lookAt(scratch.set(look.x + Math.sin(time * 70) * quake, look.y + Math.cos(time * 57) * quake, look.z));
+      punch = Math.max(0, punch - dt * 3.5);
+      camera.fov = 40 - punch ** 2 * 1.6 * MOTION;
       // slides the table up, clear of the hand
       camera.viewOffset.y += ((mode === "match" ? -0.032 : 0) - camera.viewOffset.y) * ease(4);
     },
@@ -353,7 +517,7 @@ function buildRoom(world: Container3D) {
   ]);
   for (const mesh of shade.children as Mesh3D[]) { mesh.castShadow = false; }
   world.addChild(shade);
-  for (const [x, z, color] of [[-1.72, 0.3, COLORS.pink], [1.72, -0.35, COLORS.teal]]) {
+  const mugs = [[-1.72, 0.3, COLORS.pink], [1.72, -0.35, COLORS.teal]].map(([x, z, color]) => {
     const mug = build([
       ["tube", color, [0, 0.11, 0], [0.22, 0.22, 0.22]],
       ["tube", 0x4a2c20, [0, 0.215, 0], [0.18, 0.02, 0.18]],
@@ -362,7 +526,8 @@ function buildRoom(world: Container3D) {
     ]);
     mug.position.set(x, 0, z);
     world.addChild(mug);
-  }
+    return mug;
+  });
 
   const starGeometry = new CubeGeometry({ width: 1, height: 1, depth: 1 });
   const starMaterials = [0xfff3e0, 0xbcd0ff, 0xffc8dc].map((baseColor) => new FlatMaterial({ baseColor }));
@@ -380,5 +545,5 @@ function buildRoom(world: Container3D) {
   ]);
   planet.position.set(-1.9, -1.0, -8);
   world.addChild(planet);
-  return { planet };
+  return { planet, mugs };
 }

@@ -73,6 +73,12 @@ Decks hold two copies of everything except the Gears, the 3-cost Tricks and Coff
 
 Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`).
 
+**Damage feedback** (asked for by endel), all on the client and stronger for bigger hits:
+- In a clash both sides lean back, dash and touch as the damage lands. A short hit stop holds that moment.
+- Whoever is hit flashes white, is knocked back and trembles, with sparks and a ring of light. Its Power number, the moon and its label, the monsters around it, the café mugs and the camera shake along.
+- Damage numbers pop, larger for more damage and lamp-colored when they destroy. A destroyed monster swells and flickers for a moment, then bursts in its planet's color.
+- Then the clash's winners hop and a banner says who won. Shaking is much weaker for people whose system asks for less motion.
+
 ## Later, in order
 1. Walkable station café, with name and ELO on each chest. Bot games don't change ELO.
 2. Coins from matches, a cashier, deck building and planet boosters: 3 common, 1 uncommon, 1 rare, with a chance to upgrade one slot to a cosmetic super rare.

@@ -57,7 +57,8 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: Ha
 
 interface HandSprite { id: number; card: string; sprite: Sprite; x: number; y: number; scale: number; }
 type PlayAction = Extract<Action, { type: "play" }>;
-interface Floater { text: Text; life: number; }
+/** `side` is how fast it flies sideways. Damage numbers do, and land with a pop. */
+interface Floater { text: Text; life: number; side: number; pop: number; }
 type Drag = { kind: "card"; card: HandSprite } | { kind: "monster"; id: number };
 
 async function main() {
@@ -112,7 +113,8 @@ async function main() {
   const pendingCards = new Map<number, number>();
   const pendingMoves = new Map<number, { to: number; from: number; until: number }>();
   const floaters: Floater[] = [];
-  const powers = new Map<number, { root: Container; text: Text; note: Text }>();
+  /** `jolt` is 1 just after taking damage: the number jumps. */
+  const powers = new Map<number, { root: Container; text: Text; note: Text; jolt: number }>();
   const moonLabels = Array.from({ length: MOONS }, () => {
     const root = new Container({ visible: false });
     const back = new Graphics();
@@ -120,8 +122,12 @@ async function main() {
     text.anchor.set(0.5);
     root.addChild(back, text);
     labels.addChild(root);
-    return { root, back, text };
+    return { root, back, text, jolt: 0 };
   });
+  /** The moon where monsters are clashing, until the damage arrives. */
+  let clashing = -1;
+  /** Who won the last clash, held back until the destroyed monsters have burst. */
+  let verdict: { text: string; color: number; wait: number } | null = null;
 
   const hud = createHud(tooltip, {
     endTurn,
@@ -178,7 +184,7 @@ async function main() {
       picked = false;
       dirty = true;
     });
-    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { events.forEach(showEvent); } });
+    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { events.forEach(showEvent); showClashResult(events); } });
     joined.onMessage("refused", (reason: string) => {
       pendingCards.clear();
       pendingMoves.clear();
@@ -205,6 +211,8 @@ async function main() {
     looking = [];
     choice.show([]);
     drag = null;
+    clashing = -1;
+    verdict = null;
     lastPhase = "";
     lastTurn = -1;
     remember(null);
@@ -345,13 +353,36 @@ async function main() {
 
   // ---------------------------------------------------------------- events
 
-  function float(text: string, at: Point | null, color: number, fontSize = 34) {
+  function float(text: string, at: Point | null, color: number, fontSize = 34, hit = false) {
     if (!at) { return; }
     const node = label(text, fontSize, { fontWeight: "900", fill: color, stroke: { color: COLORS.space, width: 7 } });
     node.anchor.set(0.5);
     ui.toLocal(at, undefined, node.position);
     labels.addChild(node);
-    floaters.push({ text: node, life: 1.3 });
+    floaters.push({ text: node, life: 1.3, side: hit ? (Math.random() - 0.5) * 90 : 0, pop: hit ? 1 : 0 });
+  }
+
+  function showDamage(id: number, amount: number) {
+    const m = match.monsters.find((m) => m.id === id);
+    if (!m) { return; }
+    const lethal = m.damage + amount >= powerOf(match, m);
+    scene.hit(id, amount, lethal);
+    float(`-${amount}`, scene.pieceOnScreen(id, 0.8), lethal ? COLORS.lamp : COLORS.danger, Math.min(62, 34 + amount * 3) + (lethal ? 6 : 0), true);
+    if (powers.has(id)) { powers.get(id).jolt = 1; }
+    if (m.zone !== DOCK) { moonLabels[m.zone].jolt = 1; }
+  }
+
+  /** Says who won the clash, and lets the winners cheer. The match still shows both sides as they went in. */
+  function showClashResult(events: GameEvent[]) {
+    if (clashing === -1 || !match || !events.some((e) => e.type === "damage")) { return; }
+    const mine = totalPower(match, clashing, seat), theirs = totalPower(match, clashing, 1 - seat);
+    if (mine === theirs) {
+      verdict = { text: "Everyone's down!", color: COLORS.lamp, wait: 0.5 };
+    } else {
+      verdict = { text: mine > theirs ? "Clash won!" : "Clash lost", color: sideColor(mine > theirs), wait: 0.5 };
+      for (const m of at(match, clashing, mine > theirs ? seat : 1 - seat)) { scene.cheer(m.id); }
+    }
+    clashing = -1;
   }
 
   function showEvent(event: GameEvent) {
@@ -363,11 +394,13 @@ async function main() {
       float(CARDS[event.card].name, where, sideColor(event.seat === seat), 26);
       if (event.fizzled) { hud.refuse(`${CARDS[event.card].name} lost its target`); }
     } else if (event.type === "clash") {
+      clashing = event.moon;
       scene.lunge(match, event.moon);
     } else if (event.type === "trigger") {
+      if (event.trigger === "attacking") { scene.jab(event.monster); }
       float(TRIGGERS[event.trigger].name, scene.pieceOnScreen(event.monster, 1.6), COLORS.lamp, 22);
     } else if (event.type === "damage") {
-      float(`-${event.amount}`, scene.pieceOnScreen(event.monster, 0.8), COLORS.danger, 30);
+      showDamage(event.monster, event.amount);
     } else if (event.type === "capture") {
       scene.celebrate(event.moon, sideColor(event.seat === seat));
       float("Captured +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat));
@@ -419,7 +452,7 @@ async function main() {
         note.position.y = -24;
         root.addChild(text, note);
         labels.addChild(root);
-        entry = { root, text, note };
+        entry = { root, text, note, jolt: 0 };
         powers.set(m.id, entry);
       }
       const power = powerOf(match, m);
@@ -762,6 +795,14 @@ async function main() {
     placeTerms(m.card, preview.x, preview.x + CARD_WIDTH * 0.76, 112 + CARD_HEIGHT * 0.76);
   }
 
+  /** Shakes and swells a label that was just hit. */
+  function jump(entry: { root: Container; jolt: number }, dt: number) {
+    entry.jolt = Math.max(0, entry.jolt - dt * 2.2);
+    const force = entry.jolt ** 2;
+    entry.root.x += Math.sin(time * 75) * force * 7;
+    entry.root.scale.set(1 + force * 0.5);
+  }
+
   app.ticker.add((ticker) => {
     const dt = Math.min(0.1, ticker.deltaMS / 1000);
     time += dt;
@@ -777,12 +818,17 @@ async function main() {
 
     if (match) {
       const quiet = lastPhase === "finisher" || lastPhase === "over";
-      for (const [id, { root }] of powers) {
+      for (const [id, entry] of powers) {
+        const { root } = entry;
         const p = quiet ? null : scene.pieceOnScreen(id, 1.18);
         root.visible = p !== null;
         if (p) { ui.toLocal(p, undefined, root.position); }
+        jump(entry, dt);
       }
-      moonLabels.forEach(({ root }, i) => { ui.toLocal(scene.pointOnScreen(i ? 0.95 : -0.95, 0.3, 0), undefined, root.position); });
+      moonLabels.forEach((entry, i) => {
+        ui.toLocal(scene.pointOnScreen(i ? 0.95 : -0.95, 0.3, 0), undefined, entry.root.position);
+        jump(entry, dt);
+      });
       placeHand(dt);
       choice.tick(dt, size);
       drawAim();
@@ -792,7 +838,10 @@ async function main() {
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
       f.life -= dt;
-      f.text.y -= 40 * dt;
+      f.text.y -= (40 + f.pop * 130) * dt;
+      f.text.x += f.side * dt;
+      f.pop = Math.max(0, f.pop - dt * 5);
+      f.text.scale.set(1 + f.pop ** 2 * 0.9);
       f.text.alpha = Math.min(1, f.life * 2);
       if (f.life <= 0) { f.text.destroy(); floaters.splice(i, 1); }
     }
@@ -804,6 +853,7 @@ async function main() {
     noticeTime = Math.max(0, noticeTime - dt);
     notice.alpha = Math.min(1, noticeTime * 2);
     notice.position.set(size.width / 2, size.height * 0.34);
+    if (verdict && (verdict.wait -= dt) <= 0) { hud.say(verdict.text, verdict.color); verdict = null; }
     hud.tick(dt);
   });
 
