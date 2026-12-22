@@ -7,6 +7,7 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
 1. Read `GAME.md` (what the game is) and `LOG.md` (what was done, and what was learned).
 2. Make the change. Keep the game playable by two or more people at every commit.
 3. Run `pnpm typecheck`, `pnpm test` and `pnpm smoke`. Add or update a test when the rules of the game change.
+   In tests, wait until the state shows the change, not for one patch or tick: a flaky test blocks the deploy.
 4. Look at `.smoke/screenshot.png`: does it look right, and does it fit the art direction?
 5. Update `GAME.md` if the design changed, and add one line to `LOG.md`.
 6. Commit everything as one commit and push to `main`. The push deploys the server and the client.

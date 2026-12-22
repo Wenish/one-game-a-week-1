@@ -67,8 +67,10 @@ describe("testing your Colyseus app", () => {
     input.send();
     await room.waitForNextMessage();
     await room.waitForNextTimestep();
-    await client2.waitForNextPatch();
 
-    assert.ok(client2.state.players.get(client1.sessionId)!.x > startX);
+    // the next patch may have left the server before the step, so give the move a few
+    const x = () => client2.state.players.get(client1.sessionId)!.x;
+    for (let i = 0; i < 10 && x() === startX; i++) await client2.waitForNextPatch();
+    assert.ok(x() > startX);
   });
 });
