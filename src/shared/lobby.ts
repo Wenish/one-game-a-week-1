@@ -1,3 +1,6 @@
+import { CARDS, PLANET_IDS } from "./cards.js";
+import type { Match } from "./rules.js";
+
 /** The walkable café: its layout, and how guests move in it. One unit is about one guest's height. */
 export const GUEST_NAMES = [
   "Mochi", "Espresso", "Crumpet", "Biscotti", "Matcha", "Churro", "Truffle", "Cocoa", "Waffle", "Chai",
@@ -38,6 +41,36 @@ export function clearSpot({ x, z }: Spot): Spot {
 
 export const chairSpot = (table: number, chair: number): Spot =>
   ({ x: TABLES[table].x + (chair ? CHAIR : -CHAIR), z: TABLES[table].z });
+
+/** What a match looks like from across the room. Sides are chairs, not seats. */
+export interface Preview {
+  /** Cards in hand, by chair. */
+  hands: number[];
+  /** The chair holding each moon, or -1. */
+  moons: number[];
+  /** `zone` is a moon, or -1 for the dock. */
+  pieces: { chair: number; zone: number; planet: number; cost: number }[];
+}
+
+/** Packs a preview in a few characters: 2 for hands, 2 for moons and 3 per monster. */
+export function writePreview({ sides, moons, monsters }: Match, chairOf: (seat: number) => number): string {
+  const hands = [0, 1].map((chair) => Math.min(9, sides[chairOf(0) === chair ? 0 : 1].hand.length));
+  return [
+    ...hands,
+    ...moons.map(({ holder }) => holder === -1 ? 0 : chairOf(holder) + 1),
+    ...monsters.flatMap((m) => [chairOf(m.owner) * 3 + m.zone + 1, PLANET_IDS.indexOf(CARDS[m.card].planet), CARDS[m.card].cost]),
+  ].join("");
+}
+
+export function readPreview(text: string): Preview | null {
+  if (!text) { return null; }
+  const [a, b, left, right, ...rest] = [...text].map(Number);
+  const pieces: Preview["pieces"] = [];
+  for (let i = 0; i < rest.length; i += 3) {
+    pieces.push({ chair: Math.floor(rest[i] / 3), zone: (rest[i] % 3) - 1, planet: rest[i + 1], cost: rest[i + 2] });
+  }
+  return { hands: [a, b], moons: [left - 1, right - 1], pieces };
+}
 
 /** Walks for `dt` seconds, around tables rather than into them. */
 export function step(w: Walker, dt: number) {

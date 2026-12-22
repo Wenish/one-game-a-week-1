@@ -2,7 +2,7 @@ import { Room, type Client, type Delayed } from "colyseus";
 import { CafeState, ChainState, MonsterState, MoonState, SideState, type Phase } from "./schema/CafeState.js";
 import { nextAction } from "../shared/bot.js";
 import { PLANET_IDS, buildDeck, type PlanetId } from "../shared/cards.js";
-import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, SHOWDOWN_SECONDS, TURN_SECONDS } from "../shared/constants.js";
+import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, SHOWDOWN_SECONDS, SPECTATORS, TURN_SECONDS } from "../shared/constants.js";
 import { GUEST_NAMES } from "../shared/lobby.js";
 import {
   act, activeSeat, clash, createMatch, finishTurn, mayRespond, startTurn, whyNot,
@@ -46,7 +46,12 @@ function readAction(data: any): Action | null {
   return null;
 }
 
+/**
+ * One match. Whoever is in the room without a seat is a spectator: they get the same patches as the players,
+ * which are encoded once for everyone. That only works while no field of the state uses `.view()`.
+ */
 export class CafeRoom extends Room<{ state: CafeState }> {
+  /** Goes up once the match starts, so spectators can't take a player's place. */
   maxClients = 2;
   maxMessagesPerSecond = 30;
   /** Seconds to connect after getting a seat. A slow computer needs 10 or more. */
@@ -95,6 +100,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   }
 
   onJoin(client: Client, options: any) {
+    if (options?.spectate && this.match) { return; }
     const seat = this.seats.indexOf("");
     this.seats[seat] = client.sessionId;
     const side = this.state.sides[seat];
@@ -111,12 +117,15 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   onDrop(client: Client) {
     // Before and after a match there's nothing to come back to: free the seat at once.
     if (this.state.phase === "waiting" || this.state.phase === "over") { return; }
-    this.state.sides[this.seats.indexOf(client.sessionId)].connected = false;
+    const seat = this.seats.indexOf(client.sessionId);
+    if (seat !== -1) { this.state.sides[seat].connected = false; }
     this.allowReconnection(client, RECONNECT_SECONDS).catch(() => {});
   }
 
   onReconnect(client: Client) {
-    this.state.sides[this.seats.indexOf(client.sessionId)].connected = true;
+    const seat = this.seats.indexOf(client.sessionId);
+    if (seat === -1) { return; }
+    this.state.sides[seat].connected = true;
     this.sendHand(client);
   }
 
@@ -131,6 +140,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
       if (this.state.phase === "over") { this.tryRematch(); }
       if (this.state.phase === "playing" && activeSeat(this.match) === seat) { this.schedule(); }
     }
+    // no bots playing each other for whoever still watches
+    if (this.clients.length > 0 && !this.seats.some(Boolean)) { this.disconnect(); }
   }
 
   private canAct(seat: number) {
@@ -162,6 +173,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
 
   private startMatch() {
     this.lock();
+    this.maxClients = 2 + SPECTATORS;
     const planets = this.state.sides.map((side) => [...side.planets] as PlanetId[]);
     this.match = createMatch(planets, planets.map((pair) => shuffle(buildDeck(pair))), this.first);
     for (const side of this.state.sides) { side.rematch = false; }
@@ -251,6 +263,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
 
   private sendHand(client: Client) {
     const seat = this.seats.indexOf(client.sessionId);
+    if (seat === -1) { return; }
     const side = this.match?.sides[seat];
     client.send("hand", { seat, cards: side?.hand ?? [], looking: side?.looking ?? [] });
   }

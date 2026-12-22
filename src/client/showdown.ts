@@ -34,15 +34,15 @@ export function createShowdownPanel(tooltip: Tooltip, cardArt: (id: string) => T
 
   return {
     root,
-    show(showdown: Showdown | null, seat: number, opponent: string) {
+    show(showdown: Showdown | null, seat: number, me: string, opponent: string) {
       root.visible = showdown !== null;
       if (!showdown) { return; }
       const { chain, focus, priority } = showdown;
-      const key = [chain.map((item) => item.id).join(), focus, priority, seat, opponent].join("/");
+      const key = [chain.map((item) => item.id).join(), focus, priority, seat, me, opponent].join("/");
       if (key === drawn) { return; }
       drawn = key;
       [focus, priority].forEach((who, i) => {
-        rows[i].value.text = who === seat ? "You" : opponent;
+        rows[i].value.text = who === seat ? me : opponent;
         rows[i].value.style.fill = sideColor(who === seat);
       });
       for (const node of cards.removeChildren()) { node.destroy({ children: true }); }

@@ -21,6 +21,10 @@ export const TableState = schema({
   bot: t.boolean().default(false),
   /** What to write above it: who waits, or the score. */
   text: t.string().default(""),
+  /** The chair whose move it is, or -1. */
+  turn: t.int8().default(-1),
+  /** The match in miniature, every few seconds: see `writePreview`. */
+  preview: t.string().default(""),
 }, "TableState");
 export type TableState = SchemaType<typeof TableState>;
 

@@ -12,6 +12,8 @@ The first version is built. "Later" lists what isn't yet.
 - Walk with WASD, the arrow keys, or by clicking, tapping or holding on the floor. Guests walk around tables and through each other.
 - **Tables:** 8, for two. Click one, or walk up and press the main button, to sit down. Whoever sits opposite is your opponent, and a bot comes if nobody does. Everyone sees who sits where, who waits and the live score.
 - **Play** takes you straight to a table where someone waits, else to a free one. With all tables taken, the match is played off the floor ("in a match").
+- **Watching** (asked for by Hector): walk up to a table where a match is on and a round eye floats over it. Click or tap it to watch, against a bot too. Spectators see everything the players both see, live, but never a hand, only how many cards are in it. Players aren't told and nothing changes for them. "Stop watching" or Escape goes back to the floor, and so does everyone when the last player leaves.
+- **From across the room** a table shows its match in miniature, redrawn every 2 seconds: cards for each hand, a pawn per monster in its planet's color, and a ring around held moons in the color of the holder's mug. Whoever's move it is leans in, with a hop as it starts. A robot sits there for a bot.
 - **Cashier:** makes your deck from two planets. Your order is remembered; without one you get a random pair. "Change planets" in the deck browser walks you there.
 - The main button says what it does where you stand: Play, Sit here, Play (name) or Order a deck.
 - Guests get a random dessert or coffee name, remembered in the browser. Every name has its own look (hoodie, skin and hat).

@@ -2,8 +2,9 @@ import { Box, Container3D, DirectionalLight, FlatMaterial, Mesh3D, PointLight, V
 import { Container, Point, type Text } from "pixi.js";
 import type { LobbyState } from "../rooms/schema/LobbyState.js";
 import {
-  CASHIER, GUEST_NAMES, REACH, TABLES, TABLE_RADIUS, chairSpot, clearSpot, distance, step, type Spot, type Walker,
+  CASHIER, GUEST_NAMES, REACH, TABLES, TABLE_RADIUS, chairSpot, clearSpot, distance, readPreview, step, type Preview, type Spot, type Walker,
 } from "../shared/lobby.js";
+import { PLANETS, PLANET_IDS } from "../shared/cards.js";
 import { build, eyes, pair, type Part } from "./models.js";
 import { COLORS, label } from "./theme.js";
 
@@ -77,6 +78,50 @@ const CAFE_TABLE: Part[] = [
   ...pair((s) => ["tube", 0x241a30, [s * 0.78, 0.09, 0], [0.1, 0.18, 0.1]]),
 ];
 
+/** The colors of the two chairs' mugs, which stand for their sides. */
+const CHAIR_COLORS = [COLORS.pink, COLORS.teal];
+
+/** A match in miniature on the table: hands and deck, a pawn for each monster, and a glow around moons that are held. */
+function previewParts({ hands, moons, pieces }: Preview): Part[] {
+  const parts: Part[] = [["box", 0x241a38, [0, 0.49, 0], [0.09, 0.07, 0.12]], ["box", COLORS.lamp, [0, 0.528, 0], [0.05, 0.006, 0.08], undefined, 0.8]];
+  hands.forEach((count, chair) => {
+    const shown = Math.min(5, count);
+    for (let i = 0; i < shown; i++) {
+      const middle = i - (shown - 1) / 2, side = chair ? 1 : -1;
+      parts.push(["box", i % 2 ? 0xd8c8e8 : CREAM, [side * (0.415 - Math.abs(middle) * 0.012), 0.465 + i * 0.006, middle * 0.055 - 0.03], [0.13, 0.008, 0.085], [0, side * -middle * 0.16, 0]]);
+      parts.push(["box", CHAIR_COLORS[chair], [side * (0.415 - Math.abs(middle) * 0.012), 0.47 + i * 0.006, middle * 0.055 - 0.03], [0.07, 0.006, 0.04], [0, side * -middle * 0.16, 0], 0.6]);
+    }
+  });
+  moons.forEach((chair, i) => {
+    if (chair !== -1) { parts.push(["ring", CHAIR_COLORS[chair], [0, 0.47, i ? 0.17 : -0.17], [0.22, 0.3, 0.22], undefined, 1.5]); }
+  });
+  const taken: Record<string, number> = {};
+  for (const { chair, zone, planet, cost } of pieces) {
+    const slot = taken[`${chair}/${zone}`] ??= 0;
+    if (slot > 3) { continue; }
+    taken[`${chair}/${zone}`]++;
+    const side = chair ? 1 : -1, size = 0.066 + cost * 0.006, { color } = PLANETS[PLANET_IDS[planet]];
+    const x = zone === -1 ? 0.3 : 0.14 + (slot >> 1) * 0.085;
+    const z = zone === -1 ? slot * 0.085 - 0.2 : (zone ? 0.17 : -0.17) + (slot % 2 ? 0.045 : -0.045);
+    parts.push(["cone", color, [side * x, 0.455 + size * 0.7, z], [size * 1.2, size * 1.4, size * 1.2]]);
+    parts.push(["ball", color, [side * x, 0.455 + size * 1.5, z], [size, size, size], undefined, 0.5]);
+  }
+  return parts;
+}
+
+/** The button over a table to watch its match: a round badge, and the eye on it, which blinks. */
+const BADGE: Part[] = [
+  ["tube", DARK, [0, 0, 0], [0.54, 0.05, 0.54], [Math.PI / 2, 0, 0]],
+  ["ring", COLORS.lamp, [0, 0, 0.01], [0.56, 0.6, 0.56], [Math.PI / 2, 0, 0], 1.3],
+];
+const EYE: Part[] = [
+  ["ball", CREAM, [0, 0, 0.03], [0.32, 0.23, 0.05], undefined, 0.7],
+  ...pair((s) => ["cone", CREAM, [s * 0.15, 0, 0.03], [0.15, 0.12, 0.04], [0, 0, -s * Math.PI / 2], 0.7]),
+  ["ball", COLORS.teal, [0, 0, 0.06], [0.17, 0.17, 0.05], undefined, 0.9],
+  ["ball", INK, [0, 0, 0.09], [0.09, 0.09, 0.03]],
+  ["ball", CREAM, [0.03, 0.035, 0.11], [0.035, 0.035, 0.02], undefined, 1.2],
+];
+
 const plant = (x: number, z: number): Part[] => [
   ["tube", 0x8a4a5a, [x, 0.18, z], [0.42, 0.36, 0.42]],
   ["ball", 0x3f8f4a, [x, 0.62, z], [0.66, 0.6, 0.66]],
@@ -135,7 +180,12 @@ const INTERIOR: Part[] = [
   ["ball", CREAM, [0, 2.35, -4.2], [0.36, 0.36, 0.2], undefined, 1],
 ];
 
+/** How someone sits: leaning in while it's their move, with a hop as it starts. */
+interface Mood { lean: number; hop: number; active: boolean; }
+const calm = (): Mood => ({ lean: 0, hop: 0, active: false });
+
 interface Guest {
+  mood: Mood;
   node: Container3D;
   body: Container3D;
   feet: Container3D[];
@@ -179,8 +229,15 @@ export function createLobby(view: View3D) {
     const bot = build(BARISTA);
     bot.scale = 0.85;
     root.addChild(model, bot);
-    return { bot, text: note(15) };
+    return { model, bot, mood: calm(), text: note(15), shown: "", preview: null as Container3D | null };
   });
+  const badge = new Container3D({ parent: root });
+  const eye = build(EYE);
+  badge.addChild(build(BADGE), eye);
+  for (const mesh of [...eye.children, ...badge.children[0].children] as Mesh3D[]) { mesh.castShadow = false; }
+  badge.rotation.x = -0.6;
+  /** The table it's over, how far it has popped up, and whether the mouse is on it. */
+  let badgeTable = -1, badgeSize = 0, pointed = false;
   const cashierNote = note(16, COLORS.lamp);
   let remark = "", remarkTime = 0;
 
@@ -219,6 +276,38 @@ export function createLobby(view: View3D) {
     return best === -1 ? null : { kind: "table", table: best };
   }
 
+  /** The table close by where a match can be watched, or -1. */
+  function watchable(): number {
+    if (!self() || seated()) { return -1; }
+    let best = -1;
+    TABLES.forEach((t, i) => {
+      if (distance(t, me) < REACH && state.tables[i]?.status === "playing" && (best === -1 || distance(t, me) < distance(TABLES[best], me))) { best = i; }
+    });
+    return best;
+  }
+
+  /** Moves a sitting body: `rest` is how high it is otherwise. */
+  function sit(body: Container3D, mood: Mood, active: boolean, rest: number, dt: number) {
+    if (active && !mood.active) { mood.hop = 1; }
+    mood.active = active;
+    mood.hop = Math.max(0, mood.hop - dt * 2.5);
+    mood.lean += ((active ? 1 : 0) - mood.lean) * (1 - Math.exp(-6 * dt));
+    body.position.y = rest + Math.sin(mood.hop * Math.PI) * 0.12;
+    body.rotation.x = mood.lean * (0.2 + Math.sin(time * 3.2) * 0.05);
+  }
+
+  function updateBadge(dt: number) {
+    const table = watchable();
+    if (table !== -1) { badgeTable = table; }
+    badgeSize += ((table === -1 ? 0 : pointed ? 1.18 : 1) - badgeSize) * (1 - Math.exp(-14 * dt));
+    badge.visible = badgeTable !== -1 && badgeSize > 0.02;
+    if (!badge.visible) { return; }
+    const { x, z } = TABLES[badgeTable];
+    badge.position.set(x, 1.12 + Math.sin(time * 2.4) * 0.03, z);
+    badge.scale.set(badgeSize, badgeSize, badgeSize);
+    eye.scale.y = time % 3.4 < 0.16 ? 0.12 : 1;
+  }
+
   function place(text: Text, x: number, y: number, z: number) {
     const p = view.worldToScreen(scratch.set(x, y, z), screen);
     text.visible = p !== null && text.text !== "";
@@ -231,7 +320,7 @@ export function createLobby(view: View3D) {
     const feet = [-1, 1].map((side) => build(FEET(side)));
     node.addChild(body, ...feet);
     node.position.set(at.x, 0, at.z);
-    return { node, body, feet, name: note(16), look: name, turn: 0, gait: 0, stride: 0 };
+    return { node, body, feet, mood: calm(), name: note(16), look: name, turn: 0, gait: 0, stride: 0 };
   }
   function removeGuest(id: string) {
     const guest = guests.get(id);
@@ -274,6 +363,7 @@ export function createLobby(view: View3D) {
     const swing = Math.sin(guest.stride) * guest.gait;
     body.position.y = Math.abs(Math.cos(guest.stride)) * guest.gait * 0.06 + 0.04;
     body.rotation.z = swing * 0.07;
+    if (sitting) { sit(body, guest.mood, state.tables[s.table]?.turn === s.chair, 0.04, dt); } else { body.rotation.x = 0; }
     body.scale.y = 1 + Math.sin(time * 2.4 + guest.look.length) * 0.015;
     feet.forEach((foot, i) => {
       const side = i ? 1 : -1;
@@ -318,6 +408,19 @@ export function createLobby(view: View3D) {
     /** Who already sits at a table. */
     sitter: (table: number) => [...(state?.guests.values() ?? [])].find((g) => g.table === table)?.name,
 
+    watchable,
+    /** The table whose eye is under a screen position, or -1. */
+    eyeUnder(global: Point): number {
+      const table = watchable();
+      pointed = false;
+      if (table === -1 || badgeTable !== table || badgeSize < 0.5) { return -1; }
+      const { x, y, z } = badge.position;
+      const middle = view.worldToScreen(scratch.set(x, y, z), screen)?.clone();
+      const edge = view.worldToScreen(scratch.set(x + 0.32, y, z), screen);
+      pointed = !!middle && !!edge && Math.hypot(middle.x - global.x, middle.y - global.y) < Math.max(24, edge.x - middle.x);
+      return pointed ? table : -1;
+    },
+
     /** What's under a screen position: something to use, or a spot on the floor. */
     under(global: Point): { target: Target | null; spot: Spot } | null {
       const ray = view.screenToRay(global);
@@ -353,8 +456,20 @@ export function createLobby(view: View3D) {
         usable.position.set(at.x, 0.03, at.z);
         usable.scale.set(size, 1, size);
       }
-      tables.forEach(({ bot, text }, i) => {
+      updateBadge(dt);
+      tables.forEach((entry, i) => {
+        const { bot, text } = entry;
         const table = state?.tables[i];
+        if (entry.shown !== (table?.preview ?? "")) {
+          entry.shown = table?.preview ?? "";
+          entry.preview?.destroy({ children: true });
+          const preview = readPreview(entry.shown);
+          entry.preview = preview && build(previewParts(preview));
+          if (entry.preview) {
+            for (const mesh of entry.preview.children as Mesh3D[]) { mesh.castShadow = false; }
+            entry.model.addChild(entry.preview);
+          }
+        }
         const sitters = [...(state?.guests.values() ?? [])].filter((g) => g.table === i);
         bot.visible = !!table?.bot && sitters.length < 2;
         if (bot.visible) {
@@ -362,6 +477,7 @@ export function createLobby(view: View3D) {
           const at = chairSpot(i, chair);
           bot.position.set(at.x, 0.2 + Math.sin(time * 2 + i) * 0.01, at.z);
           bot.rotation.y = chair ? -Math.PI / 2 : Math.PI / 2;
+          sit(bot, entry.mood, table.turn === chair, bot.position.y, dt);
         }
         text.text = table?.text ?? "";
         text.style.fill = table?.status === "waiting" ? COLORS.lamp : COLORS.muted;

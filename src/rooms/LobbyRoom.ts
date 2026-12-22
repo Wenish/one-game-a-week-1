@@ -1,11 +1,14 @@
 import { Room, matchMaker, type Client } from "colyseus";
 import type { CafeRoom } from "./CafeRoom.js";
 import { GuestState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
-import { GUEST_NAMES, LOBBY_CLIENTS, TABLES, chairSpot, clearSpot, step, type Walker } from "../shared/lobby.js";
+import { activeSeat } from "../shared/rules.js";
+import { GUEST_NAMES, LOBBY_CLIENTS, TABLES, chairSpot, clearSpot, step, writePreview, type Walker } from "../shared/lobby.js";
 
 /** The browser closed or reloaded the page: that guest isn't coming back under the same session. */
 const PAGE_GONE = 1001;
 const RECONNECT_SECONDS = 20;
+/** How often the miniature matches on the tables are redrawn. */
+const PREVIEW_MS = 2000;
 
 const isNumber = (value: unknown): value is number => Number.isFinite(value);
 const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
@@ -49,12 +52,26 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         }
       });
     },
+    /** Watch the match at a table, without sitting down. Answers like "sit". */
+    watch: (client: Client, data: any) => {
+      this.enqueue(async () => {
+        const guest = this.state.guests.get(client.sessionId);
+        if (!guest || guest.table !== -1 || guest.away) { return; }
+        const { ticket, table } = data ?? {};
+        try {
+          client.send("seat", { ticket, reservation: await this.watch(table) });
+        } catch {
+          client.send("refused", { ticket, reason: "That match can't be watched right now" });
+        }
+      });
+    },
     stand: (client: Client) => this.enqueue(() => this.stand(client.sessionId)),
   };
 
   onCreate() {
     this.setTimestep((ms) => this.walk(ms / 1000), 50);
     this.clock.setInterval(() => this.watchTables(), 250);
+    this.clock.setInterval(() => this.drawPreviews(), PREVIEW_MS);
   }
 
   onJoin(client: Client, options: any) {
@@ -124,6 +141,29 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     return reservation;
   }
 
+  /** Matches are locked once they start, so only the floor can let someone in to watch. */
+  private async watch(table: unknown) {
+    const match = Number.isInteger(table) && this.match(table as number);
+    if (!match || !match.match) { throw new Error("no match there"); }
+    const [listing] = await matchMaker.query({ roomId: match.roomId });
+    return matchMaker.reserveSeatFor(listing, { spectate: true });
+  }
+
+  /** Which chair a player of the match sits on. A bot has the one that's left. */
+  private chairOf(table: number, seat: number): number {
+    const { sides } = this.match(table).state;
+    const sitters = this.sitters(table);
+    const chair = (s: number) => sitters.find((g) => g.name === sides[s].name)?.chair;
+    return chair(seat) ?? 1 - (chair(1 - seat) ?? 1 - seat);
+  }
+
+  private drawPreviews() {
+    this.state.tables.forEach((table, i) => {
+      const match = this.match(i)?.match;
+      if (match) { table.preview = writePreview(match, (seat) => this.chairOf(i, seat)); }
+    });
+  }
+
   /** Someone reloaded the page during a match: puts them back on their chair, under the name they play with. */
   private returnToTable(guest: GuestState, roomId: string, taken: Set<string>) {
     const match = matchMaker.getLocalRoomById(roomId) as unknown as CafeRoom | undefined;
@@ -156,7 +196,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       const match = this.match(i);
       if (!match) {
         this.matches[i] = "";
-        Object.assign(table, { status: "free", bot: false, text: "" });
+        Object.assign(table, { status: "free", bot: false, text: "", turn: -1, preview: "" });
         return;
       }
       const { phase, sides } = match.state;
@@ -164,6 +204,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       const waiting = phase === "waiting";
       table.status = waiting && !match.locked ? "waiting" : "playing";
       table.bot = !waiting && (a.bot || b.bot);
+      table.turn = match.match && phase !== "finisher" && phase !== "over" ? this.chairOf(i, activeSeat(match.match)) : -1;
       table.text = waiting ? "Waiting for an opponent" : `${a.name} ${a.score} : ${b.score} ${b.name}`;
     });
   }

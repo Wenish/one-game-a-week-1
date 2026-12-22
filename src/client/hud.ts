@@ -11,8 +11,11 @@ export interface Seating {
   /** Seconds left in the turn. */
   seconds: number;
   phase: string;
-  opponentConnected: boolean;
-  opponentHand: number;
+  connected: boolean[];
+  /** Cards in each hand. */
+  hands: number[];
+  /** Not one of the players: `seat` is just who's shown at the bottom. */
+  watching: boolean;
   /** Picking one of the cards from Coffee Grounds. */
   choosing: boolean;
 }
@@ -68,8 +71,8 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   advice.anchor.set(0.5, 1);
   advice.position.set(92, -14);
   turn.addChild(advice, endTurn, timer, clock, round);
-  let inShowdown = false;
-  tooltip.attach(endTurn, () => inShowdown
+  let inShowdown = false, watching = false;
+  tooltip.attach(endTurn, () => watching ? { title: "Stop watching (Escape)", text: "Back to the café. The match goes on without you." } : inShowdown
     ? { title: "Pass (Space)", text: "Do nothing more for now. If they pass too, the next Trick happens, or the monsters clash when none is waiting." }
     : { title: "End turn (Space)", text: "You capture every moon you stand on. Energy you kept can pay for Tricks in showdowns on their turn." });
 
@@ -84,7 +87,8 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
     title: "Energy",
     text: "Playing cards costs energy. Each flipped planet gives 1 per turn, of any color, and one more flips every turn. It refills on your turn: what you keep can pay for Showdown Tricks on theirs.",
   }));
-  const deck = label("", 15, { fill: COLORS.muted });
+  const deck = label("", 15, { fill: COLORS.muted, lineHeight: 20 });
+  deck.anchor.set(0, 1);
 
   // --- corner buttons ---
   const help = new Button("?", 44, 44, "quiet", () => {});
@@ -129,7 +133,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       score.position.set((w - 540 * score.scale.x) / 2, narrow ? 66 : 12);
       turn.position.set(w - 204, narrow ? h * 0.56 : h * 0.5);
       energy.position.set(16, h - 108);
-      deck.position.set(20, h - 134);
+      deck.position.set(20, h - 114);
       theirs.position.set(18, 16);
       leave.position.set(w - 108, 14);
       help.position.set(w - 160, 14);
@@ -141,6 +145,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
 
     update(match: Match, info: Seating, advise: string) {
       const { seat } = info;
+      watching = info.watching;
       const mine = match.sides[seat];
       const them = match.sides[1 - seat];
       const myTurn = activeSeat(match) === seat && info.phase === "playing";
@@ -150,7 +155,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
 
       numbers[0].text = String(mine.score);
       numbers[1].text = String(them.score);
-      names[0].text = "You";
+      names[0].text = watching ? info.names[seat] : "You";
       names[1].text = info.names[1 - seat];
       round.text = match.sudden ? "Tied: next capture wins" : `Round ${match.round} of ${LAST_ROUND}`;
       pips.clear();
@@ -164,10 +169,13 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
         }
       });
 
-      turn.visible = energy.visible = deck.visible = cards.visible = !over;
-      endTurn.set(info.choosing ? "Pick a card" : info.phase === "resolving" ? "Resolving…"
+      turn.visible = energy.visible = deck.visible = !over;
+      cards.visible = !over && !watching;
+      leave.visible = !watching;
+      help.x = leave.x + (watching ? 48 : -52);
+      if (watching) { endTurn.set("Stop watching"); } else { endTurn.set(info.choosing ? "Pick a card" : info.phase === "resolving" ? "Resolving…"
         : showdown ? (!myTurn ? "Waiting…" : showdown.chain.length > 0 ? "Pass priority" : "Pass focus")
-        : myTurn ? "End turn" : "Their turn", myTurn && !info.choosing);
+        : myTurn ? "End turn" : "Their turn", myTurn && !info.choosing); }
       timer.clear().roundRect(8, 74, 168, 6, 3).fill(0x40324f);
       if (info.phase === "playing") {
         const urgent = info.seconds <= (showdown ? 5 : 10);
@@ -185,17 +193,20 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
         else if (n < mine.flipped) { energyPips.fill(0x40324f).stroke({ width: 2, color: PLANETS[mine.planets[n % 2]].color }); }
         else { energyPips.fill(0x2a2040); }
       }
-      deck.text = `Deck ${mine.deck.length}`;
-      theirs.text = `${info.names[1 - seat]}\n${them.planets.map((id) => PLANETS[id].name).join(" + ")}\n${info.opponentHand} cards · ${them.flipped} energy`
-        + (info.opponentConnected ? "" : "\nDisconnected. A bot steps in soon");
+      deck.text = watching ? `${info.connected[seat] ? "" : "Disconnected\n"}${info.hands[seat]} cards\nDeck ${mine.deck.length}` : `Deck ${mine.deck.length}`;
+      theirs.text = `${info.names[1 - seat]}\n${them.planets.map((id) => PLANETS[id].name).join(" + ")}\n${info.hands[1 - seat]} cards · ${them.flipped} energy`
+        + (info.connected[1 - seat] ? "" : "\nDisconnected. A bot steps in soon");
       advice.text = advise;
 
       result.visible = info.phase === "over";
       if (result.visible) {
         const won = match.winner === seat;
-        verdict.text = won ? "You win!" : "You lose";
-        verdict.style.fill = won ? COLORS.lamp : COLORS.text;
-        reason.text = match.winMoon !== -1 ? `${won ? "You" : info.names[1 - seat]} captured the last moon, ${mine.score} to ${them.score}`
+        const winner = won && !watching ? "You" : info.names[match.winner];
+        verdict.text = watching ? `${winner} wins!` : won ? "You win!" : "You lose";
+        rematch.visible = !watching;
+        change.set("Back to the café", true, watching ? "primary" : "quiet");
+        verdict.style.fill = won || watching ? COLORS.lamp : COLORS.text;
+        reason.text = match.winMoon !== -1 ? `${winner} captured the last moon, ${mine.score} to ${them.score}`
           : mine.score !== them.score ? `Ahead after round ${LAST_ROUND}, ${mine.score} to ${them.score}`
           : `Tied at ${mine.score}, decided by Power on the moons`;
       }

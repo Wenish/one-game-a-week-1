@@ -3,6 +3,8 @@ export const WIN_SCORE = 8;
 export const HOLD_CAP = WIN_SCORE - 1;
 export const LAST_ROUND = 15;
 export const MOONS = 2;
+/** How many can watch one match: the whole café but its two players. */
+export const SPECTATORS = 22;
 export const MOON_SLOTS = 4;
 export const PLANET_PILE = 8;
 export const OPENING_HAND = 4;

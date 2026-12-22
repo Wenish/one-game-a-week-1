@@ -107,6 +107,8 @@ async function main() {
   let looking: HandCard[] = [];
   let match: Match | null = null;
   let connecting = false;
+  /** In the room, or on the way there, as a spectator. `seat` is then whoever is shown at the bottom. */
+  let watching = false;
   /** The café floor. It stays connected during a match, so others see who sits where. */
   let floor: Room<any, LobbyState> | null = null;
   /** Counts requests for a seat, so the answer to a cancelled one is recognized. */
@@ -158,8 +160,8 @@ async function main() {
   let verdict: { text: string; color: number; wait: number } | null = null;
 
   const hud = createHud(tooltip, {
-    endTurn,
-    leave: () => { const old = room; backToMenu(); old?.leave(); },
+    endTurn: () => { if (watching) { leaveTable(); } else { endTurn(); } },
+    leave: leaveTable,
     rematch: () => room?.send("rematch"),
     browse: () => {
       if (!match) { return; }
@@ -178,8 +180,9 @@ async function main() {
       menu.showFloor();
       scene.lobby.remark(planets.length ? `${planets.map((id) => PLANETS[id].name).join(" and ")}, coming up!` : "One surprise, coming up!");
     },
-    cancel: () => { const old = room; backToMenu(); old?.leave(); },
+    cancel: leaveTable,
   });
+  function leaveTable() { const old = room; backToMenu(); old?.leave(); }
   const choice = createChoice(art.card, (card) => {
     send({ type: "pick", card });
   });
@@ -249,7 +252,7 @@ async function main() {
           floor = null;
           scene.lobby.sync(null, "");
           if (connecting) { turnedAway("Connection lost"); }
-          joinFloor(room?.roomId);
+          joinFloor(watching ? undefined : room?.roomId);
         });
         sendSteering();
         if (wanted) { requestSeat(); }
@@ -272,6 +275,17 @@ async function main() {
     wanted = { table };
     menu.showWaiting("Finding a table…", "");
     if (floor) { requestSeat(); }
+  }
+  /** Follows the match at a table. Nothing of it is sent to anyone who doesn't. */
+  function watch(table: number) {
+    if (connecting || room || !floor) { return; }
+    connecting = watching = true;
+    errand = null;
+    leading = false;
+    ticket++;
+    if (keys.size) { halt(); }
+    menu.showWaiting("Taking a look…", "");
+    floor.send("watch", { table, ticket });
   }
   function requestSeat() {
     floor.send("sit", { ...wanted, ticket, planets: menu.picked() });
@@ -304,12 +318,14 @@ async function main() {
     });
     joined.onStateChange(() => { dirty = true; markConnected(); });
     joined.onDrop(() => say("Reconnecting…", COLORS.danger));
-    joined.onReconnect(() => { say("You're back", COLORS.teal); remember(joined.reconnectionToken); });
+    joined.onReconnect(() => { say("You're back", COLORS.teal); if (!watching) { remember(joined.reconnectionToken); } });
     joined.onLeave(() => {
       if (!current()) { return; }
+      const [text, color] = watching ? ["They left the table", COLORS.lamp] : ["Connection lost", COLORS.danger];
       backToMenu();
-      say("Connection lost", COLORS.danger);
+      say(text, color);
     });
+    if (watching) { return; }
     joined.send("ready");
     remember(joined.reconnectionToken);
   }
@@ -318,6 +334,7 @@ async function main() {
     if (room || connecting) { floor?.send("stand"); }
     room = null;
     connecting = false;
+    watching = false;
     wanted = null;
     match = null;
     hand = [];
@@ -410,9 +427,11 @@ async function main() {
       if (near?.kind === target.kind && (near.kind !== "table" || near.table === (target as typeof near).table)) { return use(near); }
     }
     const sitter = near?.kind === "table" && lobby.sitter(near.table);
+    const eye = !near && lobby.watchable() !== -1;
     menu.advise(
       near?.kind === "cashier" ? "Order a deck" : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
       !hasWalked ? (touch ? "Tap where you want to go" : "Walk with WASD, the arrow keys or a click")
+        : eye ? `${touch ? "Tap" : "Click"} the eye to watch this match`
         : near?.kind === "cashier" ? "The cashier makes your deck from two planets"
         : near ? (sitter ? `${sitter} is waiting for an opponent` : "Sit down and someone can join you")
         : "Sit at a table to play, or see the cashier for a deck",
@@ -444,7 +463,8 @@ async function main() {
 
   // ---------------------------------------------------------------- state
 
-  const canAct = () => match !== null && room !== null && room.state.phase === "playing" && activeSeat(match) === seat;
+  const nameOf = (seat: number) => room.state.sides[seat].name;
+  const canAct = () => !watching && match !== null && room !== null && room.state.phase === "playing" && activeSeat(match) === seat;
 
   const movable = (m: Monster) => canAct() && m.owner === seat
     && [DOCK, 0, 1].some((to) => whyNot(match, seat, { type: "move", monster: m.id, to }) === null);
@@ -459,6 +479,8 @@ async function main() {
       menu.showWaiting("Finding an opponent…", `A bot sits down in ${state.seconds}s`);
       return;
     }
+    // someone who plays a bot is the one to follow
+    if (watching && !match) { seat = state.sides[0].bot && !state.sides[1].bot ? 1 : 0; }
     if (match?.showdown && state.showdown.moon === -1) { showdownEnd = time; }
     match = readMatch(state, seat, hand, looking);
     for (const [id, move] of pendingMoves) {
@@ -475,13 +497,13 @@ async function main() {
       if (state.phase === "playing") {
         if (lastPhase === "over") { scene.clear(); scene.setMode("match"); }
         if (state.turn !== lastTurn || lastPhase === "over") {
-          say(state.turn === seat ? "Your turn" : `${state.sides[1 - seat].name}'s turn`, sideColor(state.turn === seat));
+          say(state.turn === seat && !watching ? "Your turn" : `${nameOf(state.turn)}'s turn`, sideColor(state.turn === seat));
         }
       }
       if (state.phase !== "playing") { drag = null; press = null; if (touch) { hovered = {}; } }
     }
     scene.sync(match, seat, movable);
-    showdownPanel.show(state.phase === "finisher" || state.phase === "over" ? null : match.showdown, seat, state.sides[1 - seat].name);
+    showdownPanel.show(state.phase === "finisher" || state.phase === "over" ? null : match.showdown, seat, watching ? nameOf(seat) : "You", nameOf(1 - seat));
     if (state.phase === "finisher" && lastPhase !== "finisher") { scene.startFinisher(match); }
     lastPhase = state.phase;
     lastTurn = state.turn;
@@ -489,8 +511,8 @@ async function main() {
     const options = canAct() ? choices() : { cards: false, moves: false };
     hud.update(match, {
       seat, names: [...state.sides].map((side) => side.name), seconds: state.seconds, phase: state.phase,
-      opponentConnected: state.sides[1 - seat].connected, opponentHand: state.sides[1 - seat].hand,
-      choosing: choosing(),
+      connected: [...state.sides].map((side) => side.connected), hands: [...state.sides].map((side) => side.hand),
+      choosing: choosing(), watching,
     }, advise(options));
     hud.setRematch(state.sides[seat].rematch ? state.sides[1 - seat].name : null);
     choice.show(choosing() && !picked ? looking : []);
@@ -508,6 +530,7 @@ async function main() {
 
   /** One short line about what to do next. */
   function advise({ cards, moves }: { cards: boolean; moves: boolean }): string {
+    if (watching) { return room.state.phase === "playing" ? `${nameOf(activeSeat(match))}'s move` : ""; }
     if (!canAct() || choosing()) { return ""; }
     if (match.showdown) {
       if (moves) { return "Drag in more monsters, or pass"; }
@@ -589,7 +612,7 @@ async function main() {
     if (mine === theirs) {
       verdict = { text: "Everyone's down!", color: COLORS.lamp, wait: 0.5 };
     } else {
-      verdict = { text: mine > theirs ? "Clash won!" : "Clash lost", color: sideColor(mine > theirs), wait: 0.5 };
+      verdict = { text: watching ? `${nameOf(mine > theirs ? seat : 1 - seat)} wins the clash!` : mine > theirs ? "Clash won!" : "Clash lost", color: sideColor(mine > theirs), wait: 0.5 };
       for (const m of at(match, clashing, mine > theirs ? seat : 1 - seat)) { scene.cheer(m.id); }
     }
     clashing = -1;
@@ -616,7 +639,7 @@ async function main() {
       float("Captured +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat));
     } else if (event.type === "hold") {
       float("Held +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat), 28);
-    } else if (event.type === "play" && event.seat !== seat && !match.showdown) {
+    } else if (event.type === "play" && (event.seat !== seat || watching) && !match.showdown) {
       shown.texture = art.card(event.card);
       shown.visible = true;
       shownTime = 1.7;
@@ -675,7 +698,8 @@ async function main() {
       const mine = totalPower(match, i, seat), theirs = totalPower(match, i, 1 - seat);
       const contested = at(match, i, 0).length > 0 && at(match, i, 1).length > 0;
       root.visible = room.state.phase !== "finisher" && room.state.phase !== "over";
-      text.text = contested ? `${mine} vs ${theirs}` : moon.holder === seat ? "Yours" : moon.holder !== -1 ? "Theirs" : at(match, i, seat).length ? "Capturing" : "Free";
+      const owner = moon.holder === -1 ? "" : watching ? nameOf(moon.holder) : moon.holder === seat ? "Yours" : "Theirs";
+      text.text = contested ? `${mine} vs ${theirs}` : owner ? owner : at(match, i, seat).length || (watching && at(match, i, 1 - seat).length) ? "Capturing" : "Free";
       const color = contested ? (mine > theirs ? COLORS.teal : mine < theirs ? COLORS.pink : COLORS.lamp)
         : moon.holder !== -1 ? sideColor(moon.holder === seat) : COLORS.muted;
       text.style.fill = color;
@@ -754,6 +778,8 @@ async function main() {
     touch = e.pointerType === "touch";
     if (!match) {
       if (!walking()) { return; }
+      const eye = scene.lobby.eyeUnder(pointer);
+      if (eye !== -1) { return watch(eye); }
       const target = scene.lobby.under(pointer)?.target;
       if (target) { goTo(target); } else { leading = true; lead(); }
       return;
@@ -763,6 +789,7 @@ async function main() {
     startDrag();
   });
   function startDrag() {
+    if (watching) { return; }
     if (choosing()) { return hud.refuse("Pick a card to keep first"); }
     if (hovered.card) {
       if (!canAct()) { return hud.refuse(waitReason()); }
@@ -834,12 +861,12 @@ async function main() {
   }
 
   addEventListener("keydown", (e) => {
-    if (e.code === "Escape") { deckView.hide(); }
+    if (e.code === "Escape") { if (watching) { return leaveTable(); } deckView.hide(); }
     if (e.repeat || (e.code !== "Space" && e.code !== "Enter")) { return; }
     e.preventDefault();
     if (deckView.isOpen()) { deckView.hide(); }
     else if (menu.root.visible) { menu.press(); }
-    else if (lastPhase === "over") { if (e.code === "Enter") { room?.send("rematch"); } }
+    else if (lastPhase === "over") { if (e.code === "Enter") { if (watching) { leaveTable(); } else { room?.send("rematch"); } } }
     else if (e.code === "Space") { endTurn(); }
   });
 
@@ -1035,7 +1062,7 @@ async function main() {
     if (held !== null) { scene.hold(held, pointer); }
     scene.update(dt, held);
     app.canvas.style.cursor = drag ? "grabbing" : "";
-    app.stage.cursor = drag ? "grabbing" : hovered.card || hovered.monster !== undefined ? "grab" : "default";
+    app.stage.cursor = walking() && scene.lobby.eyeUnder(pointer) !== -1 ? "pointer" : drag ? "grabbing" : watching ? "default" : hovered.card || hovered.monster !== undefined ? "grab" : "default";
 
     if (match) {
       const quiet = lastPhase === "finisher" || lastPhase === "over";

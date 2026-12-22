@@ -1,7 +1,8 @@
 import assert from "assert";
 
+import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import type { LobbyRoom } from "../src/rooms/LobbyRoom.js";
-import { TABLES, TABLE_RADIUS, clearSpot, distance, step, type Walker } from "../src/shared/lobby.js";
+import { TABLES, TABLE_RADIUS, clearSpot, distance, readPreview, step, type Walker } from "../src/shared/lobby.js";
 import { colyseus, until } from "./server.js";
 
 describe("walking", () => {
@@ -85,6 +86,74 @@ describe("LobbyRoom", () => {
     const again = await enter(room, { match: matches[0].roomId });
     assert.strictEqual(room.state.guests.get(again.id).table, table);
     assert.strictEqual(room.state.guests.get(again.id).name, name);
+  });
+
+  /** Asks the floor to let them watch a table, and joins that match. */
+  async function watch(guest: Awaited<ReturnType<typeof enter>>, table: number) {
+    let seat: any;
+    guest.lobby.onMessage("seat", (answer: any) => { seat = answer; });
+    guest.lobby.send("watch", { table, ticket: 50 });
+    await until("a place to watch from", () => seat);
+    const view = await colyseus.sdk.consumeSeatReservation<any>(seat.reservation);
+    const got = { hands: 0, events: 0 };
+    view.onMessage("hand", () => { got.hands++; });
+    view.onMessage("events", () => { got.events++; });
+    view.onMessage("refused", () => {});
+    return { view, got };
+  }
+
+  it("lets guests watch two players, in sync, without a say or a look at the hands", async () => {
+    const room = await create();
+    const [a, b, c, d] = [await enter(room), await enter(room), await enter(room), await enter(room)];
+    c.lobby.send("watch", { table: 2, ticket: 7 });
+    await until("an empty table can't be watched", () => c.refusals.some((r) => r.ticket === 7));
+    const players = [await a.sit(2), await b.sit(2)];
+    const cafe = colyseus.getRoomById(players[0].roomId) as unknown as CafeRoom;
+    await until("the match starts", () => cafe.state.phase === "playing");
+    const { view, got } = await watch(c, 2);
+    await watch(d, 2);
+    await until("they see the match", () => view.state?.phase === "playing");
+    assert.strictEqual(cafe.clients.length, 4);
+    const { turn } = cafe.match;
+    view.send("ready");
+    view.send("endTurn");
+    view.send("act", { type: "play", card: cafe.match.sides[turn].hand[0].id });
+    view.send("rematch");
+    const ends = players.find((p) => cafe.state.sides[turn].name === room.state.guests.get(p === players[0] ? a.id : b.id).name);
+    cafe.match.sides[turn].hand[0].card = "cindra-m1";
+    ends.send("act", { type: "play", card: cafe.match.sides[turn].hand[0].id });
+    await until("the monster shows to everyone", () => [view, ...players].every((r) => r.state.monsters.size === 1));
+    assert.strictEqual(cafe.match.turn, turn, "a spectator can't end the turn");
+    ends.send("endTurn");
+    await until("the next turn shows", () => view.state.turn === 1 - turn && view.state.phase === "playing");
+    assert.ok(got.events > 0);
+    assert.strictEqual(got.hands, 0);
+    await until("the table shows the monster and the turn", () => {
+      const { preview, turn } = b.lobby.state.tables[2];
+      return readPreview(preview)?.pieces.length === 1 && turn !== -1;
+    });
+    const chair = [a, b].map((g) => room.state.guests.get(g.id)).find((g) => g.name === cafe.state.sides[turn].name).chair;
+    assert.deepStrictEqual(readPreview(room.state.tables[2].preview).pieces[0], { chair, zone: -1, planet: 0, cost: 1 });
+    await view.leave();
+    await until("they stopped watching", () => cafe.clients.length === 3);
+    assert.strictEqual(cafe.state.phase, "playing");
+    assert.ok(!cafe.state.sides.some((s) => s.bot));
+  });
+
+  it("lets guests watch someone play a bot, until the player leaves", async () => {
+    const room = await create();
+    const [a, b] = [await enter(room), await enter(room)];
+    const player = await a.sit(0);
+    const cafe = colyseus.getRoomById(player.roomId) as unknown as CafeRoom;
+    cafe.state.seconds = 1;
+    await until("the bot sits at the table", () => b.lobby.state.tables[0].bot);
+    const { view } = await watch(b, 0);
+    let closed = false;
+    view.onLeave(() => { closed = true; });
+    await until("they see the match", () => view.state?.phase === "playing");
+    await player.leave();
+    await until("the match closes", () => closed);
+    await until("the table is free", () => b.lobby.state.tables[0].status === "free" && b.lobby.state.tables[0].preview === "");
   });
 
   it("still finds a match when every table is taken", async () => {
