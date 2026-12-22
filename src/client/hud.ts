@@ -28,7 +28,7 @@ const HOW_TO = [
   "A moon you keep gives +1 at the start of each of your turns.",
   "Moving onto a moon with enemies starts a showdown. Drag in more monsters to attack together, then pass.",
   "In a showdown you both can play Showdown Tricks. When both pass, total Power clashes with total Power and the stronger side stays. Then the turn goes on.",
-  "Cards say when they work, like \"When attacking\". Hover a card, or hold your finger on it, to read what that means.",
+  "Cards use keywords, like Drift, and say when they work, like \"On Attack\". Hover a card, or hold your finger on it, to read what that means. All of them are listed in Deck, under Keywords.",
   "The 8th point must come from a capture.",
 ].map((line) => `• ${line}`).join("\n");
 

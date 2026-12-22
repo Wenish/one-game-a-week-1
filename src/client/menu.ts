@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import { CARDS, KEYWORDS, PLANETS, PLANET_IDS, ruleText, type PlanetId } from "../shared/cards.js";
+import { CARDS, PLANETS, PLANET_IDS, keywordName, keywordTerm, type PlanetId } from "../shared/cards.js";
 import { BOOSTER_PRICE, COINS, STAMPS, freshProfile, planetsOf, type OwnProfile } from "../shared/collection.js";
 import { drawPack } from "./booster.js";
 import { COLORS, label } from "./theme.js";
@@ -90,7 +90,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     const back = new Graphics();
     const art = new Graphics();
     const name = label(PLANETS[id].name, 22, { fontWeight: "800" });
-    const keyword = label(KEYWORDS[PLANETS[id].keyword].name, 16, { fill: COLORS.muted });
+    const keyword = label(keywordName(PLANETS[id].ability, PLANETS[id].value), 16, { fill: COLORS.muted });
     for (const [text, y] of [[name, 134], [keyword, 161]] as const) {
       text.anchor.set(0.5);
       text.position.set(TILE.width / 2, y);
@@ -99,8 +99,9 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     tile.position.set(24 + i * (TILE.width + TILE.gap), 56);
     tooltip.attach(tile, () => {
       if (profile.starter) { return { title: `${PLANETS[id].name} booster`, text: "5 cards: 3 commons, 1 uncommon and 1 rare, with what you're still missing. When this planet has nothing new for you, another planet's card takes its place." }; }
-      const { name, style, keyword } = PLANETS[id];
-      return { title: name, text: `${style}\n${KEYWORDS[keyword].name}. ${ruleText(KEYWORDS[keyword])}` };
+      const { name, style, ability, value } = PLANETS[id];
+      const keyword = keywordTerm(ability, value);
+      return { title: name, text: `${style}\n${keyword.name}: ${keyword.meaning}` };
     });
     tile.on("pointertap", () => {
       if (profile.starter) { chosen = id; } else { picked = picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id].slice(-2); }
@@ -123,7 +124,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       art.position.set(TILE.width / 2, 66);
       if (shop) { drawPack(art, id, 0.32); } else { drawPlanet(art, id, 0, 0, 42); }
       const cards = Object.values(CARDS).filter((card) => card.planet === id);
-      keyword.text = shop ? `${cards.filter((card) => profile.cards[card.id]).length} of ${cards.length} found` : KEYWORDS[PLANETS[id].keyword].name;
+      keyword.text = shop ? `${cards.filter((card) => profile.cards[card.id]).length} of ${cards.length} found` : keywordName(PLANETS[id].ability, PLANETS[id].value);
       back.clear().roundRect(0, 0, TILE.width, TILE.height, 18)
         .fill({ color: on ? PLANETS[id].color : 0x2a2040, alpha: on ? 0.3 : 0.9 })
         .stroke({ width: on ? 4 : 2, color: on ? PLANETS[id].color : COLORS.line });

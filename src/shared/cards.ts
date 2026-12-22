@@ -1,11 +1,18 @@
 export type PlanetId = "cindra" | "vitrix" | "mosshara" | "nocthra";
-export type Keyword = "rush" | "drift" | "grow" | "shell";
+/** Keywords a monster has, by itself or from its Gear. */
+export type Ability = "ambush" | "drift" | "grow" | "shell";
+/** With the ones that are done to monsters. */
+export type Keyword = Ability | "boost" | "pin" | "ready";
 export type CardType = "monster" | "trick" | "gear";
 export type Rarity = "common" | "uncommon" | "rare";
 /** What a card is dropped on. "table" needs no aim. */
 export type Aim = "table" | "ally" | "enemy" | "enemyOnMoon" | "moon";
 
-export interface Planet { id: PlanetId; name: string; color: number; keyword: Keyword; style: string; }
+export interface Planet {
+  id: PlanetId; name: string; color: number;
+  /** What its monsters and Gear do, and the number that goes with it. */
+  ability: Ability; value: number; style: string;
+}
 
 /** When a card came to the café: the game's editions. A new set of cards gets the next one. */
 export const CENTURIES = [{ id: 1, name: "1st century" }] as const;
@@ -23,11 +30,12 @@ export interface Card {
   aim: Aim;
   /** When the effect happens. None for cards without one. */
   trigger?: Trigger;
-  /** What happens then, as printed on the card. */
+  /** What happens then. Keywords in it are written {pin} or {boost:2}: see `effectText`. */
   effect: string;
   /** Base Power for monsters, bonus Power for gear, 0 for tricks. */
   power: number;
-  keyword?: Keyword;
+  /** The keywords it has, or gives as Gear, each with its number (1 for those without). */
+  abilities?: Partial<Record<Ability, number>>;
   /** Tricks that can also be played in a showdown, by either player. */
   showdown?: boolean;
 }
@@ -35,53 +43,84 @@ export interface Card {
 export const PLANET_IDS: PlanetId[] = ["cindra", "vitrix", "mosshara", "nocthra"];
 
 export const PLANETS: Record<PlanetId, Planet> = {
-  cindra: { id: "cindra", name: "Cindra", color: 0xff5a3c, keyword: "rush", style: "Fast and fiery. Strike before they settle in." },
-  vitrix: { id: "vitrix", name: "Vitrix", color: 0x4da3ff, keyword: "drift", style: "Slippery and quick. Always where it matters." },
-  mosshara: { id: "mosshara", name: "Mosshara", color: 0x5fd068, keyword: "grow", style: "Patient and huge. Wins the long game." },
-  nocthra: { id: "nocthra", name: "Nocthra", color: 0x9b6bff, keyword: "shell", style: "Tough and sneaky. Hard to push off a moon." },
+  cindra: { id: "cindra", name: "Cindra", color: 0xff5a3c, ability: "ambush", value: 1, style: "Fast and fiery. Strike before they settle in." },
+  vitrix: { id: "vitrix", name: "Vitrix", color: 0x4da3ff, ability: "drift", value: 1, style: "Slippery and quick. Always where it matters." },
+  mosshara: { id: "mosshara", name: "Mosshara", color: 0x5fd068, ability: "grow", value: 3, style: "Patient and huge. Wins the long game." },
+  nocthra: { id: "nocthra", name: "Nocthra", color: 0x9b6bff, ability: "shell", value: 2, style: "Tough and sneaky. Hard to push off a moon." },
 };
 
 /**
- * The moments a card can act on. Every effect in the game names one of these, and the card shows it as
- * "<name>: <effect>." `rules.ts` fires them; the last three are lasting effects rather than moments.
+ * The moments a card can act on. Every effect that isn't a keyword names one of these, and the card shows it as
+ * "<name>: <effect>." `rules.ts` fires them; the last one is a lasting effect rather than a moment.
  */
 export const TRIGGERS = {
-  played: { name: "When played", meaning: "Happens once, as soon as you play the card." },
-  turnStart: { name: "When your turn starts", meaning: "Happens at the start of each of your turns, on a moon or in the dock." },
-  moving: { name: "When moving", meaning: "Happens each time you move it, onto a moon or back to your dock. Being sent away by a Trick doesn't count." },
-  attacking: { name: "When attacking", meaning: "Happens as it moves onto a moon with enemies, before anyone can respond." },
-  capturing: { name: "When capturing", meaning: "Happens when it's on a moon as you capture it. Keeping a moon you already hold doesn't count." },
-  destroyed: { name: "When destroyed", meaning: "Happens when its Power is used up by damage, on either player's turn." },
-  defending: { name: "While defending", meaning: "Works while it's on a moon during the enemy's turn." },
-  worn: { name: "While worn", meaning: "Works for as long as the monster wearing it is on the table." },
-  always: { name: "Always", meaning: "Works all the time." },
+  played: { name: "On Play", meaning: "Once, as soon as you play the card." },
+  turnStart: { name: "Start of Turn", meaning: "At the start of each of your turns, on a moon or in the dock." },
+  moving: { name: "On Move", meaning: "Each time you move it, onto a moon or back to your dock. Being sent away by a Trick doesn't count." },
+  attacking: { name: "On Attack", meaning: "As it moves onto a moon with enemies, before anyone can respond." },
+  capturing: { name: "On Capture", meaning: "When it's on a moon as you capture it. Keeping a moon you already hold doesn't count." },
+  destroyed: { name: "On Death", meaning: "When damage uses up its Power, on either player's turn." },
+  worn: { name: "While Worn", meaning: "For as long as the monster wearing it is on the table." },
 } as const;
 export type Trigger = keyof typeof TRIGGERS;
 
-export const KEYWORDS: Record<Keyword, { name: string; trigger: Trigger; effect: string }> = {
-  rush: { name: "Rush", trigger: "played", effect: "Ready this monster." },
-  drift: { name: "Drift", trigger: "always", effect: "This monster can move twice per turn." },
-  grow: { name: "Grow", trigger: "turnStart", effect: "Give this monster +1 Power, up to +3." },
-  shell: { name: "Shell", trigger: "defending", effect: "This monster has +2 Power." },
+/**
+ * Every keyword's one definition: cards, tooltips and the glossary all read it from here. X is the number after
+ * the name, on keywords that have one. Abilities are printed on monsters and Gear; the others are used in texts.
+ */
+export const KEYWORDS: Record<Keyword, { name: string; numbered?: true; meaning: string }> = {
+  ambush: { name: "Ambush", meaning: "Doesn't rest on the turn it's played: it can move and attack at once." },
+  drift: { name: "Drift", meaning: "Can move one more time each turn. A second Drift adds nothing." },
+  grow: { name: "Grow", numbered: true, meaning: "Gets +1 Power at the start of each of your turns, up to +X in all." },
+  shell: { name: "Shell", numbered: true, meaning: "Has +X Power on a moon during the enemy's turn." },
+  boost: { name: "Boost", numbered: true, meaning: "+X Power for as long as the monster lives. Boosts add up." },
+  pin: { name: "Pin", meaning: "A pinned monster can't move until its owner's next turn is over." },
+  ready: { name: "Ready", meaning: "It can move again this turn, even if it just arrived. Doesn't undo Pin." },
 };
 
-/** The one way effects are written: "When attacking: Deal 2 damage to…" */
-export const ruleText = ({ trigger, effect }: { trigger?: Trigger; effect: string }) =>
-  trigger ? `${TRIGGERS[trigger].name}: ${effect}` : "";
+/** As printed: "Drift", "Shell 2". */
+export const keywordName = (keyword: Keyword, value: number | string) =>
+  KEYWORDS[keyword].numbered ? `${KEYWORDS[keyword].name} ${value}` : KEYWORDS[keyword].name;
+
+export interface Term { name: string; meaning: string; }
+export const keywordTerm = (keyword: Keyword, value: number | string = "X"): Term =>
+  ({ name: keywordName(keyword, value), meaning: KEYWORDS[keyword].meaning.replace(/\bX\b/, String(value)) });
+
+/** Effects name keywords as {pin} or {boost:2}. */
+const IN_TEXT = /\{(\w+)(?::(\d+))?\}/g;
+
+/** An effect as players read it. `mark` can make its keywords stand out. */
+export const effectText = (effect: string, mark = (name: string) => name) =>
+  effect.replace(IN_TEXT, (_, keyword: Keyword, value) => mark(keywordName(keyword, value)));
+
+export const abilitiesOf = (card: Card) => Object.entries(card.abilities ?? {}) as [Ability, number][];
+
+/** Every keyword on a card with its number: its abilities, then those its text names. */
+export const keywordsOn = (card: Card): [Keyword, number][] => [
+  ...abilitiesOf(card),
+  ...[...card.effect.matchAll(IN_TEXT)].map(([, keyword, value]): [Keyword, number] => [keyword as Keyword, Number(value ?? 1)])
+    .filter(([keyword]) => !(keyword in (card.abilities ?? {}))),
+];
+
+/** What each keyword and trigger on a card means. */
+export const explain = (card: Card): Term[] => [
+  ...keywordsOn(card).map(([keyword, value]) => keywordTerm(keyword, value)),
+  ...(card.trigger ? [TRIGGERS[card.trigger]] : []),
+];
 
 const list: Card[] = [];
 
-/** Costs 1, 2, 4 and 6. The 2 and the 6 have the planet's keyword, the 4 an effect of its own. */
+/** Costs 1, 2, 4 and 6. The 2 and the 6 have the planet's ability, the 4 an effect of its own. */
 function monsters(planet: PlanetId, names: [string, string, string, string], trigger: Trigger, effect: string) {
   const costs = [1, 2, 4, 6];
   const powers = [2, 3, 5, 8];
   names.forEach((name, i) => {
-    const keyword = i === 1 || i === 3 ? PLANETS[planet].keyword : undefined;
-    const rule = keyword ? KEYWORDS[keyword] : i === 2 ? { trigger, effect } : { trigger: undefined, effect: "" };
+    const { ability, value } = PLANETS[planet];
     list.push({
-      id: `${planet}-m${costs[i]}`, name, century: 1, planet, type: "monster", cost: costs[i], power: powers[i], keyword,
+      id: `${planet}-m${costs[i]}`, name, century: 1, planet, type: "monster", cost: costs[i], power: powers[i],
       rarity: i === 3 ? "rare" : i === 1 ? "uncommon" : "common", aim: "table",
-      trigger: rule.trigger, effect: rule.effect,
+      abilities: i === 1 || i === 3 ? { [ability]: value } : undefined,
+      trigger: i === 2 ? trigger : undefined, effect: i === 2 ? effect : "",
     });
   });
 }
@@ -94,10 +133,10 @@ function trick(planet: PlanetId, cost: 2 | 3, name: string, aim: Aim, effect: st
 }
 
 function gear(planet: PlanetId, name: string) {
-  const { keyword } = PLANETS[planet];
+  const { ability, value } = PLANETS[planet];
   list.push({
-    id: `${planet}-g`, name, century: 1, planet, type: "gear", cost: 2, power: 2, keyword, rarity: "uncommon", aim: "ally",
-    trigger: "worn", effect: `This monster has +2 Power and ${KEYWORDS[keyword].name}.`,
+    id: `${planet}-g`, name, century: 1, planet, type: "gear", cost: 2, power: 2, abilities: { [ability]: value }, rarity: "uncommon", aim: "ally",
+    trigger: "worn", effect: `Gives +2 Power and {${ability}:${value}}.`,
   });
 }
 
@@ -108,24 +147,24 @@ gear("cindra", "Rocket Kettle");
 
 monsters("vitrix", ["Dewdrop", "Glass Ray", "Storm Jelly", "Tempest Whale"], "capturing", "Draw 1 card.");
 trick("vitrix", 2, "Cold Gust", "enemyOnMoon", "Send 1 enemy on a moon to its dock.", true);
-trick("vitrix", 3, "Second Wind", "ally", "Ready 1 of your monsters and your strongest other one that can't move.");
+trick("vitrix", 3, "Second Wind", "ally", "{ready} 1 of your monsters and your strongest other one that can't move.");
 list.push({
   id: "vitrix-star", name: "Dying Starlight", century: 1, planet: "vitrix", type: "trick", cost: 6, power: 0, rarity: "rare", aim: "table",
   trigger: "played", effect: "Destroy all monsters on the moons, yours too.",
 });
 gear("vitrix", "Drift Fins");
 
-monsters("mosshara", ["Sproutling", "Moss Snail", "Fern Stag", "Canopy Titan"], "capturing", "Give this monster +1 Power for good.");
+monsters("mosshara", ["Sproutling", "Moss Snail", "Fern Stag", "Canopy Titan"], "capturing", "Give this monster {boost:1}.");
 list.push({
   id: "mosshara-m4b", name: "Space Unicorn", century: 1, planet: "mosshara", type: "monster", cost: 4, power: 3, rarity: "uncommon", aim: "table",
   trigger: "moving", effect: "Draw 1 card.",
 });
-trick("mosshara", 2, "Rich Soil", "ally", "Give 1 of your monsters +2 Power for good.", true);
+trick("mosshara", 2, "Rich Soil", "ally", "Give 1 of your monsters {boost:2}.", true);
 trick("mosshara", 3, "Moonbloom", "table", "Flip 1 extra planet and gain its energy now.");
 gear("mosshara", "Vine Mantle");
 
 monsters("nocthra", ["Inkling", "Dusk Crab", "Night Owl", "Eclipse Tortoise"], "destroyed", "Draw 1 card.");
-trick("nocthra", 2, "Hush", "enemy", "Stop 1 enemy from moving on its next turn.");
+trick("nocthra", 2, "Hush", "enemy", "{pin} 1 enemy.");
 trick("nocthra", 3, "Long Shadow", "moon", "Give your monsters on 1 moon +2 Power until your next turn.", true);
 gear("nocthra", "Obsidian Shell");
 

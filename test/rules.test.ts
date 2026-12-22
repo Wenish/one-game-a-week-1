@@ -1,6 +1,6 @@
 import assert from "assert";
 import { nextAction } from "../src/shared/bot.js";
-import { CARDS, CENTURIES, PLANET_IDS, TRIGGERS, buildDeck, ruleText } from "../src/shared/cards.js";
+import { CARDS, CENTURIES, KEYWORDS, PLANET_IDS, TRIGGERS, abilitiesOf, buildDeck, effectText, explain, keywordsOn, type Keyword } from "../src/shared/cards.js";
 import { starterDeck } from "../src/shared/collection.js";
 import { DOCK, act, activeSeat, clash, createMatch, finishTurn, movesLeft, passThrough, powerOf, startTurn, whyNot, type Match } from "../src/shared/rules.js";
 
@@ -16,7 +16,7 @@ function table(): Match {
 function put(match: Match, owner: number, card: string, zone: number, extra = {}) {
   const id = match.nextId++;
   match.monsters.push({
-    id, owner, card, zone, order: id, bonus: 0, grown: 0, gear: "", damage: 0, tired: false, used: 0, hushed: false, ...extra,
+    id, owner, card, zone, order: id, bonus: 0, grown: 0, gear: "", damage: 0, tired: false, used: 0, pinned: false, ...extra,
   });
   return id;
 }
@@ -121,7 +121,7 @@ describe("rules", () => {
   it("applies keywords", () => {
     const match = table();
     act(match, 0, { type: "play", card: give(match, 0, "cindra-m2") });
-    assert.strictEqual(movesLeft(match.monsters[0]), 1, "Rush enters ready");
+    assert.strictEqual(movesLeft(match.monsters[0]), 1, "Ambush enters ready");
     act(match, 0, { type: "play", card: give(match, 0, "vitrix-m2") });
     assert.strictEqual(movesLeft(match.monsters[1]), 0, "others enter tired");
     const crab = put(match, 1, "nocthra-m2", 0);
@@ -135,12 +135,58 @@ describe("rules", () => {
     if (match.turn === 0) { assert.strictEqual(movesLeft(match.monsters.find((m) => m.card === "vitrix-m2")), 2, "Drift"); }
   });
 
-  it("writes every effect as a trigger, then what happens", () => {
-    const names = Object.values(TRIGGERS).map(({ name }) => name).join("|");
+  it("gives every card an effect with a trigger, keywords or neither, all of them explained", () => {
+    const used = new Set<Keyword>();
     for (const card of Object.values(CARDS)) {
-      if (card.type === "monster" && (card.cost === 1 || !card.planet)) { assert.strictEqual(card.trigger, undefined); continue; }
-      assert.match(ruleText(card), new RegExp(`^(${names}): [A-Z].*\\.$`), card.name);
+      assert.strictEqual(!!card.trigger, card.effect !== "", card.name);
+      if (card.type === "monster" && (card.cost === 1 || !card.planet)) { assert.deepStrictEqual(explain(card), [], card.name); continue; }
+      if (card.effect) { assert.match(effectText(card.effect), /^[A-Z][^{}]*\.$/, card.name); }
+      assert.ok(card.trigger || abilitiesOf(card).length, card.name);
+      for (const [keyword, value] of keywordsOn(card)) {
+        assert.ok(KEYWORDS[keyword], `${card.name}: ${keyword}`);
+        assert.ok(value > 0, card.name);
+        used.add(keyword);
+      }
+      for (const { meaning } of explain(card)) { assert.doesNotMatch(meaning, /\bX\b/, card.name); }
     }
+    assert.deepStrictEqual([...used].sort(), Object.keys(KEYWORDS).sort(), "no keyword without a card");
+  });
+
+  it("keeps the numbers printed on cards true", () => {
+    const match = table();
+    assert.strictEqual(effectText(CARDS["mosshara-t2"].effect), "Give 1 of your monsters Boost 2.");
+    const bean = put(match, 0, "cindra-m1", DOCK);
+    act(match, 0, { type: "play", card: give(match, 0, "mosshara-t2"), monster: bean });
+    act(match, 0, { type: "play", card: give(match, 0, "mosshara-t2"), monster: bean });
+    assert.strictEqual(powerOf(match, find(match, bean)), 6, "Boosts add up");
+  });
+
+  it("gives keywords from Gear, which don't add up with the monster's own", () => {
+    const match = table();
+    const ray = put(match, 0, "vitrix-m2", DOCK, { gear: "vitrix-g" });
+    assert.strictEqual(movesLeft(find(match, ray)), 2);
+    const crab = put(match, 1, "nocthra-m2", 0, { gear: "nocthra-g" });
+    assert.strictEqual(powerOf(match, find(match, crab)), 7, "3, +2 from Gear and one Shell 2");
+    act(match, 0, { type: "play", card: give(match, 0, "vitrix-m1") });
+    const dewdrop = match.monsters.at(-1).id;
+    assert.strictEqual(movesLeft(find(match, dewdrop)), 0);
+    const events = act(match, 0, { type: "play", card: give(match, 0, "cindra-g"), monster: dewdrop });
+    assert.strictEqual(movesLeft(find(match, dewdrop)), 1);
+    assert.deepStrictEqual(events.at(-1), { type: "trigger", monster: dewdrop, trigger: "played", ability: "ambush" });
+  });
+
+  it("pins a monster until its owner's turn is over, and Ready doesn't undo it", () => {
+    const match = table();
+    const bean = put(match, 1, "cindra-m1", DOCK);
+    act(match, 0, { type: "play", card: give(match, 0, "nocthra-t2"), monster: bean });
+    finishTurn(match);
+    startTurn(match);
+    match.sides[1].energy = 9;
+    assert.match(whyNot(match, 1, { type: "move", monster: bean, to: 0 }), /Pinned/);
+    act(match, 1, { type: "play", card: give(match, 1, "vitrix-t3"), monster: bean });
+    assert.strictEqual(movesLeft(find(match, bean)), 0);
+    finishTurn(match);
+    assert.strictEqual(find(match, bean).pinned, false);
   });
 
   it("fires attacking as the monster moves in, before anyone can respond", () => {

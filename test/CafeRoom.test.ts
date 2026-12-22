@@ -70,7 +70,7 @@ describe("CafeRoom", () => {
     const { room, clients } = await seatTwo();
     const { match } = room;
     const { turn } = match;
-    const monster = { zone: -1, bonus: 0, grown: 0, gear: "", damage: 0, tired: false, used: 0, hushed: false };
+    const monster = { zone: -1, bonus: 0, grown: 0, gear: "", damage: 0, tired: false, used: 0, pinned: false };
     match.monsters.push(
       { ...monster, id: 901, owner: turn, card: "cindra-m4", order: 901 },
       { ...monster, id: 902, owner: 1 - turn, card: "nocthra-m1", order: 902, zone: 0, bonus: 2 },

@@ -1,13 +1,24 @@
 import { Container, Graphics, Rectangle, type Text } from "pixi.js";
-import { CARDS, CENTURIES, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, ruleText, type Card, type Century, type PlanetId } from "../shared/cards.js";
+import { CARDS, CENTURIES, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, keywordTerm, keywordsOn, type Card, type Century, type Keyword, type PlanetId, type Term, type Trigger } from "../shared/cards.js";
 import { CARD_PRICE, COPIES, DECK_MAX, DECK_MIN, autoDeck, copiesIn, freshProfile, mainPlanets, planetsOf, whyNotAdd, whyNotDeck, type OwnProfile } from "../shared/collection.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt, type CardView } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
-import { COLORS, label } from "./theme.js";
+import { COLORS, explainText, label, termTags } from "./theme.js";
 import { Button } from "./widgets.js";
 
-type Tab = "mine" | "cafe" | PlanetId;
-const TABS: Tab[] = ["mine", ...PLANET_IDS, "cafe"];
+type CardTab = "mine" | "cafe" | PlanetId;
+type Tab = CardTab | "words";
+const TABS: CardTab[] = ["mine", ...PLANET_IDS, "cafe"];
+/** What the glossary lists, each with a card that has it: every keyword, then when effects happen. */
+const GLOSSARY: { term: Term; example: Card; keyword: boolean }[] = [
+  ...(Object.keys(KEYWORDS) as Keyword[]).map((id) => ({
+    term: keywordTerm(id), keyword: true, example: Object.values(CARDS).find((card) => keywordsOn(card).some(([keyword]) => keyword === id)),
+  })),
+  ...(Object.keys(TRIGGERS) as Trigger[]).map((id) => ({
+    term: TRIGGERS[id], keyword: false, example: Object.values(CARDS).find((card) => card.trigger === id),
+  })),
+].filter(({ example }) => example);
+const NAME_WIDTH = 132;
 const EDGE = 24;
 const SIDE = 276;
 const BIG = 0.72;
@@ -50,7 +61,7 @@ function createChip(text: string, color: number, onPick: () => void, icon?: (g: 
   };
 }
 
-function tabIcon(tab: Tab) {
+function tabIcon(tab: CardTab) {
   return (g: Graphics) => {
     if (tab === "mine") {
       g.roundRect(-9, -9, 12, 17, 3).fill(0x1f8f86).roundRect(-3, -7, 12, 17, 3).fill(COLORS.teal);
@@ -73,6 +84,7 @@ export interface DeckActions {
 
 /**
  * Your deck and your collection: the cards of each planet and the café, with how many you own, filtered by century.
+ * It has the glossary of keywords too.
  * On the café floor you build your deck here. During a match, or while watching one, it's only for reading.
  */
 export function createDeckView(art: CardArt, actions: DeckActions) {
@@ -89,12 +101,46 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   const empty = label("No cards from this century here yet", 20, { fill: COLORS.muted });
   empty.anchor.set(0.5);
   const grid = new Container();
+  const glossary = new Container();
+  const words = GLOSSARY.map(({ term, example, keyword }) => {
+    const row = new Container({ eventMode: "static", cursor: "pointer" });
+    const back = new Graphics();
+    const name = label(term.name, 17, { fontWeight: "800", fill: keyword ? COLORS.text : COLORS.lamp });
+    name.anchor.set(0, 0.5);
+    const text = label(term.meaning, 16, { fontWeight: "600", wordWrap: true, lineHeight: 21 });
+    text.anchor.set(0, 0.5);
+    row.addChild(back, name, text);
+    let width = 0, height = 0;
+    function redraw() {
+      back.clear().roundRect(0, 0, width, height, 14).fill({ color: selected === example.id && reading === row ? 0x3a2c50 : 0x2a2040, alpha: 0.9 });
+      if (keyword) { back.roundRect(8, height / 2 - 16, name.width + 24, 32, 11).fill(0x4a3a63).stroke({ width: 2, color: COLORS.lamp }); }
+    }
+    const show = () => { reading = row; read(example.id); for (const word of words) { word.redraw(); } };
+    row.on("pointerover", show);
+    row.on("pointertap", show);
+    glossary.addChild(row);
+    return {
+      row, keyword, show, redraw,
+      /** Returns how tall it is. */
+      place(x: number, y: number, w: number) {
+        width = w;
+        text.style.wordWrapWidth = w - NAME_WIDTH - 14;
+        height = Math.max(44, text.height + 14);
+        row.position.set(x, y);
+        name.position.set(keyword ? 20 : 12, height / 2);
+        text.position.set(NAME_WIDTH, height / 2);
+        redraw();
+        return height;
+      },
+    };
+  });
+  let reading: Container = null;
 
   // the card you're reading
   const big = art.view();
   big.scale.set(BIG);
   const facts = label("", 16, { fill: COLORS.lamp, fontWeight: "800", wordWrap: true, wordWrapWidth: SIDE });
-  const meaning = label("", 15, { fontWeight: "600", wordWrap: true, wordWrapWidth: SIDE, lineHeight: 20 });
+  const meaning = label("", 15, { fontWeight: "600", wordWrap: true, wordWrapWidth: SIDE, lineHeight: 20, tagStyles: termTags(COLORS.lamp) });
   const status = label("", 18, { fontWeight: "800" });
   status.anchor.set(0.5);
   // changing the deck
@@ -137,11 +183,12 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     chip: createChip(id === "mine" ? "Your deck" : id === "cafe" ? "Café" : PLANETS[id].name,
       id === "mine" ? COLORS.teal : id === "cafe" ? COLORS.lamp : PLANETS[id].color, () => open(id), tabIcon(id)),
   }));
+  const wordsChip = createChip("Keywords", COLORS.lamp, () => open("words"));
   const centuries = [null, ...CENTURIES].map((id) => ({
     id,
     chip: createChip(id === null ? "All" : id.name, COLORS.lamp, () => { century = id?.id ?? null; fill(); }),
   }));
-  page.addChild(back, ...tabs.map(({ chip }) => chip.root), title, summary, centuryName, ...centuries.map(({ chip }) => chip.root), empty, grid, big, facts, meaning, status, tools, refusal, done);
+  page.addChild(back, ...tabs.map(({ chip }) => chip.root), title, summary, centuryName, ...centuries.map(({ chip }) => chip.root), wordsChip.root, empty, grid, glossary, big, facts, meaning, status, tools, refusal, done);
   root.addChild(dim, page);
 
   const deck = () => playing ?? draft;
@@ -173,7 +220,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
 
   /** Shows the cards of the open tab. */
   function fill() {
-    const all = tab === "mine" ? [...new Set(deck())].map((id) => CARDS[id])
+    const all = tab === "words" ? [] : tab === "mine" ? [...new Set(deck())].map((id) => CARDS[id])
       : Object.values(CARDS).filter((card) => (tab === "cafe" ? !card.planet : card.planet === tab));
     const list = sorted(all.filter((card) => century === null || card.century === century));
     for (const { node } of cards) { node.destroy({ children: true }); }
@@ -195,13 +242,15 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       grid.addChild(node);
       return entry;
     });
-    empty.visible = list.length === 0;
+    glossary.visible = tab === "words";
+    empty.visible = list.length === 0 && tab !== "words";
     empty.text = tab === "mine" && deck().length === 0 ? (profile.starter ? "An empty deck. Add cards from the other tabs" : "Your free starter deck is waiting at the cashier") : "No cards from this century here yet";
-    title.style.fill = tab === "cafe" ? COLORS.lamp : tab === "mine" ? COLORS.teal : PLANETS[tab].color;
+    title.style.fill = tab === "cafe" || tab === "words" ? COLORS.lamp : tab === "mine" ? COLORS.teal : PLANETS[tab].color;
     for (const { id, chip } of tabs) { chip.set(id === tab); }
+    wordsChip.set(tab === "words");
     for (const { id, chip } of centuries) { chip.set((id?.id ?? null) === century); }
-    if (!list.some((card) => card.id === pinned)) { pinned = list[0]?.id ?? ""; }
-    read(pinned);
+    if (tab === "words") { words[0].show(); } else if (!list.some((card) => card.id === pinned)) { pinned = list[0]?.id ?? ""; }
+    if (tab !== "words") { read(pinned); }
     refresh();
     layout(size.width, size.height);
   }
@@ -216,6 +265,10 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       summary.text = all.length === 0 ? "" : !playing && all.length < DECK_MIN ? `${plural(DECK_MIN - all.length, "card")} to go. A deck has ${DECK_MIN} to ${DECK_MAX}`
         : [...(playing ? [plural(all.length, "card")] : []), plural(total("monster"), "monster"), plural(total("trick"), "Trick"), `${total("gear")} Gear`, ...(pile !== null ? [`${pile} left to draw`] : [])].join(" · ");
       summary.style.fill = !playing && all.length > 0 && all.length < DECK_MIN ? COLORS.danger : COLORS.muted;
+    } else if (tab === "words") {
+      title.text = "Keywords";
+      summary.text = "X is the number on the card";
+      summary.style.fill = COLORS.muted;
     } else {
       const here = Object.values(CARDS).filter((card) => (tab === "cafe" ? !card.planet : card.planet === tab));
       title.text = tab === "cafe" ? "Café cards" : PLANETS[tab].name;
@@ -231,7 +284,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       sprite.tint = tab !== "mine" && !own ? 0x6a6078 : 0xffffff;
     }
 
-    tools.visible = editable && profile.starter;
+    tools.visible = editable && profile.starter && tab !== "words";
     const card = CARDS[selected];
     const own = card ? profile.cards[selected] ?? 0 : 0;
     less.visible = more.visible = amount.visible = !!card;
@@ -255,10 +308,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     big.show(id);
     const rarity = card.rarity[0].toUpperCase() + card.rarity.slice(1);
     facts.text = `${rarity} · ${CENTURIES.find((c) => c.id === card.century).name}`;
-    const lines = card.trigger ? [`${TRIGGERS[card.trigger].name}: ${TRIGGERS[card.trigger].meaning}`] : ["No effect, just Power."];
-    if (card.type === "gear") { lines.push(`${KEYWORDS[card.keyword].name}. ${ruleText(KEYWORDS[card.keyword])}`); }
-    if (card.showdown) { lines.push("Can also be played in a showdown."); }
-    meaning.text = lines.join("\n");
+    meaning.text = explainText(card) || "No effect, just Power.";
     refresh();
   }
 
@@ -289,6 +339,9 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       x -= 8;
     }
     centuryName.position.set(x - 4, y + (narrow ? 18 : 28));
+    for (const each of [centuryName, ...centuries.map(({ chip }) => chip.root)]) { each.visible = tab !== "words"; }
+    centuryName.visible &&= !narrow || area > 400;
+    if (narrow) { wordsChip.place(EDGE, y, 110); } else { wordsChip.place(tab === "words" ? EDGE + area - 110 : x - centuryName.width - 134, y + 10, 110); }
     y += narrow ? 52 : 74;
 
     // as large as the cards can be with all of them in view
@@ -305,6 +358,24 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     grid.position.set(EDGE + (area - columns * stepX + gap) / 2 + (CARD_WIDTH * scale) / 2, y + (CARD_HEIGHT * scale) / 2);
     cards.forEach(({ node }, i) => node.position.set(((i % columns) * stepX) / scale, (Math.floor(i / columns) * stepY) / scale));
     empty.position.set(EDGE + area / 2, y + room / 2);
+
+    if (tab === "words") {
+      // two columns where they fit, and smaller on phones, which show no card here
+      big.visible = facts.visible = meaning.visible = !narrow;
+      const tall = height - EDGE - (narrow ? 58 + 44 : 0) - y;
+      const split = area > 640;
+      for (let s = 1; s > 0.5; s -= 0.05) {
+        const columnWidth = split ? (area / s - 16) / 2 : area / s;
+        const ends = [0, 0];
+        for (const word of words) {
+          const column = split && !word.keyword ? 1 : 0;
+          ends[column] += word.place(column * (columnWidth + 16), ends[column], columnWidth) + 6;
+        }
+        glossary.scale.set(s);
+        glossary.position.set(EDGE, y);
+        if (Math.max(...ends) * s <= tall) { break; }
+      }
+    }
 
     const left = narrow ? EDGE : width - EDGE - SIDE;
     const top = narrow ? bottom + EDGE : 20;
@@ -351,7 +422,10 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     },
     hide,
     /** The next tab to the left or right. */
-    turn(by: number) { open(TABS[(TABS.indexOf(tab) + by + TABS.length) % TABS.length]); },
+    turn(by: number) {
+      const all: Tab[] = [...TABS, "words"];
+      open(all[(all.indexOf(tab) + by + all.length) % all.length]);
+    },
     /** Whose turn it is, so reading during a match doesn't cost you yours. */
     setStatus(text: string, color: number) {
       status.text = text;

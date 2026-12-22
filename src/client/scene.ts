@@ -243,7 +243,7 @@ export async function createScene() {
     const breathe = 1 + Math.sin(time * 2.2 + piece.phase) * (m.tired ? 0.015 : 0.035);
     const squash = Math.max(-0.25, Math.min(0.3, piece.push * 1.6));
     const size = piece.height * pop * (0.3 + 0.7 * piece.born);
-    model.scale.set(size * (1 + squash * 0.6), size * breathe * (m.tired || m.hushed ? 0.86 : 1) * (1 - squash), size);
+    model.scale.set(size * (1 + squash * 0.6), size * breathe * (m.tired || m.pinned ? 0.86 : 1) * (1 - squash), size);
     // away from the enemy is up the z axis for your side, down for theirs
     const back = near(m.owner) * (piece.push - reach(piece.lunge));
     const leap = piece.lunge > DASH ? Math.max(0, reach(piece.lunge)) * 0.3 : 0;

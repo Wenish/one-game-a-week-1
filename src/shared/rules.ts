@@ -1,5 +1,5 @@
-import { CARDS, CHEAPEST_RESPONSE, KEYWORDS, type Keyword, type PlanetId, type Trigger } from "./cards.js";
-import { GROW_MAX, HOLD_CAP, LAST_ROUND, LOOK_CARDS, MOONS, MOON_SLOTS, OPENING_HAND, PLANET_PILE, WIN_SCORE } from "./constants.js";
+import { CARDS, CHEAPEST_RESPONSE, type Ability, type PlanetId, type Trigger } from "./cards.js";
+import { HOLD_CAP, LAST_ROUND, LOOK_CARDS, MOONS, MOON_SLOTS, OPENING_HAND, PLANET_PILE, WIN_SCORE } from "./constants.js";
 
 export type Seat = 0 | 1;
 /** Where a monster stands: its owner's dock, or a moon's index (0 is the left one). */
@@ -23,7 +23,7 @@ export interface Monster {
   /** Moves made this turn. */
   used: number;
   /** Can't move until its owner's turn ends. */
-  hushed: boolean;
+  pinned: boolean;
 }
 
 export interface Side {
@@ -98,7 +98,8 @@ export type Action =
 /** Things that happened, for the client to show. The state already has the results. */
 export type GameEvent =
   | { type: "play"; seat: number; card: string; monster?: number; moon?: number }
-  | { type: "trigger"; monster: number; trigger: Trigger }
+  /** `ability` when it was a keyword's doing, not the card's own effect. */
+  | { type: "trigger"; monster: number; trigger: Trigger; ability?: Ability }
   | { type: "damage"; monster: number; amount: number }
   | { type: "showdown"; moon: number }
   /** A Trick left the chain. `fizzled` when its target was gone. */
@@ -136,22 +137,23 @@ export function createMatch(planets: PlanetId[][], decks: string[][], first: num
   return match;
 }
 
-export const hasKeyword = (m: Monster, keyword: Keyword) =>
-  CARDS[m.card].keyword === keyword || (m.gear !== "" && CARDS[m.gear].keyword === keyword);
+/** The number of a monster's ability, 0 without it. Its own and its Gear's don't add up: the higher one counts. */
+export const abilityOf = (m: Monster, ability: Ability) =>
+  Math.max(CARDS[m.card].abilities?.[ability] ?? 0, m.gear ? CARDS[m.gear].abilities?.[ability] ?? 0 : 0);
 
 export function powerOf(match: Match, m: Monster): number {
   let power = CARDS[m.card].power + m.bonus + m.grown;
   if (m.gear) { power += CARDS[m.gear].power; }
   if (m.zone !== DOCK) {
-    if (match.turn !== m.owner && hasKeyword(m, "shell")) { power += 2; }
+    if (match.turn !== m.owner) { power += abilityOf(m, "shell"); }
     if (match.moons[m.zone].shadow & (1 << m.owner)) { power += 2; }
   }
   return power;
 }
 
 export function movesLeft(m: Monster): number {
-  if (m.tired || m.hushed) { return 0; }
-  return Math.max(0, (hasKeyword(m, "drift") ? 2 : 1) - m.used);
+  if (m.tired || m.pinned) { return 0; }
+  return Math.max(0, 1 + abilityOf(m, "drift") - m.used);
 }
 
 export const at = (match: Match, zone: number, seat: number) =>
@@ -192,7 +194,7 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
     if (showdown && seat !== match.turn) { return "Defenders can't move in a showdown"; }
     if (showdown && !showdown.opening) { return "It's too late to join this showdown"; }
     if (showdown && action.to !== showdown.moon) { return "Finish the showdown first"; }
-    if (m.hushed) { return "Hushed: it can't move this turn"; }
+    if (m.pinned) { return "Pinned: it can't move this turn"; }
     if (m.tired) { return "It just arrived. It can move next turn"; }
     if (movesLeft(m) === 0) { return "It already moved this turn"; }
     if (m.zone === action.to) { return "It's already there"; }
@@ -219,7 +221,7 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
     if (!m || (m.owner === seat) !== mine) { return mine ? "Drop it on one of your monsters" : "Drop it on an enemy monster"; }
     if (card.aim === "enemyOnMoon" && m.zone === DOCK) { return "Pick an enemy on a moon"; }
     if (card.type === "gear" && m.gear) { return "It already wears Gear"; }
-    if (card.id === "nocthra-t2" && m.hushed) { return "It's already hushed"; }
+    if (card.id === "nocthra-t2" && m.pinned) { return "It's already pinned"; }
   } else if (card.id === "mosshara-t3" && side.flipped >= PLANET_PILE) {
     return "All your planets are already flipped";
   } else if (card.id === "cafe-t1" && side.deck.length === 0) {
@@ -233,6 +235,11 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
 /** Returns false when there was nothing to do, so players aren't told about it. */
 type MonsterEffect = (match: Match, self: Monster, events: GameEvent[]) => boolean;
 
+// What the keywords in card texts do
+const boost = (m: Monster, amount: number) => { m.bonus += amount; };
+const pin = (m: Monster) => { m.pinned = true; };
+const ready = (m: Monster) => { m.tired = false; m.used = 0; };
+
 /** What monsters do when their card's trigger fires. */
 const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
   "cindra-m4": (match, self, events) => {
@@ -242,35 +249,49 @@ const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
     return true;
   },
   "vitrix-m4": (match, self) => draw(match, self.owner),
-  "mosshara-m4": (_match, self) => { self.bonus++; return true; },
+  "mosshara-m4": (_match, self) => { boost(self, 1); return true; },
   "mosshara-m4b": (match, self) => draw(match, self.owner),
   "nocthra-m4": (match, self) => draw(match, self.owner),
 };
 
-/** Drift and Shell last, so `movesLeft` and `powerOf` handle them. */
-const KEYWORD_EFFECTS: Partial<Record<Keyword, MonsterEffect>> = {
-  rush: (_match, self) => { self.tired = false; return true; },
-  grow: (_match, self) => {
-    if (self.grown >= GROW_MAX) { return false; }
-    self.grown++;
-    return true;
+/** Abilities that happen at a moment. Drift and Shell last, so `movesLeft` and `powerOf` handle them. */
+const ABILITY_EFFECTS: { ability: Ability; trigger: Trigger; run: (self: Monster, value: number) => boolean }[] = [
+  {
+    ability: "ambush", trigger: "played",
+    run: (self) => {
+      if (!self.tired) { return false; }
+      self.tired = false;
+      return true;
+    },
   },
-};
+  {
+    ability: "grow", trigger: "turnStart",
+    run: (self, value) => {
+      if (self.grown >= value) { return false; }
+      self.grown++;
+      return true;
+    },
+  },
+];
 
 function hit(m: Monster, amount: number, events: GameEvent[]) {
   m.damage += amount;
   events.push({ type: "damage", monster: m.id, amount });
 }
 
-/** Runs everything a monster does at this moment: its card's own effect, and its keywords, from Gear too. */
+/** Runs everything a monster does at this moment: its card's own effect, and its abilities, from Gear too. */
 function fire(match: Match, trigger: Trigger, self: Monster, events: GameEvent[]) {
-  const effects: MonsterEffect[] = [];
-  if (CARDS[self.card].trigger === trigger && MONSTER_EFFECTS[self.card]) { effects.push(MONSTER_EFFECTS[self.card]); }
-  for (const [keyword, effect] of Object.entries(KEYWORD_EFFECTS) as [Keyword, MonsterEffect][]) {
-    if (KEYWORDS[keyword].trigger === trigger && hasKeyword(self, keyword)) { effects.push(effect); }
+  if (CARDS[self.card].trigger === trigger && MONSTER_EFFECTS[self.card]?.(match, self, events)) {
+    events.push({ type: "trigger", monster: self.id, trigger });
   }
-  const worked = effects.map((effect) => effect(match, self, events));
-  if (worked.includes(true)) { events.push({ type: "trigger", monster: self.id, trigger }); }
+  fireAbilities(trigger, self, events);
+}
+
+function fireAbilities(trigger: Trigger, self: Monster, events: GameEvent[]) {
+  for (const { ability, trigger: when, run } of ABILITY_EFFECTS) {
+    const value = abilityOf(self, ability);
+    if (when === trigger && value > 0 && run(self, value)) { events.push({ type: "trigger", monster: self.id, trigger, ability }); }
+  }
 }
 
 /** Removes what died, and frees moons nobody of the holder's stands on. */
@@ -306,10 +327,10 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
   "vitrix-t2": (match, _seat, target) => sendTo(match, target, DOCK),
   "vitrix-t3": (match, seat, target) => {
     const second = match.monsters
-      .filter((m) => m.owner === seat && m !== target && !m.hushed && movesLeft(m) === 0)
+      .filter((m) => m.owner === seat && m !== target && !m.pinned && movesLeft(m) === 0)
       .sort((a, b) => powerOf(match, b) - powerOf(match, a))[0];
     for (const m of [target, second]) {
-      if (m) { m.tired = false; m.used = 0; }
+      if (m) { ready(m); }
     }
   },
   "vitrix-star": (match, _seat, _target, _moon, events) => {
@@ -317,12 +338,12 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
       if (m.zone !== DOCK) { hit(m, powerOf(match, m) - m.damage, events); }
     }
   },
-  "mosshara-t2": (_match, _seat, target) => { target.bonus += 2; },
+  "mosshara-t2": (_match, _seat, target) => boost(target, 2),
   "mosshara-t3": (match, seat) => {
     match.sides[seat].flipped++;
     match.sides[seat].energy++;
   },
-  "nocthra-t2": (_match, _seat, target) => { target.hushed = true; },
+  "nocthra-t2": (_match, _seat, target) => pin(target),
   "cafe-t1": (match, seat) => {
     const { deck, looking } = match.sides[seat];
     while (looking.length < LOOK_CARDS && deck.length > 0) { looking.push({ id: match.nextId++, card: deck.pop() }); }
@@ -400,7 +421,7 @@ export function act(match: Match, seat: number, action: Action): GameEvent[] {
       const monsterId = match.nextId++;
       const monster: Monster = {
         id: monsterId, owner: seat, card: id, zone: DOCK, order: monsterId, bonus: 0, grown: 0, gear: "",
-        damage: 0, tired: true, used: 0, hushed: false,
+        damage: 0, tired: true, used: 0, pinned: false,
       };
       match.monsters.push(monster);
       events.push({ type: "play", seat, card: id, monster: monsterId });
@@ -409,7 +430,7 @@ export function act(match: Match, seat: number, action: Action): GameEvent[] {
       events.push({ type: "play", seat, card: id, monster: target?.id, moon: action.moon });
       if (card.type === "gear") {
         target.gear = id;
-        if (KEYWORDS[card.keyword].trigger === "played") { fire(match, "played", target, events); }
+        fireAbilities("played", target, events);
       } else {
         const { showdown } = match;
         if (showdown) {
@@ -480,7 +501,7 @@ export function finishTurn(match: Match): GameEvent[] {
   });
   for (const m of match.monsters) {
     m.damage = 0;
-    if (m.owner === seat) { m.hushed = false; }
+    if (m.owner === seat) { m.pinned = false; }
   }
   if (match.winner === -1 && match.round >= LAST_ROUND && seat !== match.first) {
     // A 7-7 standoff with a moon each is safe for both to sit on forever, so Power on the moons breaks ties.

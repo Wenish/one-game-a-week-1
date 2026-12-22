@@ -3,10 +3,10 @@ import { Container, Graphics, Point, Rectangle, Sprite, type Text } from "pixi.j
 import type { default as server } from "../app.config.js";
 import type { CafeState } from "../rooms/schema/CafeState.js";
 import type { LobbyState } from "../rooms/schema/LobbyState.js";
-import { CARDS, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, ruleText, type PlanetId } from "../shared/cards.js";
+import { CARDS, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, abilitiesOf, keywordTerm, type PlanetId } from "../shared/cards.js";
 import { MOONS } from "../shared/constants.js";
 import {
-  DOCK, at, hasKeyword, movesLeft, powerOf, totalPower, activeSeat, whyNot, whyNotCard,
+  DOCK, at, movesLeft, powerOf, totalPower, activeSeat, whyNot, whyNotCard,
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
 import { STAMPS, type OwnProfile, type Pull, type Reward } from "../shared/collection.js";
@@ -25,7 +25,7 @@ import type { Target } from "./lobby.js";
 import { createMenu } from "./menu.js";
 import { createScene } from "./scene.js";
 import { createShowdownPanel } from "./showdown.js";
-import { ALARM_SECONDS, COLORS, label, sideColor } from "./theme.js";
+import { ALARM_SECONDS, COLORS, label, sideColor, explainText, termTags } from "./theme.js";
 import { createTooltip } from "./widgets.js";
 
 const client = new ColyseusSDK<typeof server>(endpoint);
@@ -106,7 +106,7 @@ async function main() {
   /** Next to an enlarged card: what its trigger and keyword mean. */
   const terms = new Container({ eventMode: "none", visible: false });
   const termsBack = new Graphics();
-  const termsText = label("", 16, { fontWeight: "600", wordWrap: true, wordWrapWidth: 220, lineHeight: 21 });
+  const termsText = label("", 16, { fontWeight: "600", wordWrap: true, wordWrapWidth: 220, lineHeight: 21, tagStyles: termTags(COLORS.lamp) });
   termsText.position.set(14, 11);
   terms.addChild(termsBack, termsText);
   const shown = art.view();
@@ -748,7 +748,7 @@ async function main() {
       scene.lunge(match, event.moon);
     } else if (event.type === "trigger") {
       if (event.trigger === "attacking") { scene.jab(event.monster); }
-      float(TRIGGERS[event.trigger].name, scene.pieceOnScreen(event.monster, 1.6), COLORS.lamp, 22);
+      float((event.ability ? KEYWORDS[event.ability] : TRIGGERS[event.trigger]).name, scene.pieceOnScreen(event.monster, 1.6), COLORS.lamp, 22);
     } else if (event.type === "damage") {
       showDamage(event.monster, event.amount);
     } else if (event.type === "capture") {
@@ -808,7 +808,7 @@ async function main() {
       const power = powerOf(match, m);
       entry.text.text = String(power - m.damage);
       entry.text.style.fill = m.damage > 0 ? COLORS.danger : power > CARDS[m.card].power ? 0xa8f0a0 : COLORS.text;
-      entry.note.text = m.hushed ? "hushed" : m.tired ? "zzz" : "";
+      entry.note.text = m.pinned ? "pinned" : m.tired ? "zzz" : "";
     }
     match.moons.forEach((moon, i) => {
       const { root, back, text } = moonLabels[i];
@@ -828,13 +828,14 @@ async function main() {
   function describe(m: Monster): string {
     const notes: string[] = [];
     if (m.gear) { notes.push(`Wears ${CARDS[m.gear].name}: +${CARDS[m.gear].power} Power`); }
-    if (m.grown) { notes.push(`Grown +${m.grown}`); }
-    if (m.bonus) { notes.push(`For good +${m.bonus}`); }
+    if (m.grown) { notes.push(`Grow: +${m.grown} so far`); }
+    if (m.bonus) { notes.push(`Boost: +${m.bonus}`); }
     if (m.zone !== DOCK && match.moons[m.zone].shadow & (1 << m.owner)) { notes.push("Long Shadow +2"); }
-    for (const keyword of ["rush", "drift", "grow", "shell"] as const) {
-      if (m.gear && CARDS[m.gear].keyword === keyword && hasKeyword(m, keyword)) { notes.push(`${KEYWORDS[keyword].name}. ${ruleText(KEYWORDS[keyword])}`); }
+    for (const [ability, value] of m.gear ? abilitiesOf(CARDS[m.gear]) : []) {
+      const { name, meaning } = keywordTerm(ability, value);
+      notes.push(`${name}: ${meaning}`);
     }
-    if (m.hushed) { notes.push("Hushed: can't move on its next turn"); }
+    if (m.pinned) { notes.push("Pinned: can't move on its next turn"); }
     else if (m.owner === seat && match.turn === seat && !match.showdown) {
       notes.push(m.tired ? "Just arrived. Ready next turn" : movesLeft(m) > 0 ? "Ready to move" : "Already moved");
     }
@@ -1093,13 +1094,9 @@ async function main() {
 
   function placeTerms(id: string | null, left: number, right: number, bottom: number, note = "") {
     const card = id !== null && CARDS[id];
-    const explained = !!card && card.trigger !== undefined && card.trigger !== "always";
-    terms.visible = explained || note !== "";
+    const text = [note, card ? explainText(card) : ""].filter(Boolean).join("\n");
+    terms.visible = text !== "";
     if (!terms.visible) { return; }
-    const lines = note ? [note] : [];
-    if (explained) { lines.push(`${TRIGGERS[card.trigger].name}: ${TRIGGERS[card.trigger].meaning}`); }
-    if (card.type === "gear") { lines.push(`${KEYWORDS[card.keyword].name}. ${ruleText(KEYWORDS[card.keyword])}`); }
-    const text = lines.join("\n");
     if (termsText.text !== text) {
       termsText.text = text;
       termsBack.clear().roundRect(0, 0, 248, termsText.height + 22, 14).fill({ color: COLORS.panel, alpha: 0.97 }).stroke({ width: 2, color: COLORS.line });

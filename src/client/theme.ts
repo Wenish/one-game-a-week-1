@@ -1,4 +1,5 @@
 import { Text, type TextStyleOptions } from "pixi.js";
+import { explain, type Card } from "../shared/cards.js";
 
 export const COLORS = {
   space: 0x0b1026, table: 0x3a2a3f, lamp: 0xffb866, pink: 0xff5fa2, teal: 0x3de0d0, text: 0xfff3e0,
@@ -19,3 +20,12 @@ export function label(text: string, size: number, options: TextStyleOptions = {}
     style: { fontFamily: FONT, fontSize: size, fontWeight: "700", fill: COLORS.text, ...options },
   });
 }
+
+/** Style option for texts with keywords in them, marked with `term()`. */
+export const termTags = (fill: number) => ({ k: { fill, fontWeight: "800" as const } });
+export const term = (name: string) => `<k>${name}</k>`;
+/** What everything on a card means, a line each. Needs `termTags`. */
+export const explainText = (card: Card) => [
+  ...explain(card).map(({ name, meaning }) => `${term(`${name}:`)} ${meaning}`),
+  ...(card.showdown ? [`${term("Showdown:")} Can also be played in a showdown, on either player's turn.`] : []),
+].join("\n");

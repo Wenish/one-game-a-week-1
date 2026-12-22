@@ -12,7 +12,7 @@ export const MonsterState = schema({
   damage: t.uint8(),
   tired: t.boolean(),
   used: t.uint8(),
-  hushed: t.boolean(),
+  pinned: t.boolean(),
 }, "MonsterState");
 export type MonsterState = SchemaType<typeof MonsterState>;
 

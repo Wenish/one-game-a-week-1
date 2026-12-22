@@ -45,7 +45,7 @@ The first version is built. "Later" lists what isn't yet.
 
 **Deck browser** (asked for by endel): the Deck button in the café and in a match, or Browse cards at the cashier.
 - **Building:** click a card, then − and + change how many are in the deck. It's saved whenever it can be played; until then you play with the last one. "Build it for me" makes a good deck of your planets from what you own. Clear it first to switch planets. In a match it's only for reading.
-- Tabs: your deck, each planet and the café cards. Cards are sorted by cost, all in view, with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its trigger means.
+- Tabs: your deck, each planet and the café cards. Cards are sorted by cost, all in view, with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean. **Keywords** opens the glossary (see Cards).
 - **Century** is the edition a card came out in. Every card has one, and the browser filters by it. All cards so far are 1st century.
 - In a match it shows how many cards are left to draw (never which) and whose move it is, with the clock. It closes when you have to pick a card or the match ends.
 - Left and Right change tabs. Enter, Space or Escape close it.
@@ -90,30 +90,46 @@ Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8),
 
 Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster costing 4 with 3 Power that draws a card whenever it moves. It shares the 4-cost place with Fern Stag, one copy of each.
 
-Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare Trick costing 6 that destroys all monsters on both moons, your own too. The docks are safe, "When destroyed" still fires, and it can't be played in a showdown. Keep a ready monster in the dock and you can take an empty moon in the same turn.
+Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare Trick costing 6 that destroys all monsters on both moons, your own too. The docks are safe, "On Death" still fires, and it can't be played in a showdown. Keep a ready monster in the dock and you can take an empty moon in the same turn.
 
 | Planet | Inspired by | Keyword | 2-cost Trick | 3-cost Trick |
 |---|---|---|---|---|
-| Cindra, red | 55 Cancri e | Rush: enters ready | 3 damage to an enemy monster | 2 damage to all enemies on a moon |
-| Vitrix, blue | HD 189733 b | Drift: moves twice | Send an enemy to its dock | Ready two monsters: the one you pick and your strongest other one that can't move |
-| Mosshara, green | K2-18 b | Grow: +1 Power each turn, up to +3 | +2 Power permanently | Flip an extra planet, with its energy right away |
-| Nocthra, violet | TrES-2 b | Shell: +2 Power on a moon during the enemy's turn | Enemy can't move next turn | Your monsters on a moon get +2 Power each until your next turn |
+| Cindra, red | 55 Cancri e | Ambush | 3 damage to an enemy monster | 2 damage to all enemies on a moon |
+| Vitrix, blue | HD 189733 b | Drift | Send an enemy to its dock | Ready two monsters: the one you pick and your strongest other one that can't move |
+| Mosshara, green | K2-18 b | Grow 3 | Boost 2 | Flip an extra planet, with its energy right away |
+| Nocthra, violet | TrES-2 b | Shell 2 | Pin an enemy | Your monsters on a moon get +2 Power each until your next turn |
 
-**Triggers** (asked for by wenish): every effect is written as **when: what**, and the *when* is always one of the names in `TRIGGERS` (`src/shared/cards.ts`). The card prints it in lamp color above the effect, hovering a card explains it, and the name floats over a monster when it fires.
+**Keywords** (asked for by wenish): a mechanic that several cards share has one name and one definition, in `KEYWORDS` (`src/shared/cards.ts`). Cards show only the name, monsters as a label and texts in color. Hovering or holding a card explains it, and **Keywords** in the deck browser lists them all, with the triggers and an example card for each.
+
+| Keyword | Means | On |
+|---|---|---|
+| Ambush (was Rush) | Can move and attack on the turn it's played | Cinder Fox, Kiln Drake, Rocket Kettle |
+| Drift | One more move each turn | Glass Ray, Tempest Whale, Drift Fins |
+| Grow X | +1 Power at the start of each of your turns, up to +X | Moss Snail, Canopy Titan, Vine Mantle |
+| Shell X | +X Power on a moon during the enemy's turn | Dusk Crab, Eclipse Tortoise, Obsidian Shell |
+| Boost X | +X Power for as long as the monster lives; adds up | Fern Stag, Rich Soil |
+| Pin | Can't move until its owner's next turn is over | Hush |
+| Ready | Can move again this turn; doesn't undo Pin | Second Wind |
+
+- The first four are abilities: a monster has them itself or from its Gear. The same one twice doesn't add up, the higher number counts.
+- A new keyword needs a mechanic that at least two cards share, or will. One card's own effect stays text.
+- From wenish's list, for when a card needs them: Armor X, Guard, Formation, Rally, Overrun, Cloak, Warp, Anchor, Salvage X. Use those names and meanings.
+
+**Triggers** (asked for by wenish): every other effect is written as **when: what**, and the *when* is always one of the names in `TRIGGERS` (`src/shared/cards.ts`). The card prints it in lamp color before the effect, hovering a card explains it, and its name (or the keyword's) floats over a monster when it fires.
 
 | Trigger | Fires | Used by |
 |---|---|---|
-| When played | once, as the card is played | every Trick; Rush |
-| When your turn starts | start of its owner's turn | Grow |
-| When moving | each time its owner moves it, to a moon or back to the dock; being sent away by a Trick doesn't count | Space Unicorn: draw 1 card |
-| When attacking | as it moves onto a moon with enemies, before anyone can respond | Toaster Golem: 2 damage to the enemy that arrived first |
-| When capturing | it's on a moon as its owner captures it | Storm Jelly: draw 1 card. Fern Stag: +1 Power for good |
-| When destroyed | damage uses up its Power, on either turn | Night Owl: draw 1 card |
-| While defending | lasting: on a moon during the enemy's turn | Shell |
-| While worn | lasting: on the monster wearing it | every Gear |
-| Always | lasting | Drift |
+| On Play | once, as the card is played | every Trick; Ambush works then too |
+| Start of Turn | start of its owner's turn | Grow |
+| On Move | each time its owner moves it, to a moon or back to the dock; being sent away by a Trick doesn't count | Space Unicorn: draw 1 card |
+| On Attack | as it moves onto a moon with enemies, before anyone can respond | Toaster Golem: 2 damage to the enemy that arrived first |
+| On Capture | it's on a moon as its owner captures it | Storm Jelly: draw 1 card. Fern Stag: Boost 1 |
+| On Death | damage uses up its Power, on either turn | Night Owl: draw 1 card |
+| While Worn | lasting: on the monster wearing it | every Gear |
 
-Effect wording: start with a verb (Deal, Destroy, Draw, Give, Ready, Send, Flip) or "This monster", say how many as a digit ("Deal 3 damage to 1 enemy."), use "all" for everyone, and "for good" for what doesn't wear off. New cards reuse these triggers and words; the 1-cost and the café's own monsters stay without text.
+New ones follow the same pattern: On Kill, On Damage, End of Turn.
+
+Effect wording: start with a verb (Deal, Destroy, Draw, Give, Pin, Ready, Send, Flip), say how many as a digit ("Deal 3 damage to 1 enemy."), and use "all" for everyone. New cards reuse these keywords, triggers and words; the 1-cost and the café's own monsters stay without text.
 
 **Café cards** belong to no planet and go with every deck, on top of the two planet colors:
 - **The café's own monsters** (common): Sugar Mouse (cost 2, Power 3), Teapot Pup (3, 4), Croissant Ram (5, 6) and Cake Colossus (6, 7). Everyone has two of each from the start and no booster holds them. They're plain on purpose: they fill a deck until something better comes.

@@ -1,9 +1,9 @@
 import { DirectionalLight, View3D, type Container3D } from "@pixi/3d";
 import { Container, FillGradient, Graphics, Mesh, Point, RenderTexture, Sprite, Texture, type Application } from "pixi.js";
-import { CARDS, KEYWORDS, PLANETS, TRIGGERS, type Card } from "../shared/cards.js";
+import { CARDS, PLANETS, TRIGGERS, abilitiesOf, effectText, keywordName, type Card } from "../shared/cards.js";
 import { LEAN, createFoil, foilGeometry, hasFoil } from "./foil.js";
 import { buildModel, hasModel } from "./models.js";
-import { COLORS, label } from "./theme.js";
+import { COLORS, label, term, termTags } from "./theme.js";
 
 /** Card pictures are drawn once at this size, then shown at any scale. */
 export const CARD_WIDTH = 300;
@@ -186,14 +186,40 @@ export function createCardArt(app: Application) {
     const name = add(card.name, 30, 150, 262, { fontWeight: "800" });
     if (name.width > 262) { name.scale.set(262 / name.width); }
     const type = card.type === "monster" ? "Monster" : card.type === "gear" ? "Gear" : card.showdown ? "Showdown Trick" : "Trick";
-    const keyword = card.keyword && card.type === "monster" ? ` · ${KEYWORDS[card.keyword].name}` : "";
-    add(`${planetName} · ${type}${keyword}`, 18, 150, 290, { fill: mix(color, 0xffffff, 0.45) });
+    add(`${planetName} · ${type}`, 18, 150, 290, { fill: mix(color, 0xffffff, 0.45) });
+    // what's below that shares the room down to the edge: keywords as labels, then the text
+    const keyword = mix(color, 0xffffff, 0.5);
+    const lines: Container[] = [];
+    if (card.type === "monster" && card.abilities) {
+      const row = new Container();
+      let x = 0;
+      for (const [ability, value] of abilitiesOf(card)) {
+        const text = label(keywordName(ability, value), 27, { fontWeight: "900" });
+        const width = text.width + 36;
+        text.anchor.set(0.5);
+        text.position.set(x + width / 2, 22);
+        row.addChild(new Graphics().roundRect(x, 0, width, 44, 16).fill(mix(color, COLORS.panel, 0.55)).stroke({ width: 3, color: keyword }), text);
+        x += width + 8;
+      }
+      lines.push(row);
+    }
     if (card.trigger) {
       // Always the same two parts: when it happens, then what happens
-      add(`${TRIGGERS[card.trigger].name}:`, 20, 150, 318, { fill: COLORS.lamp, fontWeight: "800" });
-      const effect = add(card.effect, 20, 150, 332, { fontWeight: "600", wordWrap: true, wordWrapWidth: 254, lineHeight: 23 });
-      effect.anchor.set(0.5, 0);
-      if (effect.height > 70) { effect.scale.set(70 / effect.height); }
+      lines.push(label(`<t>${TRIGGERS[card.trigger].name}:</t> ${effectText(card.effect, term)}`, 22, {
+        fontWeight: "600", align: "center", wordWrap: true, wordWrapWidth: 256, lineHeight: 25,
+        tagStyles: { ...termTags(keyword), t: { fill: COLORS.lamp, fontWeight: "800" } },
+      }));
+    }
+    const room = 94, gap = 8;
+    const total = lines.reduce((sum, line) => sum + line.height + gap, -gap);
+    const fit = Math.min(1, room / total);
+    let y = 307 + (room - total * fit) / 2;
+    for (const line of lines) {
+      const { width, height } = line;
+      line.scale.set(fit);
+      line.position.set(150 - (width * fit) / 2, y);
+      y += (height + gap) * fit;
+      root.addChild(line);
     }
 
     root.addChild(new Graphics().circle(42, 42, 31).fill(COLORS.panel).circle(42, 42, 27).fill(COLORS.lamp));
