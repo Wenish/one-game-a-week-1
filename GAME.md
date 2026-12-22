@@ -12,9 +12,15 @@ The first version is built. "Later" lists what isn't yet.
 - Walk with WASD, the arrow keys, or by clicking, tapping or holding on the floor. Guests walk around tables and through each other.
 - **Tables:** 8, for two. Click one, or walk up and press the main button, to sit down. Whoever sits opposite is your opponent, and a bot comes if nobody does. Everyone sees who sits where, who waits and the live score.
 - **Play** takes you straight to a table where someone waits, else to a free one. With all tables taken, the match is played off the floor ("in a match").
-- **Cashier:** makes your deck from two planets. Your order is remembered; without one you get a random pair. The Deck button walks you there.
+- **Cashier:** makes your deck from two planets. Your order is remembered; without one you get a random pair. "Change planets" in the deck browser walks you there.
 - The main button says what it does where you stand: Play, Sit here, Play (name) or Order a deck.
 - Guests get a random dessert or coffee name, remembered in the browser. Every name has its own look (hoodie, skin and hat).
+
+**Deck browser** (asked for by endel): the Deck button in the café and in a match, or Browse cards at the cashier.
+- Tabs: your deck, each planet and the café cards. Cards are sorted by cost, all in view, with how many a deck holds. Point at or tap one to read it large, with its rarity, century and what its trigger means.
+- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. All cards so far are 1st century.
+- In a match it shows how many cards are left to draw (never which) and whose move it is, with the clock. It closes when you have to pick a card or the match ends.
+- Left and Right change tabs. Enter, Space or Escape close it.
 
 **Decks:** 25 cards, at most 2 copies of each and at most 2 planet colors. Shuffled once; no deck searching. Three card types:
 - **Monster:** has a cost and one number, Power.
@@ -95,7 +101,7 @@ Also in: bot, rematch button (the other player starts) and a 3-second finisher. 
 
 ## Interface rules
 Asked for by wenish:
-- Every screen has one clear primary action: the filled lamp-colored button (Play or what's next to you in the café, Order, End turn or Pass, Rematch). Everything else is a quiet outlined button.
+- Every screen has one clear primary action: the filled lamp-colored button (Play or what's next to you in the café, Order, End turn or Pass, Rematch, Done). Everything else is a quiet outlined button.
 - Rules live in tooltips (hover a planet, the score, energy, End turn or "?"). On screen there's at most one short line saying what to do next.
 - Yours is always teal and at the bottom, theirs always pink and at the top. A lamp-colored base means "you can move this".
 - On cards, cost is top left and Power top right (on Gear, the Power it adds), so both show in the hand.

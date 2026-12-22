@@ -173,6 +173,8 @@ export function createCardArt(app: Application) {
   }
 
   return {
+    /** Whether its picture is already drawn. */
+    has: (id: string) => cards.has(id),
     card(id: string): Texture {
       let texture = cards.get(id);
       if (!texture) {

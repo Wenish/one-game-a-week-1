@@ -5,22 +5,22 @@ import { Button, panel, type Tooltip } from "./widgets.js";
 
 const TILE = { width: 172, height: 188, gap: 16 };
 
-function drawPlanet(g: Graphics, id: PlanetId, x: number, y: number, r: number) {
+export function drawPlanet(g: Graphics, id: PlanetId, x: number, y: number, r: number, ring = 4) {
   const { color } = PLANETS[id];
   g.circle(x, y, r).fill(color);
   g.ellipse(x - r * 0.05, y - r * 0.3, r * 0.82, r * 0.14).fill({ color: 0xffffff, alpha: 0.28 });
   g.ellipse(x + r * 0.1, y + r * 0.28, r * 0.84, r * 0.17).fill({ color: 0x000000, alpha: 0.18 });
   g.circle(x - r * 0.38, y - r * 0.42, r * 0.15).fill({ color: 0xffffff, alpha: 0.65 });
   if (id === "vitrix" || id === "nocthra") {
-    g.ellipse(x, y, r * 1.45, r * 0.32).stroke({ width: 4, color: 0xfff3e0, alpha: 0.7 });
+    g.ellipse(x, y, r * 1.45, r * 0.32).stroke({ width: ring, color: 0xfff3e0, alpha: 0.7 });
   }
 }
 
 export interface MenuActions {
   /** The primary button on the café floor. */
   act(): void;
-  /** The deck button: off to the cashier. */
-  deck(): void;
+  /** Opens the deck browser, from the floor or the cashier. */
+  browse(planets: PlanetId[]): void;
   /** The cashier takes the order. */
   order(planets: PlanetId[]): void;
   cancel(): void;
@@ -38,8 +38,8 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   // --- walking around ---
   const floor = new Container();
   const act = new Button("Play", 300, 66, "primary", actions.act);
-  const deck = new Button("Deck", 250, 46, "quiet", actions.deck);
-  tooltip.attach(deck, () => ({ title: "Your deck", text: "The cashier makes it from two planets. Without an order you get a random pair." }));
+  const deck = new Button("Deck", 250, 46, "quiet", () => actions.browse(picked));
+  tooltip.attach(deck, () => ({ title: "Your deck", text: "Look through its cards and those of every planet. The cashier makes it from two planets: without an order you get a random pair." }));
   floor.addChild(act, deck);
 
   // --- picking planets ---
@@ -52,6 +52,9 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   picker.addChild(panel(width, 366), heading);
   const order = new Button("Order", 300, 68, "primary", () => actions.order(picked));
   order.position.set(width / 2 - 150, 268);
+
+  const browse = new Button("Browse cards", 180, 46, "quiet", () => actions.browse(picked));
+  browse.position.set(width / 2 + 174, 279);
 
   const tiles = PLANET_IDS.map((id, i) => {
     const tile = new Container({ cursor: "pointer" });
@@ -77,7 +80,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     picker.addChild(tile);
     return { id, back };
   });
-  picker.addChild(order);
+  picker.addChild(order, browse);
 
   function redraw() {
     for (const { id, back } of tiles) {

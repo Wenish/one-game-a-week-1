@@ -12,6 +12,7 @@ import {
 import { CARD_HEIGHT, CARD_WIDTH, createCardArt } from "./cardArt.js";
 import { createChoice } from "./choice.js";
 import { endpoint, markConnected } from "./endpoint.js";
+import { createDeckView } from "./deckView.js";
 import { createHud } from "./hud.js";
 import type { Target } from "./lobby.js";
 import { createMenu } from "./menu.js";
@@ -160,11 +161,16 @@ async function main() {
     endTurn,
     leave: () => { const old = room; backToMenu(); old?.leave(); },
     rematch: () => room?.send("rematch"),
+    browse: () => {
+      if (!match) { return; }
+      browse(match.sides[seat].planets, match.sides[seat].deck.length, null);
+      showTurn();
+    },
   });
   const saved = Array.isArray(regular.planets) ? regular.planets.filter((id) => PLANET_IDS.includes(id)).slice(0, 2) : [];
   const menu = createMenu(tooltip, saved, {
     act: () => use(usable()),
-    deck: () => goTo({ kind: "cashier" }),
+    browse: (planets) => browse(planets, null, () => { if (!menu.ordering()) { goTo({ kind: "cashier" }); } }),
     order: (planets) => {
       regular.planets = planets;
       saveRegular(regular);
@@ -177,9 +183,23 @@ async function main() {
   const choice = createChoice(art.card, (card) => {
     send({ type: "pick", card });
   });
+  const deckView = createDeckView(art);
+  function browse(...deck: Parameters<typeof deckView.show>) {
+    halt();
+    errand = null;
+    drag = null;
+    press = null;
+    hovered = {};
+    tooltip.hide();
+    deckView.show(...deck);
+  }
+  function showTurn() {
+    const mine = canAct();
+    deckView.setStatus(`${mine ? "Your move" : "Their move"} · ${room.state.seconds}s`, sideColor(mine));
+  }
   const showdownPanel = createShowdownPanel(tooltip, art.card);
   hud.root.addChildAt(showdownPanel.root, 0);
-  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, over);
+  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, deckView.root, over);
   app.stage.addChild(lines, ui, aim);
 
   function layout() {
@@ -190,6 +210,7 @@ async function main() {
     app.stage.hitArea = new Rectangle(0, 0, width, height);
     menu.layout(size.width, size.height);
     hud.layout(size.width, size.height);
+    deckView.layout(size.width, size.height);
     showdownPanel.root.position.set(16, 112);
   }
   layout();
@@ -302,6 +323,7 @@ async function main() {
     hand = [];
     looking = [];
     choice.show([]);
+    deckView.hide();
     drag = null;
     clashing = -1;
     verdict = null;
@@ -329,7 +351,7 @@ async function main() {
 
   // ---------------------------------------------------------------- the café floor
 
-  const walking = () => menu.walking() && !room && !connecting;
+  const walking = () => menu.walking() && !deckView.isOpen() && !room && !connecting;
 
   /** What the primary button is about. */
   function usable(): Target | null {
@@ -405,6 +427,10 @@ async function main() {
     if (!key || e.ctrlKey || e.metaKey || e.altKey) { return; }
     e.preventDefault();
     if (e.repeat) { return; }
+    if (deckView.isOpen()) {
+      if (key === "left" || key === "right") { deckView.turn(key === "left" ? -1 : 1); }
+      return;
+    }
     if (menu.ordering()) { menu.showFloor(); }
     if (!walking()) { return; }
     hasWalked = true;
@@ -468,6 +494,8 @@ async function main() {
     }, advise(options));
     hud.setRematch(state.sides[seat].rematch ? state.sides[1 - seat].name : null);
     choice.show(choosing() && !picked ? looking : []);
+    if (choosing() || state.phase === "finisher" || state.phase === "over") { deckView.hide(); }
+    if (deckView.isOpen()) { showTurn(); }
     syncHand();
     syncLabels();
   }
@@ -697,7 +725,7 @@ async function main() {
   app.stage.on("globalpointermove", (e) => {
     if (!e.isPrimary) { return; }
     pointer.copyFrom(e.global);
-    if (!match) { return; }
+    if (!match || deckView.isOpen()) { return; }
     if (e.pointerType === "touch") { return slide(); }
     touch = false;
     if (!drag && match) { hovered = pick(); }
@@ -806,9 +834,11 @@ async function main() {
   }
 
   addEventListener("keydown", (e) => {
+    if (e.code === "Escape") { deckView.hide(); }
     if (e.repeat || (e.code !== "Space" && e.code !== "Enter")) { return; }
     e.preventDefault();
-    if (menu.root.visible) { menu.press(); }
+    if (deckView.isOpen()) { deckView.hide(); }
+    else if (menu.root.visible) { menu.press(); }
     else if (lastPhase === "over") { if (e.code === "Enter") { room?.send("rematch"); } }
     else if (e.code === "Space") { endTurn(); }
   });
@@ -1024,6 +1054,7 @@ async function main() {
       choice.tick(dt, size);
       drawAim();
     }
+    deckView.tick(dt);
     drawFinisher();
     placePreview();
     for (let i = floaters.length - 1; i >= 0; i--) {

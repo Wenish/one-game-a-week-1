@@ -1,6 +1,6 @@
 import assert from "assert";
 import { nextAction } from "../src/shared/bot.js";
-import { CARDS, PLANET_IDS, TRIGGERS, buildDeck, ruleText } from "../src/shared/cards.js";
+import { CARDS, CENTURIES, PLANET_IDS, TRIGGERS, buildDeck, ruleText } from "../src/shared/cards.js";
 import { DOCK, act, activeSeat, clash, createMatch, finishTurn, movesLeft, passThrough, powerOf, startTurn, whyNot, type Match } from "../src/shared/rules.js";
 
 /** A match on seat 0's turn with plenty of energy and empty hands. */
@@ -37,6 +37,10 @@ describe("rules", () => {
       for (const id of deck) { assert.ok(deck.filter((other) => other === id).length <= 2); }
       assert.strictEqual(deck.filter((id) => id === "cafe-t1").length, 1);
     }
+  });
+
+  it("puts every card in a known century", () => {
+    for (const card of Object.values(CARDS)) { assert.ok(CENTURIES.some(({ id }) => id === card.century), card.id); }
   });
 
   it("gives the second player an extra planet", () => {

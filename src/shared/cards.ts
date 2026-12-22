@@ -7,9 +7,14 @@ export type Aim = "table" | "ally" | "enemy" | "enemyOnMoon" | "moon";
 
 export interface Planet { id: PlanetId; name: string; color: number; keyword: Keyword; style: string; }
 
+/** When a card came to the café: the game's editions. A new set of cards gets the next one. */
+export const CENTURIES = [{ id: 1, name: "1st century" }] as const;
+export type Century = (typeof CENTURIES)[number]["id"];
+
 export interface Card {
   id: string;
   name: string;
+  century: Century;
   /** None for café cards, which go in every deck. */
   planet?: PlanetId;
   type: CardType;
@@ -73,7 +78,7 @@ function monsters(planet: PlanetId, names: [string, string, string, string], tri
     const keyword = i === 1 || i === 3 ? PLANETS[planet].keyword : undefined;
     const rule = keyword ? KEYWORDS[keyword] : i === 2 ? { trigger, effect } : { trigger: undefined, effect: "" };
     list.push({
-      id: `${planet}-m${costs[i]}`, name, planet, type: "monster", cost: costs[i], power: powers[i], keyword,
+      id: `${planet}-m${costs[i]}`, name, century: 1, planet, type: "monster", cost: costs[i], power: powers[i], keyword,
       rarity: i === 3 ? "rare" : i === 1 ? "uncommon" : "common", aim: "table",
       trigger: rule.trigger, effect: rule.effect,
     });
@@ -82,7 +87,7 @@ function monsters(planet: PlanetId, names: [string, string, string, string], tri
 
 function trick(planet: PlanetId, cost: 2 | 3, name: string, aim: Aim, effect: string, showdown = false) {
   list.push({
-    id: `${planet}-t${cost}`, name, planet, type: "trick", cost, power: 0, rarity: cost === 3 ? "rare" : "common", aim,
+    id: `${planet}-t${cost}`, name, century: 1, planet, type: "trick", cost, power: 0, rarity: cost === 3 ? "rare" : "common", aim,
     trigger: "played", effect, showdown,
   });
 }
@@ -90,7 +95,7 @@ function trick(planet: PlanetId, cost: 2 | 3, name: string, aim: Aim, effect: st
 function gear(planet: PlanetId, name: string) {
   const { keyword } = PLANETS[planet];
   list.push({
-    id: `${planet}-g`, name, planet, type: "gear", cost: 2, power: 2, keyword, rarity: "uncommon", aim: "ally",
+    id: `${planet}-g`, name, century: 1, planet, type: "gear", cost: 2, power: 2, keyword, rarity: "uncommon", aim: "ally",
     trigger: "worn", effect: `This monster has +2 Power and ${KEYWORDS[keyword].name}.`,
   });
 }
@@ -116,7 +121,7 @@ trick("nocthra", 3, "Long Shadow", "moon", "Give your monsters on 1 moon +2 Powe
 gear("nocthra", "Obsidian Shell");
 
 list.push({
-  id: "cafe-t1", name: "Coffee Grounds", type: "trick", cost: 1, power: 0, rarity: "rare", aim: "table",
+  id: "cafe-t1", name: "Coffee Grounds", century: 1, type: "trick", cost: 1, power: 0, rarity: "rare", aim: "table",
   trigger: "played", effect: "Look at your top 3 cards. Keep 1, the others go to the bottom.",
 });
 
@@ -125,10 +130,11 @@ export const CARDS: Record<string, Card> = Object.fromEntries(list.map((card) =>
 /** Less energy than this, and no Trick can be played in a showdown. */
 export const CHEAPEST_RESPONSE = Math.min(...list.filter((card) => card.showdown).map((card) => card.cost));
 
-/** Two of everything, except one of each Gear, each 3-cost Trick and the café card: 25 cards. */
+/** How many of it a deck holds: two, except one of each Gear, each 3-cost Trick and the café card. */
+export const copiesOf = (card: Card) => (card.type === "gear" || (card.type === "trick" && card.rarity === "rare") ? 1 : 2);
+
+/** 25 cards for two planets. */
 export function buildDeck(planets: PlanetId[]): string[] {
-  return list.filter((card) => !card.planet || planets.includes(card.planet)).flatMap((card) => {
-    const single = card.type === "gear" || (card.type === "trick" && card.rarity === "rare");
-    return single ? [card.id] : [card.id, card.id];
-  });
+  return list.filter((card) => !card.planet || planets.includes(card.planet))
+    .flatMap((card) => Array.from({ length: copiesOf(card) }, () => card.id));
 }

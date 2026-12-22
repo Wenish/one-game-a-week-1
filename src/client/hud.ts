@@ -27,7 +27,7 @@ const HOW_TO = [
   "The 8th point must come from a capture.",
 ].map((line) => `• ${line}`).join("\n");
 
-export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave(): void; rematch(): void }) {
+export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave(): void; rematch(): void; browse(): void }) {
   const root = new Container({ visible: false });
 
   // --- score, top center ---
@@ -89,6 +89,8 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   // --- corner buttons ---
   const help = new Button("?", 44, 44, "quiet", () => {});
   tooltip.attach(help, () => ({ title: "How to play", text: HOW_TO }));
+  const cards = new Button("Deck", 80, 44, "quiet", actions.browse);
+  tooltip.attach(cards, () => ({ title: "Your deck", text: "Look through your cards and those of every planet. The turn's clock keeps running." }));
   let leaveArmed = 0;
   const leave = new Button("Leave", 92, 44, "quiet", () => {
     if (leaveArmed > 0) { leaveArmed = 0; leave.set("Leave"); actions.leave(); } else { leaveArmed = 3; leave.set("Sure?"); }
@@ -117,7 +119,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   change.position.set(140, 222);
   result.addChild(panel(460, 290), verdict, reason, rematch, change);
 
-  root.addChild(score, turn, energy, deck, theirs, help, leave, refusal, banner, result);
+  root.addChild(score, turn, energy, deck, theirs, cards, help, leave, refusal, banner, result);
 
   return {
     root,
@@ -131,6 +133,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       theirs.position.set(18, 16);
       leave.position.set(w - 108, 14);
       help.position.set(w - 160, 14);
+      cards.position.set(w - 248, 14);
       refusal.position.set(w / 2, h - 214);
       banner.position.set(w / 2, h * 0.36);
       result.position.set(narrow ? (w - 460) / 2 : w - 500, narrow ? h * 0.5 : (h - 290) / 2);
@@ -161,7 +164,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
         }
       });
 
-      turn.visible = energy.visible = deck.visible = !over;
+      turn.visible = energy.visible = deck.visible = cards.visible = !over;
       endTurn.set(info.choosing ? "Pick a card" : info.phase === "resolving" ? "Resolving…"
         : showdown ? (!myTurn ? "Waiting…" : showdown.chain.length > 0 ? "Pass priority" : "Pass focus")
         : myTurn ? "End turn" : "Their turn", myTurn && !info.choosing);
