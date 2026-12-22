@@ -1,7 +1,14 @@
 import { defineServer, defineRoom, monitor, playground } from "colyseus";
 import { CafeRoom } from "./rooms/CafeRoom.js";
 
+/**
+ * Goes to the default WebSocket transport, which pings every 3 seconds and drops who misses this many in a row.
+ * Its own limit of 2 dropped slow computers while they were still building the table.
+ */
+const transportOptions = { pingMaxRetries: 10 };
+
 const server = defineServer({
+  ...transportOptions,
   rooms: {
     cafe: defineRoom(CafeRoom),
   },

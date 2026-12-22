@@ -46,6 +46,8 @@ function readAction(data: any): Action | null {
 export class CafeRoom extends Room<{ state: CafeState }> {
   maxClients = 2;
   maxMessagesPerSecond = 30;
+  /** Seconds to connect after getting a seat. A slow computer needs 10 or more. */
+  seatReservationTimeout = 30;
   state = new CafeState();
 
   /** Multiplies every pause between steps. Tests lower it. */
