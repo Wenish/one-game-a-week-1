@@ -9,7 +9,7 @@ import {
   DOCK, at, hasKeyword, movesLeft, powerOf, totalPower, activeSeat, whyNot, whyNotCard,
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
-import { CARD_HEIGHT, CARD_WIDTH, createCardArt } from "./cardArt.js";
+import { CARD_HEIGHT, CARD_WIDTH, createCardArt, type CardView } from "./cardArt.js";
 import { createChat } from "./chat.js";
 import { createChoice } from "./choice.js";
 import { endpoint, markConnected } from "./endpoint.js";
@@ -69,7 +69,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: Ha
   };
 }
 
-interface HandSprite { id: number; card: string; sprite: Sprite; x: number; y: number; scale: number; }
+interface HandSprite { id: number; card: string; sprite: CardView; x: number; y: number; scale: number; }
 type PlayAction = Extract<Action, { type: "play" }>;
 /** `side` is how fast it flies sideways. Damage numbers do, and land with a pop. */
 interface Floater { text: Text; life: number; side: number; pop: number; }
@@ -88,7 +88,12 @@ async function main() {
   const aim = new Graphics({ eventMode: "none" });
   const handLayer = new Container({ eventMode: "none" });
   const preview = new Container({ eventMode: "none", visible: false });
-  const previewCard = new Sprite({ anchor: { x: 0, y: 0 } });
+  const previewCard = art.view();
+  const showPreview = (id: string, scale: number) => {
+    previewCard.show(id);
+    previewCard.scale.set(scale);
+    previewCard.position.set((CARD_WIDTH * scale) / 2, (CARD_HEIGHT * scale) / 2);
+  };
   const previewNote = label("", 17, { fontWeight: "700", wordWrap: true, wordWrapWidth: 230, lineHeight: 23, stroke: { color: COLORS.space, width: 6 } });
   preview.addChild(previewCard, previewNote);
   /** Next to an enlarged card: what its trigger and keyword mean. */
@@ -97,7 +102,8 @@ async function main() {
   const termsText = label("", 16, { fontWeight: "600", wordWrap: true, wordWrapWidth: 220, lineHeight: 21 });
   termsText.position.set(14, 11);
   terms.addChild(termsBack, termsText);
-  const shown = new Sprite({ anchor: 0.5, visible: false });
+  const shown = art.view();
+  shown.visible = false;
   const over = new Container();
   let size = { width: 1280, height: 720 };
   const tooltip = createTooltip(over, () => size);
@@ -197,7 +203,7 @@ async function main() {
     chat.open();
   }
   function leaveTable() { const old = room; backToMenu(); old?.leave(); }
-  const choice = createChoice(art.card, (card) => {
+  const choice = createChoice(art, (card) => {
     send({ type: "pick", card });
   });
   const deckView = createDeckView(art);
@@ -214,7 +220,7 @@ async function main() {
     const mine = canAct();
     deckView.setStatus(`${mine ? "Your move" : "Their move"} · ${room.state.seconds}s`, sideColor(mine));
   }
-  const showdownPanel = createShowdownPanel(tooltip, art.card);
+  const showdownPanel = createShowdownPanel(tooltip, art);
   hud.root.addChildAt(showdownPanel.root, 0);
   ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, deckView.root, over);
   app.stage.addChild(lines, ui, aim);
@@ -661,7 +667,7 @@ async function main() {
     } else if (event.type === "hold") {
       float("Held +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat), 28);
     } else if (event.type === "play" && (event.seat !== seat || watching) && !match.showdown) {
-      shown.texture = art.card(event.card);
+      shown.show(event.card);
       shown.visible = true;
       shownTime = 1.7;
     }
@@ -682,7 +688,7 @@ async function main() {
     }
     for (const { id, card } of hand) {
       if (handSprites.some((h) => h.id === id)) { continue; }
-      const sprite = new Sprite({ texture: art.card(card), anchor: 0.5 });
+      const sprite = art.view(card);
       sprite.position.set(size.width + 120, size.height);
       handLayer.addChild(sprite);
       handSprites.push({ id, card, sprite, x: 0, y: 0, scale: CARD_SCALE });
@@ -1030,8 +1036,7 @@ async function main() {
     }
     preview.visible = true;
     preview.position.set(x, y);
-    previewCard.texture = art.card(id);
-    previewCard.scale.set(scale);
+    showPreview(id, scale);
     placeTerms(id, x, x + w, y, note);
     terms.y = y;
   }
@@ -1053,8 +1058,7 @@ async function main() {
       const half = (CARD_WIDTH * 0.84) / 2;
       return placeTerms(card ? card.card : null, card ? card.x - half : 0, card ? card.x + half : 0, size.height - 24);
     }
-    previewCard.texture = art.card(m.card);
-    previewCard.scale.set(0.76);
+    showPreview(m.card, 0.76);
     previewNote.visible = true;
     previewNote.text = describe(m);
     previewNote.position.set(0, CARD_HEIGHT * 0.76 + 10);

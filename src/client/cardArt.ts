@@ -1,6 +1,7 @@
-import { DirectionalLight, View3D } from "@pixi/3d";
-import { Container, FillGradient, Graphics, RenderTexture, Sprite, Texture, type Application } from "pixi.js";
+import { DirectionalLight, View3D, type Container3D } from "@pixi/3d";
+import { Container, FillGradient, Graphics, Mesh, Point, RenderTexture, Sprite, Texture, type Application } from "pixi.js";
 import { CARDS, KEYWORDS, PLANETS, TRIGGERS, type Card } from "../shared/cards.js";
+import { LEAN, createFoil, foilGeometry, hasFoil } from "./foil.js";
 import { buildModel, hasModel } from "./models.js";
 import { COLORS, label } from "./theme.js";
 
@@ -80,7 +81,9 @@ const TRICK_ART: Record<string, (g: Graphics) => void> = {
 export type CardArt = ReturnType<typeof createCardArt>;
 
 export function createCardArt(app: Application) {
+  /** Whole cards, and for rares only what's printed on top: the rest is a shader. */
   const cards = new Map<string, Texture>();
+  const views = new Set<CardView>();
 
   // A small studio that photographs the same models the table uses
   const studio = new View3D({ width: 420, height: 420, environment: { skyColor: 0xcfc4ff, groundColor: 0x6a4060, intensity: 0.75 } });
@@ -88,31 +91,44 @@ export function createCardArt(app: Application) {
   key.rotation.set(-0.7, 0.6, 0);
   studio.root.addChild(key);
   studio.camera.fov = 30;
-  studio.camera.position.set(0.55, 1.05, 2.95);
-  studio.camera.lookAt({ x: 0, y: 0.48, z: 0 });
 
-  function photograph(id: string): Texture {
-    const model = buildModel(id);
+  /** `x` and `y` are how far the card leans, so the monster is seen from that side. */
+  function photograph(model: Container3D, target: RenderTexture, x = 0, y = 0) {
+    const around = 0.184 - x * LEAN * 1.6, up = 0.188 + y * LEAN * 0.9;
+    studio.camera.position.set(Math.sin(around) * Math.cos(up) * 3.05, 0.48 + Math.sin(up) * 3.05, Math.cos(around) * Math.cos(up) * 3.05);
+    studio.camera.lookAt({ x: 0, y: 0.48, z: 0 });
     studio.root.addChild(model);
-    const target = RenderTexture.create({ width: 420, height: 420, antialias: true });
     app.renderer.render({ container: studio, target, clearColor: [0, 0, 0, 0] });
-    model.destroy({ children: true });
-    return target;
+    studio.root.removeChild(model);
   }
 
-  function draw(card: Card): Container {
-    const root = new Container();
-    const { color, name: planetName } = card.planet ? PLANETS[card.planet] : { color: COLORS.lamp, name: "Café" };
-    const dark = mix(color, COLORS.space, 0.78);
-    const full = card.rarity === "rare";
-    const trim = card.rarity === "common" ? gradient([mix(color, COLORS.panel, 0.45), mix(color, COLORS.panel, 0.6)])
-      : card.rarity === "uncommon" ? gradient([0xffffff, 0x9aa4c0, 0xf4f0ff, 0x7d86a6, 0xe6e9ff], true)
-      : gradient([0xffe2a0, 0xff9ac0, 0xb79cff, 0x8fe8ff, 0xffe2a0], true);
-    root.addChild(new Graphics().roundRect(0, 0, CARD_WIDTH, CARD_HEIGHT, 24).fill(trim)
-      .roundRect(9, 9, CARD_WIDTH - 18, CARD_HEIGHT - 18, 17).fill(COLORS.panel));
+  /** What stands in the window of a rare card. Monsters are photographed again whenever the card leans. */
+  const subjects = new Map<string, { texture: RenderTexture; model: Container3D | null; x: number; y: number }>();
+  function subjectOf(id: string) {
+    let subject = subjects.get(id);
+    if (!subject) {
+      const texture = RenderTexture.create({ width: 512, height: 512, antialias: true, autoGenerateMipmaps: true });
+      const model = hasModel(id) ? buildModel(id) : null;
+      if (model) {
+        photograph(model, texture);
+      } else {
+        const picture = new Graphics({ x: 256, y: 256, scale: 2 });
+        TRICK_ART[id](picture);
+        const holder = new Container();
+        holder.addChild(picture);
+        app.renderer.render({ container: holder, target: texture, clearColor: [0, 0, 0, 0] });
+        holder.destroy({ children: true });
+      }
+      texture.source.updateMipmaps();
+      subject = { texture, model, x: 0, y: 0 };
+      subjects.set(id, subject);
+    }
+    return subject;
+  }
 
-    // art window: framed for commons, the whole card for rares
-    const box = full ? { x: 9, y: 9, w: CARD_WIDTH - 18, h: CARD_HEIGHT - 18, r: 17 } : { x: 20, y: 20, w: CARD_WIDTH - 40, h: 214, r: 12 };
+  /** The framed picture of a card without a shader. */
+  function drawPicture(card: Card, color: number, dark: number): Container[] {
+    const box = { x: 20, y: 20, w: CARD_WIDTH - 40, h: 214, r: 12 };
     const mask = new Graphics().roundRect(box.x, box.y, box.w, box.h, box.r).fill(0xffffff);
     const art = new Container({ mask });
     const sky = new Graphics().rect(box.x, box.y, box.w, box.h).fill(gradient([mix(color, dark, 0.75), mix(color, dark, 0.3), dark]));
@@ -123,25 +139,33 @@ export function createCardArt(app: Application) {
     sky.ellipse(150, 236, 190, 46).fill({ color: dark, alpha: 0.9 });
     art.addChild(sky);
     if (hasModel(card.id)) {
-      const model = new Sprite({ texture: photograph(card.id), anchor: 0.5 });
-      model.position.set(150, full ? 142 : 134);
-      model.setSize(full ? 262 : 232);
-      art.addChild(model);
+      const model = buildModel(card.id);
+      const texture = RenderTexture.create({ width: 420, height: 420, antialias: true });
+      photograph(model, texture);
+      model.destroy({ children: true });
+      const photo = new Sprite({ texture, anchor: 0.5, x: 150, y: 134 });
+      photo.setSize(232);
+      art.addChild(photo);
     } else {
-      const picture = new Graphics();
+      const picture = new Graphics({ x: 155, y: 132 });
       TRICK_ART[card.id](picture);
-      picture.position.set(155, 132);
       art.addChild(picture);
     }
-    if (full) {
-      const shine = new Graphics();
-      for (const [x, w, c] of [[30, 34, 0xff9ac0], [92, 14, 0x8fe8ff], [208, 42, 0xb79cff]]) {
-        shine.poly([x, 0, x + w, 0, x + w - 130, CARD_HEIGHT, x - 130, CARD_HEIGHT]).fill({ color: c, alpha: 0.13 });
-      }
-      shine.rect(0, 236, CARD_WIDTH, 180).fill({ color: COLORS.panel, alpha: 0.82 });
-      art.addChild(shine);
+    return [mask, art];
+  }
+
+  function draw(card: Card): Container {
+    const root = new Container();
+    const { color, name: planetName } = card.planet ? PLANETS[card.planet] : { color: COLORS.lamp, name: "Café" };
+    const dark = mix(color, COLORS.space, 0.78);
+    if (hasFoil(card.id)) {
+      root.addChild(new Graphics().roundRect(9, 236, CARD_WIDTH - 18, CARD_HEIGHT - 245, 17).fill({ color: COLORS.panel, alpha: 0.84 }));
+    } else {
+      const trim = card.rarity === "common" ? gradient([mix(color, COLORS.panel, 0.45), mix(color, COLORS.panel, 0.6)])
+        : gradient([0xffffff, 0x9aa4c0, 0xf4f0ff, 0x7d86a6, 0xe6e9ff], true);
+      root.addChild(new Graphics().roundRect(0, 0, CARD_WIDTH, CARD_HEIGHT, 24).fill(trim)
+        .roundRect(9, 9, CARD_WIDTH - 18, CARD_HEIGHT - 18, 17).fill(COLORS.panel), ...drawPicture(card, color, dark));
     }
-    root.addChild(mask, art);
 
     const add = (text: string, size: number, x: number, y: number, options = {}) => {
       const node = label(text, size, { align: "center", ...options });
@@ -172,20 +196,135 @@ export function createCardArt(app: Application) {
     return root;
   }
 
+  function cardTexture(id: string): Texture {
+    let texture = cards.get(id);
+    if (!texture) {
+      const picture = draw(CARDS[id]);
+      texture = RenderTexture.create({ width: CARD_WIDTH, height: CARD_HEIGHT, resolution: 1.5, antialias: true, autoGenerateMipmaps: true });
+      app.renderer.render({ container: picture, target: texture as RenderTexture, clearColor: [0, 0, 0, 0] });
+      texture.source.updateMipmaps(); // without this the small sizes are blank
+      picture.destroy({ children: true });
+      cards.set(id, texture);
+    }
+    return texture;
+  }
+
+  let time = 0;
+  /** Where the mouse is. Null on touchscreens: rares only sway there. */
+  let mouse: Point | null = null;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /** A card on screen, around its middle. Rares lean with the mouse and sway a little by themselves. */
+  class CardView extends Container {
+    private id = "";
+    private foil: ReturnType<typeof createFoil> | null = null;
+    private tilt = { x: 0, y: 0 };
+    private phase = Math.random() * 6;
+
+    constructor(id?: string) {
+      super();
+      views.add(this);
+      if (id) { this.show(id); }
+    }
+
+    show(id: string) {
+      if (id === this.id) { return; }
+      this.id = id;
+      this.clear();
+      const texture = cardTexture(id);
+      if (hasFoil(id)) {
+        const { texture: subject, model } = subjectOf(id);
+        this.foil = createFoil(id, subject, texture, model === null);
+        this.addChild(new Mesh({ geometry: foilGeometry, shader: this.foil.shader }));
+      } else {
+        this.addChild(new Sprite({ texture, anchor: 0.5 }));
+      }
+    }
+
+    private clear() {
+      for (const child of this.removeChildren()) { child.destroy(); }
+      this.foil?.shader.destroy();
+      this.foil = null;
+    }
+
+    private onScreen() {
+      for (let node: Container = this; node.visible; node = node.parent) {
+        if (node === app.stage) { return true; }
+        if (!node.parent) { return false; }
+      }
+      return false;
+    }
+
+    /** Leans the card, and tells how. Null when there's nothing to animate. */
+    lean(dt: number) {
+      if (!this.foil || !this.onScreen()) { return null; }
+      const { a, b, tx, ty } = this.worldTransform;
+      const size = Math.hypot(a, b);
+      let x = 0, y = 0;
+      if (mouse && size > 0) {
+        x = (mouse.x - tx) / (size * CARD_WIDTH * 0.5);
+        y = (mouse.y - ty) / (size * CARD_HEIGHT * 0.5);
+        // most with the mouse at the card's edge, less from farther away
+        const far = Math.max(1, Math.hypot(x, y)) ** 1.6;
+        x /= far;
+        y /= far;
+      }
+      const sway = (calm ? 0.12 : 0.6) * (1 - 0.8 * Math.min(1, Math.hypot(x, y)));
+      x += Math.sin(time * 0.9 + this.phase) * sway;
+      y += Math.sin(time * 0.67 + this.phase * 1.3) * sway * 0.7;
+      const ease = 1 - Math.exp(-9 * dt);
+      this.tilt.x += (x - this.tilt.x) * ease;
+      this.tilt.y += (y - this.tilt.y) * ease;
+      const { uniforms } = this.foil;
+      uniforms.uTilt[0] = this.tilt.x;
+      uniforms.uTilt[1] = this.tilt.y;
+      uniforms.uTime = calm ? time * 0.4 : time;
+      return { id: this.id, size, ...this.tilt };
+    }
+
+    override destroy(options?: Parameters<Container["destroy"]>[0]) {
+      views.delete(this);
+      this.clear();
+      super.destroy(options);
+    }
+  }
+  type Lean = ReturnType<CardView["lean"]>;
+
+  addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch") { mouse = null; return; }
+    app.renderer.events.mapPositionToPoint(mouse ??= new Point(), e.clientX, e.clientY);
+  });
+  app.ticker.add(({ deltaMS }) => {
+    const dt = Math.min(0.1, deltaMS / 1000);
+    time += dt;
+    // a monster has one photo, so its largest card on screen decides from where
+    const largest = new Map<string, Lean>();
+    for (const view of views) {
+      const lean = view.lean(dt);
+      if (lean && lean.size > (largest.get(lean.id)?.size ?? 0)) { largest.set(lean.id, lean); }
+    }
+    // one photo per frame, of whichever is most out of date
+    let next: Lean = null, most = 0.004;
+    for (const lean of largest.values()) {
+      const { model, x, y } = subjects.get(lean.id);
+      const change = model ? Math.hypot(lean.x - x, lean.y - y) * lean.size : 0;
+      if (change > most) { most = change; next = lean; }
+    }
+    if (next) {
+      const subject = subjects.get(next.id);
+      photograph(subject.model, subject.texture, next.x, next.y);
+      subject.texture.source.updateMipmaps();
+      subject.x = next.x;
+      subject.y = next.y;
+    }
+  });
+
   return {
     /** Whether its picture is already drawn. */
     has: (id: string) => cards.has(id),
-    card(id: string): Texture {
-      let texture = cards.get(id);
-      if (!texture) {
-        const picture = draw(CARDS[id]);
-        texture = RenderTexture.create({ width: CARD_WIDTH, height: CARD_HEIGHT, resolution: 1.5, antialias: true, autoGenerateMipmaps: true });
-        app.renderer.render({ container: picture, target: texture as RenderTexture, clearColor: [0, 0, 0, 0] });
-        texture.source.updateMipmaps(); // without this the small sizes are blank
-        picture.destroy({ children: true });
-        cards.set(id, texture);
-      }
-      return texture;
-    },
+    /** A card to put on screen. Destroy it with its parent, or it stays in memory. */
+    view: (id?: string) => new CardView(id),
   };
 }
+
+export type CardView = ReturnType<CardArt["view"]>;

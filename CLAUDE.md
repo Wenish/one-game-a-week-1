@@ -33,7 +33,7 @@ The client draws with **PixiJS 3D** (`@pixi/3d`), and `pixi.js` for the HUD and 
 - Read `node_modules/@pixi/3d/skills/pixijs-3d/SKILL.md` and the reference for your job before writing any
   of it (run `pnpm install` first). The library is new, and unlike both Three.js and the old `pixi3d` package.
 - `src/client/lobby.ts` is the walkable café (its room is `LobbyRoom`, its layout and walking `src/shared/lobby.ts`),
-  `scene.ts` the 3D match table and the camera, `models.ts` the monsters, `cardArt.ts` the card pictures, `hud.ts`,
+  `scene.ts` the 3D match table and the camera, `models.ts` the monsters, `cardArt.ts` the card pictures, `foil.ts` the shaders of rare cards, `hud.ts`,
   `menu.ts` and `choice.ts` (pick a card) and `deckView.ts` (the deck browser) the screens, `chat.ts` the café's text field, and `index.ts` connects them to the room and handles dragging.
 - Use another renderer only if the design in `GAME.md` says so. A 2D game can use `pixi.js` alone.
 

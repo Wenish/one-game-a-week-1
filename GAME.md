@@ -128,4 +128,22 @@ Asked for by wenish:
 
 **Light and camera (match):** Warm lamp overhead, pink and teal rim lights, a window showing stars and the orbited planet. Fixed camera, 50° down, 40° field of view. The finisher swings low, freezes the winning monster in speed lines, then bursts the moon in its color.
 
-**Assets:** Everything is made in code: meshes from primitives (`src/client/models.ts`), card art from layered shapes, gradients and photos of those same models (`src/client/cardArt.ts`). Commons are framed, uncommons get metallic trim, rares full art with holo shine. Super rares later add animated edge-to-edge art and fine gold lines.
+**Assets:** Everything is made in code: meshes from primitives (`src/client/models.ts`), card art from layered shapes, gradients and photos of those same models (`src/client/cardArt.ts`). Commons are framed, uncommons get metallic trim, rares are holo windows (below). Super rares later add animated edge-to-edge art and fine gold lines.
+
+**Rare cards** (asked for by wenish): each is a window into its own small world, with a shader of its own (`src/client/foil.ts`).
+- The card leans in perspective with the mouse and sways a little by itself, less for people whose system asks for less motion. Touchscreens only get the sway.
+- Layers lie at real depths: a world behind the frame, the monster or picture standing in front of it, sparks or petals floating toward you. Monsters really turn as the card leans.
+- Foil on top, with a pattern that belongs to the card, lights up by angle. The text stays calm and readable.
+- Commons and uncommons stay flat, so a rare stands out in the hand.
+
+| Card | World | Foil |
+|---|---|---|
+| Kiln Drake | inside a furnace | dragon scales |
+| Lava Spill | cracked rock over deep lava | shimmering stones |
+| Tempest Whale | waves in a storm, with lightning | water ripples |
+| Second Wind | a tunnel of wind | swirling lines |
+| Canopy Titan | a deep forest with sunbeams | leaves |
+| Moonbloom | petals behind petals | lace |
+| Eclipse Tortoise | a black sun and its corona | hexagon shield |
+| Long Shadow | a canyon of obsidian shards | cut glass |
+| Stacked Coffee | cream turning into a galaxy | record grooves and glitter |

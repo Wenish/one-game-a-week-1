@@ -1,6 +1,6 @@
-import { Container, Graphics, Sprite, type Texture } from "pixi.js";
+import { Container, Graphics } from "pixi.js";
 import type { Showdown } from "../shared/rules.js";
-import { CARD_HEIGHT, CARD_WIDTH } from "./cardArt.js";
+import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { COLORS, label, sideColor } from "./theme.js";
 import type { Tooltip } from "./widgets.js";
 
@@ -10,7 +10,7 @@ const SCALE = 0.52;
 const STEP = 34;
 
 /** Who has focus and priority in a showdown, and the Tricks waiting on the chain, the next to resolve in front. */
-export function createShowdownPanel(tooltip: Tooltip, cardArt: (id: string) => Texture) {
+export function createShowdownPanel(tooltip: Tooltip, art: CardArt) {
   const root = new Container({ visible: false });
   const back = new Graphics();
   const title = label("Showdown", 26, { fontWeight: "900", fill: COLORS.lamp });
@@ -49,9 +49,11 @@ export function createShowdownPanel(tooltip: Tooltip, cardArt: (id: string) => T
       const top = 102;
       chain.forEach((item, i) => {
         const card = new Container({ scale: SCALE, x: (WIDTH - CARD_WIDTH * SCALE) / 2, y: top + i * STEP });
+        const face = art.view(item.card);
+        face.position.set(CARD_WIDTH / 2, CARD_HEIGHT / 2);
         card.addChild(
           new Graphics().roundRect(-8, -8, CARD_WIDTH + 16, CARD_HEIGHT + 16, 30).fill(sideColor(item.seat === seat)),
-          new Sprite({ texture: cardArt(item.card) }),
+          face,
         );
         cards.addChild(card);
       });

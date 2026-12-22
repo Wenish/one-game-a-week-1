@@ -1,6 +1,6 @@
-import { Container, Graphics, Rectangle, Sprite } from "pixi.js";
+import { Container, Graphics, Rectangle } from "pixi.js";
 import { CARDS, CENTURIES, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, buildDeck, copiesOf, ruleText, type Card, type Century, type PlanetId } from "../shared/cards.js";
-import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
+import { CARD_HEIGHT, CARD_WIDTH, type CardArt, type CardView } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
 import { COLORS, label } from "./theme.js";
 import { Button } from "./widgets.js";
@@ -83,7 +83,8 @@ export function createDeckView(art: CardArt) {
   const grid = new Container();
 
   // the card you're reading
-  const big = new Sprite({ scale: BIG });
+  const big = art.view();
+  big.scale.set(BIG);
   const facts = label("", 16, { fill: COLORS.lamp, fontWeight: "800", wordWrap: true, wordWrapWidth: SIDE });
   const meaning = label("", 15, { fontWeight: "600", wordWrap: true, wordWrapWidth: SIDE, lineHeight: 20 });
   const status = label("", 18, { fontWeight: "800" });
@@ -98,7 +99,7 @@ export function createDeckView(art: CardArt) {
   let pile: number | null = null;
   let selected = "";
   let size = { width: 1280, height: 720 };
-  let cards: { card: Card; node: Container; sprite: Sprite; glow: Graphics; hovered: boolean; scale: number }[] = [];
+  let cards: { card: Card; node: Container; sprite: CardView; blank: Graphics; glow: Graphics; hovered: boolean; scale: number }[] = [];
 
   const tabs = TABS.map((id) => ({
     id,
@@ -127,13 +128,15 @@ export function createDeckView(art: CardArt) {
     cards = list.map((card, i) => {
       const node = new Container({ eventMode: "static", cursor: "pointer", alpha: 0, hitArea: new Rectangle(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT) });
       const glow = new Graphics().roundRect(-CARD_WIDTH / 2 - 10, -CARD_HEIGHT / 2 - 10, CARD_WIDTH + 20, CARD_HEIGHT + 20, 32).fill(COLORS.lamp);
-      const sprite = new Sprite({ anchor: 0.5, visible: false });
+      const sprite = art.view();
+      sprite.visible = false;
       const count = new Container({ position: { x: 0, y: CARD_HEIGHT / 2 + 10 } });
       const number = label(`×${copiesOf(card)}`, 32, { fontWeight: "900" });
       number.anchor.set(0.5);
       count.addChild(new Graphics().roundRect(-38, -23, 76, 46, 23).fill(COLORS.panel).stroke({ width: 4, color: COLORS.lamp }), number);
-      node.addChild(glow, new Graphics().roundRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 24).fill(0x2a2040), sprite, count);
-      const entry = { card, node, sprite, glow, hovered: false, scale: 0.8 - i * 0.02 };
+      const blank = new Graphics().roundRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 24).fill(0x2a2040);
+      node.addChild(glow, blank, sprite, count);
+      const entry = { card, node, sprite, blank, glow, hovered: false, scale: 0.8 - i * 0.02 };
       node.on("pointerover", () => { entry.hovered = true; read(card.id); });
       node.on("pointerout", () => { entry.hovered = false; });
       node.on("pointertap", () => read(card.id));
@@ -161,7 +164,7 @@ export function createDeckView(art: CardArt) {
     const card = CARDS[id];
     big.visible = facts.visible = meaning.visible = !!card;
     if (!card) { return; }
-    big.texture = art.card(id);
+    big.show(id);
     const rarity = card.rarity[0].toUpperCase() + card.rarity.slice(1);
     facts.text = `${rarity} · ${CENTURIES.find((c) => c.id === card.century).name}`;
     const lines = card.trigger ? [`${TRIGGERS[card.trigger].name}: ${TRIGGERS[card.trigger].meaning}`] : ["No effect, just Power."];
@@ -215,9 +218,10 @@ export function createDeckView(art: CardArt) {
     empty.position.set(EDGE + area / 2, y + room / 2);
 
     const left = narrow ? EDGE : width - EDGE - SIDE;
-    big.position.set(left + (narrow ? 0 : (SIDE - CARD_WIDTH * BIG) / 2), narrow ? bottom + EDGE : 20);
+    const top = narrow ? bottom + EDGE : 20;
+    big.position.set(left + (narrow ? CARD_WIDTH * BIG : SIDE) / 2, top + (CARD_HEIGHT * BIG) / 2);
     const column = narrow ? width - EDGE - SIDE : left;
-    facts.position.set(column, narrow ? big.y : big.y + CARD_HEIGHT * BIG + 12);
+    facts.position.set(column, narrow ? top : top + CARD_HEIGHT * BIG + 12);
     meaning.position.set(column, facts.y + 28);
     done.position.set(column, height - EDGE - 58);
     change.position.set(column, done.y - 54);
@@ -254,11 +258,12 @@ export function createDeckView(art: CardArt) {
       if (!root.visible) { return; }
       // card pictures are drawn the first time they're needed: one per frame, so opening never stalls
       let drawn = false;
-      for (const { card, sprite } of cards) {
+      for (const { card, sprite, blank } of cards) {
         if (sprite.visible || (drawn && !art.has(card.id))) { continue; }
         drawn ||= !art.has(card.id);
-        sprite.texture = art.card(card.id);
+        sprite.show(card.id);
         sprite.visible = true;
+        blank.visible = false; // it would stick out behind a leaning card
       }
       const ease = 1 - Math.exp(-14 * dt);
       for (const entry of cards) {
