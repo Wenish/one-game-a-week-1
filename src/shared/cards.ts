@@ -126,7 +126,7 @@ trick("nocthra", 3, "Long Shadow", "moon", "Give your monsters on 1 moon +2 Powe
 gear("nocthra", "Obsidian Shell");
 
 list.push({
-  id: "cafe-t1", name: "Coffee Grounds", century: 1, type: "trick", cost: 1, power: 0, rarity: "rare", aim: "table",
+  id: "cafe-t1", name: "Stacked Coffee", century: 1, type: "trick", cost: 1, power: 0, rarity: "rare", aim: "table",
   trigger: "played", effect: "Look at your top 3 cards. Keep 1, the others go to the bottom.",
 });
 

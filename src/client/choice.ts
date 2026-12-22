@@ -8,7 +8,7 @@ const GAP = 26;
 /** A finger resting this long on a card is reading it, not picking it. */
 const HOLD_SECONDS = 0.3;
 
-/** The cards from Coffee Grounds, side by side over the table. Clicking one keeps it; holding a finger on one only reads it. */
+/** The cards from Stacked Coffee, side by side over the table. Clicking one keeps it; holding a finger on one only reads it. */
 export function createChoice(cardArt: (id: string) => Texture, onPick: (id: number) => void) {
   const root = new Container({ visible: false });
   const dim = new Graphics({ eventMode: "none" });

@@ -16,7 +16,7 @@ export interface Seating {
   hands: number[];
   /** Not one of the players: `seat` is just who's shown at the bottom. */
   watching: boolean;
-  /** Picking one of the cards from Coffee Grounds. */
+  /** Picking one of the cards from Stacked Coffee. */
   choosing: boolean;
 }
 

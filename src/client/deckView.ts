@@ -147,7 +147,7 @@ export function createDeckView(art: CardArt) {
       : planets.length ? planets.map((id) => PLANETS[id].name).join(" + ") + (planets.length === 1 ? " + a random planet" : "") : "Two random planets";
     title.style.fill = tab === "cafe" ? COLORS.lamp : tab === "mine" ? COLORS.teal : PLANETS[tab].color;
     summary.text = tab === "cafe" ? "In every deck, whatever planets you pick"
-      : tab === "mine" && planets.length < 2 ? (planets.length ? "The other planet is a surprise until you sit down" : "Coffee Grounds is always in. The cashier lets you choose the rest")
+      : tab === "mine" && planets.length < 2 ? (planets.length ? "The other planet is a surprise until you sit down" : "Stacked Coffee is always in. The cashier lets you choose the rest")
       : [plural(total(), "card"), plural(total("monster"), "monster"), plural(total("trick"), "Trick"), `${total("gear")} Gear`,
         ...(tab === "mine" && pile !== null ? [`${pile} left to draw`] : [])].join(" · ");
     for (const { id, chip } of tabs) { chip.set(id === tab); }

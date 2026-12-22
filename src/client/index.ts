@@ -469,7 +469,7 @@ async function main() {
   const movable = (m: Monster) => canAct() && m.owner === seat
     && [DOCK, 0, 1].some((to) => whyNot(match, seat, { type: "move", monster: m.id, to }) === null);
 
-  /** Coffee Grounds is waiting for a pick: nothing else can be done. */
+  /** Stacked Coffee is waiting for a pick: nothing else can be done. */
   const choosing = () => canAct() && looking.length > 0;
 
   function refresh() {

@@ -269,7 +269,7 @@ describe("rules", () => {
     assert.ok(events.some((e) => e.type === "trigger" && e.monster === owl && e.trigger === "destroyed"));
   });
 
-  it("lets Coffee Grounds keep one of the top three cards", () => {
+  it("lets Stacked Coffee keep one of the top three cards", () => {
     const match = table();
     const side = match.sides[0];
     side.deck = ["cindra-m1", "cindra-m2", "cindra-m4", "cindra-m6"]; // the last is the top

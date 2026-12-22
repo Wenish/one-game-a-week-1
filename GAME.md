@@ -86,9 +86,9 @@ Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster 
 Effect wording: start with a verb (Deal, Draw, Give, Ready, Send, Flip) or "This monster", say how many as a digit ("Deal 3 damage to 1 enemy."), use "all" for everyone, and "for good" for what doesn't wear off. New cards reuse these triggers and words; the 1-cost monsters stay without text.
 
 **Café cards** belong to no planet and are in every deck, on top of the two planet colors:
-- **Coffee Grounds** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
+- **Stacked Coffee** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
 
-Decks hold two copies of everything except the Gears, the 3-cost Tricks, Coffee Grounds and monsters that share planet and cost (Fern Stag and Space Unicorn): one each, 25 in all.
+Decks hold two copies of everything except the Gears, the 3-cost Tricks, Stacked Coffee and monsters that share planet and cost (Fern Stag and Space Unicorn): one each, 25 in all.
 
 Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`).
 

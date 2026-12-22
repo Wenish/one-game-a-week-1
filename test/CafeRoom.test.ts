@@ -52,7 +52,7 @@ describe("CafeRoom", () => {
     await until("the turn passes", () => waiting.state.turn === 1 - turn && waiting.state.phase === "playing");
   });
 
-  it("shows the Coffee Grounds cards only to who played it, and adds the pick to their hand", async () => {
+  it("shows the Stacked Coffee cards only to who played it, and adds the pick to their hand", async () => {
     const { room, clients, hands } = await seatTwo();
     const { turn } = room.match;
     const [played] = room.match.sides[turn].hand;
