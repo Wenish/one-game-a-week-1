@@ -155,12 +155,10 @@ export function createCardArt(app: Application) {
     const type = card.type === "monster" ? "Monster" : card.type === "gear" ? "Gear" : "Trick";
     const keyword = card.keyword && card.type === "monster" ? ` · ${KEYWORDS[card.keyword].name}` : "";
     add(`${planetName} · ${type}${keyword}`, 18, 150, 290, { fill: mix(color, 0xffffff, 0.45) });
-    const wrap = card.type === "trick" ? 254 : card.type === "gear" ? 200 : 206;
     if (card.trigger) {
       // Always the same two parts: when it happens, then what happens
-      const x = card.type === "trick" ? 150 : 126;
-      add(`${TRIGGERS[card.trigger].name}:`, 20, x, 318, { fill: COLORS.lamp, fontWeight: "800" });
-      const effect = add(card.effect, 20, x, 332, { fontWeight: "600", wordWrap: true, wordWrapWidth: wrap, lineHeight: 23 });
+      add(`${TRIGGERS[card.trigger].name}:`, 20, 150, 318, { fill: COLORS.lamp, fontWeight: "800" });
+      const effect = add(card.effect, 20, 150, 332, { fontWeight: "600", wordWrap: true, wordWrapWidth: 254, lineHeight: 23 });
       effect.anchor.set(0.5, 0);
       if (effect.height > 70) { effect.scale.set(70 / effect.height); }
     }
@@ -168,8 +166,8 @@ export function createCardArt(app: Application) {
     root.addChild(new Graphics().circle(42, 42, 31).fill(COLORS.panel).circle(42, 42, 27).fill(COLORS.lamp));
     add(String(card.cost), 38, 42, 42, { fill: 0x2a1a20, fontWeight: "900" });
     if (card.type !== "trick") {
-      root.addChild(new Graphics().roundRect(226, 342, 62, 62, 18).fill(COLORS.panel).roundRect(230, 346, 54, 54, 15).fill(color));
-      add(card.type === "gear" ? `+${card.power}` : String(card.power), 36, 257, 373, { fill: 0xffffff, fontWeight: "900", stroke: { color: 0x1a1326, width: 5 } });
+      root.addChild(new Graphics().roundRect(227, 11, 62, 62, 18).fill(COLORS.panel).roundRect(231, 15, 54, 54, 15).fill(color));
+      add(card.type === "gear" ? `+${card.power}` : String(card.power), card.type === "gear" ? 30 : 36, 258, 42, { fill: 0xffffff, fontWeight: "900", stroke: { color: 0x1a1326, width: 5 } });
     }
     return root;
   }

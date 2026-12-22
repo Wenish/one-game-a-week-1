@@ -76,6 +76,7 @@ Asked for by wenish:
 - Every screen has one clear primary action: the filled lamp-colored button (Play, End turn, Rematch). Everything else is a quiet outlined button.
 - Rules live in tooltips (hover a planet, the score, energy, End turn or "?"). On screen there's at most one short line saying what to do next.
 - Yours is always teal and at the bottom, theirs always pink and at the top. A lamp-colored base means "you can move this".
+- On cards, cost is top left and Power top right (on Gear, the Power it adds), so both show in the hand.
 - When something isn't allowed, say why in a few words.
 
 ## Art direction
