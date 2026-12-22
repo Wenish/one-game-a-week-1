@@ -1,12 +1,15 @@
 import { CARDS } from "./cards.js";
 import { HOLD_CAP, MOONS } from "./constants.js";
-import { DOCK, act, at, endTurn, movesLeft, other, powerOf, whyNot, type Action, type Match } from "./rules.js";
+import { DOCK, act, at, endTurn, movesLeft, other, powerOf, whyNot, type Action, type HandCard, type Match } from "./rules.js";
 
-/** Copies what a turn can change. The bot never looks at decks or at the other hand. */
+/** Copies what a turn can change. The bot never looks at decks or at the other hand: it only knows how many cards are left. */
 function copy(match: Match, seat: number): Match {
   return {
     ...match,
-    sides: match.sides.map((side, i) => ({ ...side, deck: [] as string[], hand: i === seat ? [...side.hand] : [] })),
+    sides: match.sides.map((side, i) => ({
+      ...side, deck: side.deck.map(() => ""),
+      hand: i === seat ? [...side.hand] : [], looking: i === seat ? [...side.looking] : [],
+    })),
     moons: match.moons.map((moon) => ({ ...moon })),
     monsters: match.monsters.map((m) => ({ ...m })),
   };
@@ -34,7 +37,7 @@ function judge(before: Match, seat: number): number {
       value += sign * (1 + powerOf(match, m) * (m.zone === DOCK ? 1 : 1.25) - (m.hushed ? 2 : 0));
     }
   }
-  for (const { card } of match.sides[seat].hand) { value += 0.6 + CARDS[card].cost * 0.5; }
+  for (const { card } of match.sides[seat].hand) { value += 0.6 + (CARDS[card]?.cost ?? 2.5) * 0.5; } // unknown cards count as average
   return value;
 }
 
@@ -70,6 +73,12 @@ function plans(match: Match, seat: number): Action[][] {
 
 /** The bot's next action, or null to end the turn. Ask again after each action. */
 export function nextAction(match: Match, seat: number): Action | null {
+  const { looking, flipped } = match.sides[seat];
+  if (looking.length > 0) {
+    // the biggest card it can pay for next turn, or else the cheapest
+    const worth = ({ card }: HandCard) => (CARDS[card].cost <= flipped + 1 ? CARDS[card].cost : -CARDS[card].cost);
+    return { type: "pick", card: [...looking].sort((a, b) => worth(b) - worth(a))[0].id };
+  }
   let best: Action | null = null;
   let bestValue = judge(match, seat) + 0.01;
   for (const plan of plans(match, seat)) {

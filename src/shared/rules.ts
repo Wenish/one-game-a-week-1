@@ -1,5 +1,5 @@
 import { CARDS, type Keyword, type PlanetId } from "./cards.js";
-import { GROW_MAX, HOLD_CAP, LAST_ROUND, MOONS, MOON_SLOTS, OPENING_HAND, PLANET_PILE, WIN_SCORE } from "./constants.js";
+import { GROW_MAX, HOLD_CAP, LAST_ROUND, LOOK_CARDS, MOONS, MOON_SLOTS, OPENING_HAND, PLANET_PILE, WIN_SCORE } from "./constants.js";
 
 export type Seat = 0 | 1;
 /** Where a monster stands: its owner's dock, or a moon's index (0 is the left one). */
@@ -30,6 +30,8 @@ export interface Side {
   planets: PlanetId[];
   deck: string[];
   hand: HandCard[];
+  /** Cards taken off the deck to pick one from, top first. Only their owner may see them. */
+  looking: HandCard[];
   flipped: number;
   energy: number;
   score: number;
@@ -61,7 +63,8 @@ export interface Match {
 
 export type Action =
   | { type: "play"; card: number; monster?: number; moon?: number }
-  | { type: "move"; monster: number; to: number };
+  | { type: "move"; monster: number; to: number }
+  | { type: "pick"; card: number };
 
 /** Things that happened, for the client to show. The state already has the results. */
 export type GameEvent =
@@ -84,7 +87,7 @@ export function createMatch(planets: PlanetId[][], decks: string[][], first: num
   const match: Match = {
     round: 1, turn: first, first, sudden: false, winner: -1, winMoon: -1, nextId: 1, monsters: [],
     sides: decks.map((deck, seat) => ({
-      planets: planets[seat], deck: [...deck], hand: [] as HandCard[], energy: 0, score: 0,
+      planets: planets[seat], deck: [...deck], hand: [] as HandCard[], looking: [] as HandCard[], energy: 0, score: 0,
       flipped: seat === first ? 0 : 1,
     })),
     moons: Array.from({ length: MOONS }, () => ({ holder: -1, heldAtStart: -1, shadow: 0 })),
@@ -127,6 +130,12 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
   if (match.winner !== -1) { return "The match is over"; }
   if (match.turn !== seat) { return "Wait for your turn"; }
 
+  const side = match.sides[seat];
+  if (action.type === "pick") {
+    return side.looking.some((c) => c.id === action.card) ? null : "That isn't one of the cards";
+  }
+  if (side.looking.length > 0) { return "Pick a card to keep first"; }
+
   if (action.type === "move") {
     const m = match.monsters.find((m) => m.id === action.monster);
     if (!m || m.owner !== seat) { return "That isn't your monster"; }
@@ -140,7 +149,6 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
     return null;
   }
 
-  const side = match.sides[seat];
   const held = side.hand.find((c) => c.id === action.card);
   const card = held && CARDS[held.card];
   if (!card) { return "That card isn't in your hand"; }
@@ -161,6 +169,8 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
     if (card.id === "nocthra-t2" && m.hushed) { return "It's already hushed"; }
   } else if (card.id === "mosshara-t3" && side.flipped >= PLANET_PILE) {
     return "All your planets are already flipped";
+  } else if (card.id === "cafe-t1" && side.deck.length === 0) {
+    return "Your deck is empty";
   }
   return null;
 }
@@ -176,6 +186,15 @@ function cleanup(match: Match) {
 function sendTo(match: Match, m: Monster, zone: number) {
   m.zone = zone;
   m.order = match.nextId++;
+}
+
+/** Keeps one of the cards being looked at. The others go to the bottom of the deck. */
+function pick(side: Side, id: number) {
+  side.hand.push(side.looking.find((c) => c.id === id));
+  for (const { id: other, card } of side.looking) {
+    if (other !== id) { side.deck.unshift(card); }
+  }
+  side.looking = [];
 }
 
 const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon: number, events: GameEvent[]) => void> = {
@@ -204,12 +223,20 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
     match.sides[seat].energy++;
   },
   "nocthra-t2": (_match, _seat, target) => { target.hushed = true; },
+  "cafe-t1": (match, seat) => {
+    const { deck, looking } = match.sides[seat];
+    while (looking.length < LOOK_CARDS && deck.length > 0) { looking.push({ id: match.nextId++, card: deck.pop() }); }
+  },
   "nocthra-t3": (match, seat, _target, moon) => { match.moons[moon].shadow |= 1 << seat; },
 };
 
 /** Applies an action that `whyNot` allows. */
 export function act(match: Match, seat: number, action: Action): GameEvent[] {
   const events: GameEvent[] = [];
+  if (action.type === "pick") {
+    pick(match.sides[seat], action.card);
+    return events;
+  }
   const target = match.monsters.find((m) => m.id === action.monster);
   if (action.type === "move") {
     target.used++;
@@ -272,6 +299,7 @@ export function finishTurn(match: Match): GameEvent[] {
   const events: GameEvent[] = [];
   const seat = match.turn;
   const side = match.sides[seat];
+  if (side.looking.length > 0) { pick(side, side.looking[0].id); } // time ran out before they picked
   match.moons.forEach((moon, i) => {
     if (match.winner !== -1 || at(match, i, seat).length === 0) { return; }
     moon.holder = seat;

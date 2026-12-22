@@ -43,7 +43,10 @@ Pick two planets, or take a random pair, and play. Each planet has 7 cards: mons
 | Mosshara, green | K2-18 b | Grow: +1 Power each turn, up to +3 | +2 Power permanently | Flip an extra planet, with its energy right away |
 | Nocthra, violet | TrES-2 b | Shell: +2 Power on a moon during the enemy's turn | Enemy can't move next turn | Your monsters on a moon get +2 Power each until your next turn |
 
-Decks hold two copies of everything except both Gears and the second planet's 3-cost Trick: one each.
+**Café cards** belong to no planet and are in every deck, on top of the two planet colors:
+- **Coffee Grounds** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
+
+Decks hold two copies of everything except the Gears, the 3-cost Tricks and Coffee Grounds: one each, 25 in all.
 
 Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`).
 

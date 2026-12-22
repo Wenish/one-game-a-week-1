@@ -9,6 +9,7 @@ import {
   type Action, type GameEvent, type HandCard, type Match, type Monster,
 } from "../shared/rules.js";
 import { CARD_HEIGHT, CARD_WIDTH, createCardArt } from "./cardArt.js";
+import { createChoice } from "./choice.js";
 import { endpoint, markConnected } from "./endpoint.js";
 import { createHud } from "./hud.js";
 import { createMenu } from "./menu.js";
@@ -32,7 +33,7 @@ function recall(): string | null {
 }
 
 /** The shared rules work on plain data: this is the match as this player may see it. */
-function readMatch(state: CafeState, seat: number, hand: HandCard[]): Match {
+function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: HandCard[]): Match {
   return {
     round: state.round, turn: state.turn, first: state.first, sudden: state.sudden,
     winner: state.winner, winMoon: state.winMoon, nextId: 0,
@@ -40,6 +41,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[]): Match {
       planets: [...side.planets] as PlanetId[],
       deck: Array.from({ length: side.deck }, () => ""),
       hand: i === seat ? hand : [],
+      looking: i === seat ? looking : [],
       flipped: side.flipped, energy: side.energy, score: side.score,
     })),
     moons: [...state.moons].map(({ holder, heldAtStart, shadow }) => ({ holder, heldAtStart, shadow })),
@@ -48,6 +50,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[]): Match {
 }
 
 interface HandSprite { id: number; card: string; sprite: Sprite; x: number; y: number; scale: number; }
+type PlayAction = Extract<Action, { type: "play" }>;
 interface Floater { text: Text; life: number; }
 type Drag = { kind: "card"; card: HandSprite } | { kind: "monster"; id: number };
 
@@ -75,6 +78,7 @@ async function main() {
   let room: Room<any, CafeState> | null = null;
   let seat = 0;
   let hand: HandCard[] = [];
+  let looking: HandCard[] = [];
   let match: Match | null = null;
   let connecting = false;
   let drag: Drag | null = null;
@@ -83,6 +87,8 @@ async function main() {
   let shownTime = 0;
   let time = 0;
   let dirty = false;
+  /** Sent a pick, and waiting for the hand it brings. */
+  let picked = false;
   const pointer = new Point(-1, -1);
   const handSprites: HandSprite[] = [];
   /** Cards and moves sent but not confirmed yet, so nothing snaps back while the server answers. */
@@ -106,7 +112,10 @@ async function main() {
     rematch: () => room?.send("rematch"),
   });
   const menu = createMenu(tooltip, play, () => { const old = room; backToMenu(); old?.leave(); });
-  ui.addChild(labels, hud.root, handLayer, shown, preview, menu.root, over);
+  const choice = createChoice(art.card, (card) => {
+    send({ type: "pick", card });
+  });
+  ui.addChild(labels, choice.root, hud.root, handLayer, shown, preview, menu.root, over);
   app.stage.addChild(lines, ui, aim);
 
   function layout() {
@@ -141,16 +150,19 @@ async function main() {
     room = joined;
     const current = () => room === joined;
     joined.reconnection.minUptime = 0;
-    joined.onMessage("hand", (data: { seat: number; cards: HandCard[] }) => {
+    joined.onMessage("hand", (data: { seat: number; cards: HandCard[]; looking: HandCard[] }) => {
       if (!current()) { return; }
       seat = data.seat;
       hand = data.cards;
+      looking = data.looking;
+      picked = false;
       dirty = true;
     });
     joined.onMessage("events", (events: GameEvent[]) => { if (current()) { events.forEach(showEvent); } });
     joined.onMessage("refused", (reason: string) => {
       pendingCards.clear();
       pendingMoves.clear();
+      picked = false;
       hud.refuse(reason);
       dirty = true;
     });
@@ -170,6 +182,8 @@ async function main() {
     room = null;
     match = null;
     hand = [];
+    looking = [];
+    choice.show([]);
     drag = null;
     lastPhase = "";
     lastTurn = -1;
@@ -195,6 +209,9 @@ async function main() {
 
   const canAct = () => match !== null && room !== null && room.state.phase === "playing" && match.turn === seat;
 
+  /** Coffee Grounds is waiting for a pick: nothing else can be done. */
+  const choosing = () => canAct() && looking.length > 0;
+
   function refresh() {
     const { state } = room;
     if (state.sides?.length !== 2) { return; } // the hand can arrive before the first state
@@ -202,7 +219,7 @@ async function main() {
       menu.showWaiting("Finding an opponent…", `A bot sits down in ${state.seconds}s`);
       return;
     }
-    match = readMatch(state, seat, hand);
+    match = readMatch(state, seat, hand, looking);
     for (const [id, move] of pendingMoves) {
       const m = match.monsters.find((m) => m.id === id);
       if (!m || m.zone !== move.from || time > move.until) { pendingMoves.delete(id); } else { m.zone = move.to; m.order = 60_000; m.used++; }
@@ -231,8 +248,10 @@ async function main() {
     hud.update(match, {
       seat, names: [...state.sides].map((side) => side.name), seconds: state.seconds, phase: state.phase,
       opponentConnected: state.sides[1 - seat].connected, opponentHand: state.sides[1 - seat].hand,
+      choosing: choosing(),
     }, advise(options));
     hud.setRematch(state.sides[seat].rematch ? state.sides[1 - seat].name : null);
+    choice.show(choosing() && !picked ? looking : []);
     syncHand();
     syncLabels();
   }
@@ -245,17 +264,17 @@ async function main() {
 
   /** One short line about what to do next. */
   function advise({ cards, moves }: { cards: boolean; moves: boolean }): string {
-    if (!canAct()) { return ""; }
+    if (!canAct() || choosing()) { return ""; }
     if (moves) { return "Drag a glowing monster to a moon"; }
     if (cards) { return "Drag a card onto the table"; }
     return "Nothing left to do. End your turn";
   }
 
   /** Every way this card could be played right now. */
-  function targets(card: HandCard): Action[] {
+  function targets(card: HandCard): PlayAction[] {
     const play = { type: "play" as const, card: card.id };
     const { aim } = CARDS[card.card];
-    const all: Action[] = aim === "table" ? [play]
+    const all: PlayAction[] = aim === "table" ? [play]
       : aim === "moon" ? match.moons.map((_, moon) => ({ ...play, moon }))
       : match.monsters.map((m) => ({ ...play, monster: m.id }));
     return all.filter((action) => whyNot(match, seat, action) === null);
@@ -265,7 +284,9 @@ async function main() {
   function send(action: Action) {
     const reason = whyNot(match, seat, action);
     if (reason) { return hud.refuse(reason); }
-    if (action.type === "play") {
+    if (action.type === "pick") {
+      picked = true;
+    } else if (action.type === "play") {
       pendingCards.set(action.card, time + 1);
     } else {
       pendingMoves.set(action.monster, { to: action.to, from: match.monsters.find((m) => m.id === action.monster).zone, until: time + 1 });
@@ -275,6 +296,7 @@ async function main() {
   }
 
   function endTurn() {
+    if (choosing()) { return hud.refuse("Pick a card to keep first"); }
     if (canAct()) { room.send("endTurn"); }
   }
 
@@ -424,12 +446,13 @@ async function main() {
   const pick = () => {
     if (lastPhase === "over" || lastPhase === "finisher") { return {}; }
     const card = cardUnder(pointer);
-    return card ? { card } : { monster: monsterUnder(pointer) };
+    return card ? { card } : choosing() ? {} : { monster: monsterUnder(pointer) };
   };
   app.stage.on("pointerdown", (e) => {
     if (e.button !== 0 || !match) { return; }
     pointer.copyFrom(e.global);
     hovered = pick();
+    if (choosing()) { return hud.refuse("Pick a card to keep first"); }
     if (hovered.card) {
       if (!canAct()) { return hud.refuse("Wait for your turn"); }
       const { cost } = CARDS[hovered.card.card];
@@ -467,14 +490,14 @@ async function main() {
   app.stage.on("pointerupoutside", drop);
 
   /** What dropping the card here would do, or null. */
-  function aimAt(card: HandSprite): Action | null {
+  function aimAt(card: HandSprite): PlayAction | null {
     const options = targets(card);
     if (ui.toLocal(pointer).y > size.height - 190) { return null; }
     const { aim } = CARDS[card.card];
     if (aim === "table") { return options[0] ?? null; }
     if (aim === "moon") {
       const zone = scene.zoneAt(pointer);
-      return options.find((o) => o.type === "play" && o.moon === zone) ?? null;
+      return options.find((o) => o.moon === zone) ?? null;
     }
     const id = monsterUnder(pointer, (id) => options.some((o) => o.monster === id));
     return options.find((o) => o.monster === id) ?? null;
@@ -510,8 +533,7 @@ async function main() {
     const { aim: kind } = CARDS[drag.card.card];
     if (kind === "table") { return mark(scene.pointOnScreen(0, 0, 1.02), 230, chosen !== null); }
     for (const option of targets(drag.card)) {
-      if (option.type !== "play") { continue; }
-      if (option.moon !== undefined) { mark(scene.moonOnScreen(option.moon), 118, chosen?.type === "play" && chosen.moon === option.moon); }
+      if (option.moon !== undefined) { mark(scene.moonOnScreen(option.moon), 118, chosen?.moon === option.moon); }
       else { mark(scene.pieceOnScreen(option.monster, 0.3), 42, chosen?.monster === option.monster); }
     }
   }
@@ -608,6 +630,7 @@ async function main() {
       }
       moonLabels.forEach(({ root }, i) => { ui.toLocal(scene.pointOnScreen(i ? 0.95 : -0.95, 0.3, 0), undefined, root.position); });
       placeHand(dt);
+      choice.tick(dt, size);
       drawAim();
     }
     drawFinisher();

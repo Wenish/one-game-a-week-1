@@ -22,8 +22,6 @@ function shuffle<T>(items: T[]): T[] {
 /** Fills whatever wasn't picked, or wasn't valid, with random planets. */
 function choosePlanets(picked: unknown): PlanetId[] {
   const valid = PLANET_IDS.filter((id) => Array.isArray(picked) && picked.includes(id));
-  // the order matters: the second planet brings one 3-cost Trick less
-  valid.sort((a, b) => (picked as string[]).indexOf(a) - (picked as string[]).indexOf(b));
   return [...valid, ...shuffle(PLANET_IDS.filter((id) => !valid.includes(id)))].slice(0, 2);
 }
 
@@ -34,6 +32,7 @@ function readAction(data: any): Action | null {
   if (data?.type === "move" && isId(data.monster) && isId(data.to)) {
     return { type: "move", monster: data.monster, to: data.to };
   }
+  if (data?.type === "pick" && isId(data.card)) { return { type: "pick", card: data.card }; }
   if (data?.type === "play" && isId(data.card)) {
     return {
       type: "play", card: data.card,
@@ -215,7 +214,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
 
   private sendHand(client: Client) {
     const seat = this.seats.indexOf(client.sessionId);
-    client.send("hand", { seat, cards: this.match?.sides[seat].hand ?? [] });
+    const side = this.match?.sides[seat];
+    client.send("hand", { seat, cards: side?.hand ?? [], looking: side?.looking ?? [] });
   }
 
   /** Copies the match into the synchronized state, and tells clients what happened. */

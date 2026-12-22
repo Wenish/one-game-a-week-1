@@ -10,7 +10,8 @@ export interface Planet { id: PlanetId; name: string; color: number; keyword: Ke
 export interface Card {
   id: string;
   name: string;
-  planet: PlanetId;
+  /** None for café cards, which go in every deck. */
+  planet?: PlanetId;
   type: CardType;
   cost: number;
   rarity: Rarity;
@@ -84,12 +85,17 @@ trick("nocthra", 2, "Hush", "enemy", "An enemy monster can't move on its next tu
 trick("nocthra", 3, "Long Shadow", "moon", "Your monsters on a moon get +2 Power until your next turn.");
 gear("nocthra", "Obsidian Shell");
 
+list.push({
+  id: "cafe-t1", name: "Coffee Grounds", type: "trick", cost: 1, power: 0, rarity: "rare", aim: "table",
+  text: "Look at the top 3 cards of your deck. Keep 1, the others go to the bottom.",
+});
+
 export const CARDS: Record<string, Card> = Object.fromEntries(list.map((card) => [card.id, card]));
 
-/** Two of everything, except one of each Gear and one of the second planet's 3-cost Trick: 25 cards. */
+/** Two of everything, except one of each Gear, each 3-cost Trick and the café card: 25 cards. */
 export function buildDeck(planets: PlanetId[]): string[] {
-  return list.filter((card) => planets.includes(card.planet)).flatMap((card) => {
-    const single = card.type === "gear" || (card.planet === planets[1] && card.id.endsWith("-t3"));
+  return list.filter((card) => !card.planet || planets.includes(card.planet)).flatMap((card) => {
+    const single = card.type === "gear" || (card.type === "trick" && card.rarity === "rare");
     return single ? [card.id] : [card.id, card.id];
   });
 }

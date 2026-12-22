@@ -6,6 +6,8 @@ export const MOONS = 2;
 export const MOON_SLOTS = 4;
 export const PLANET_PILE = 8;
 export const OPENING_HAND = 4;
+/** How many cards Coffee Grounds shows. */
+export const LOOK_CARDS = 3;
 export const GROW_MAX = 3;
 
 /** Seconds. */

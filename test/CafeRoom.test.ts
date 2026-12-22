@@ -24,7 +24,7 @@ describe("CafeRoom", () => {
   async function seatTwo() {
     const room = await colyseus.createRoom("cafe", {}) as unknown as CafeRoom;
     room.pace = 0.02;
-    const hands: { seat: number; cards: HandCard[] }[] = [];
+    const hands: { seat: number; cards: HandCard[]; looking: HandCard[] }[] = [];
     const clients = [];
     for (const planets of [["cindra", "vitrix"], ["mosshara", "nocthra"]]) {
       const i = clients.length;
@@ -63,6 +63,20 @@ describe("CafeRoom", () => {
     assert.strictEqual(room.match.turn, turn);
     clients[turn].send("endTurn");
     await until("the turn passes", () => waiting.state.turn === 1 - turn && waiting.state.phase === "playing");
+  });
+
+  it("shows the Coffee Grounds cards only to who played it, and adds the pick to their hand", async () => {
+    const { room, clients, hands } = await seatTwo();
+    const { turn } = room.match;
+    const [played] = room.match.sides[turn].hand;
+    played.card = "cafe-t1";
+    clients[turn].send("act", { type: "play", card: played.id });
+    await until("the three cards show", () => hands[turn].looking.length === 3);
+    assert.strictEqual(hands[1 - turn].looking.length, 0);
+    const { id } = hands[turn].looking[2];
+    clients[turn].send("act", { type: "pick", card: id });
+    await until("the pick is in hand", () => hands[turn].cards.some((c) => c.id === id));
+    assert.strictEqual(hands[turn].looking.length, 0);
   });
 
   it("seats a bot when nobody comes, and plays a whole match and a rematch", async () => {

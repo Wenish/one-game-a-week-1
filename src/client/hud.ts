@@ -13,6 +13,8 @@ export interface Seating {
   phase: string;
   opponentConnected: boolean;
   opponentHand: number;
+  /** Picking one of the cards from Coffee Grounds. */
+  choosing: boolean;
 }
 
 const HOW_TO = [
@@ -153,7 +155,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       });
 
       turn.visible = energy.visible = deck.visible = !over;
-      endTurn.set(myTurn ? "End turn" : info.phase === "resolving" ? "Resolving…" : "Their turn", myTurn);
+      endTurn.set(info.choosing ? "Pick a card" : myTurn ? "End turn" : info.phase === "resolving" ? "Resolving…" : "Their turn", myTurn && !info.choosing);
       timer.clear().roundRect(8, 74, 168, 6, 3).fill(0x40324f);
       if (info.phase === "playing") {
         const urgent = info.seconds <= 10;

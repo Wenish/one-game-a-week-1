@@ -63,6 +63,13 @@ const TRICK_ART: Record<string, (g: Graphics) => void> = {
       g.poly([x - s, y - s, x + s, y - s, x - s, y + s, x + s, y + s], false).stroke({ width: 7, color: 0xfff3e0, join: "round", cap: "round" });
     }
   },
+  "cafe-t1": (g) => {
+    g.circle(0, 0, 90).fill(0xe6d2c4).circle(0, 0, 80).fill(0xfff3e0);
+    g.roundRect(54, -11, 52, 22, 11).fill(0x3de0d0).circle(0, 0, 63).fill(0x3de0d0).circle(0, 0, 54).fill(0x4a2a1c);
+    g.circle(-6, 0, 33).fill(0xffb866).circle(9, -7, 28).fill(0x4a2a1c);
+    g.star(16, -8, 5, 13, 6).fill(0xfff3e0).star(32, 18, 4, 8, 3).fill(0xffb866).star(2, -40, 4, 7, 3).fill(0xffb866);
+    for (const [x, y, r] of [[-34, -28, 4], [-22, -38, 3], [-40, 10, 3], [22, 34, 4], [6, 42, 3], [38, -16, 3]]) { g.circle(x, y, r).fill(0x24120c); }
+  },
   "nocthra-t3": (g) => {
     g.circle(0, -20, 54).fill(0xffb866).circle(0, -20, 47).fill(0x1a1326);
     g.poly([-46, 8, 46, 8, 92, 80, -92, 80]).fill({ color: 0x0d0918, alpha: 0.8 });
@@ -95,7 +102,7 @@ export function createCardArt(app: Application) {
 
   function draw(card: Card): Container {
     const root = new Container();
-    const { color, name: planetName } = PLANETS[card.planet];
+    const { color, name: planetName } = card.planet ? PLANETS[card.planet] : { color: COLORS.lamp, name: "Café" };
     const dark = mix(color, COLORS.space, 0.78);
     const full = card.rarity === "rare";
     const trim = card.rarity === "common" ? gradient([mix(color, COLORS.panel, 0.45), mix(color, COLORS.panel, 0.6)])

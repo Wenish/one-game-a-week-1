@@ -35,7 +35,7 @@ describe("rules", () => {
       const deck = buildDeck([a, b]);
       assert.strictEqual(deck.length, 25);
       for (const id of deck) { assert.ok(deck.filter((other) => other === id).length <= 2); }
-      assert.strictEqual(deck.filter((id) => id === `${b}-t3`).length, 1);
+      assert.strictEqual(deck.filter((id) => id === "cafe-t1").length, 1);
     }
   });
 
@@ -126,6 +126,37 @@ describe("rules", () => {
     for (let i = 0; i < 10; i++) { endTurn(match); startTurn(match); }
     assert.strictEqual(find(match, snail).grown, 3);
     if (match.turn === 0) { assert.strictEqual(movesLeft(match.monsters.find((m) => m.card === "vitrix-m2")), 2, "Drift"); }
+  });
+
+  it("lets Coffee Grounds keep one of the top three cards", () => {
+    const match = table();
+    const side = match.sides[0];
+    side.deck = ["cindra-m1", "cindra-m2", "cindra-m4", "cindra-m6"]; // the last is the top
+    act(match, 0, { type: "play", card: give(match, 0, "cafe-t1") });
+    assert.strictEqual(side.energy, 19);
+    assert.deepStrictEqual(side.looking.map((c) => c.card), ["cindra-m6", "cindra-m4", "cindra-m2"]);
+    const monster = put(match, 0, "cindra-m1", DOCK);
+    assert.match(whyNot(match, 0, { type: "move", monster, to: 0 }), /Pick/);
+    assert.ok(whyNot(match, 0, { type: "pick", card: 999 }));
+    const pick = { type: "pick" as const, card: side.looking[1].id };
+    assert.strictEqual(whyNot(match, 0, pick), null);
+    act(match, 0, pick);
+    assert.deepStrictEqual(side.hand.map((c) => c.card), ["cindra-m4"]);
+    assert.deepStrictEqual(side.deck, ["cindra-m2", "cindra-m6", "cindra-m1"]);
+    assert.strictEqual(whyNot(match, 0, { type: "move", monster, to: 0 }), null);
+  });
+
+  it("keeps the top card when the turn ends before a pick, and needs a deck", () => {
+    const match = table();
+    const side = match.sides[0];
+    side.deck = ["cindra-m1", "cindra-m2"];
+    act(match, 0, { type: "play", card: give(match, 0, "cafe-t1") });
+    endTurn(match);
+    assert.deepStrictEqual(side.hand.map((c) => c.card), ["cindra-m2"]);
+    assert.deepStrictEqual(side.deck, ["cindra-m1"]);
+    match.turn = 0;
+    side.deck = [];
+    assert.match(whyNot(match, 0, { type: "play", card: give(match, 0, "cafe-t1") }), /empty/);
   });
 
   it("explains what isn't allowed", () => {
