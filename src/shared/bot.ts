@@ -1,6 +1,9 @@
 import { CARDS } from "./cards.js";
 import { HOLD_CAP, MOONS } from "./constants.js";
-import { DOCK, act, at, endTurn, movesLeft, other, powerOf, whyNot, type Action, type HandCard, type Match } from "./rules.js";
+import {
+  DOCK, act, activeSeat, at, clash, finishTurn, movesLeft, other, passThrough, powerOf, whyNot,
+  type Action, type HandCard, type Match,
+} from "./rules.js";
 
 /** Copies what a turn can change. The bot never looks at decks or at the other hand: it only knows how many cards are left. */
 function copy(match: Match, seat: number): Match {
@@ -12,13 +15,15 @@ function copy(match: Match, seat: number): Match {
     })),
     moons: match.moons.map((moon) => ({ ...moon })),
     monsters: match.monsters.map((m) => ({ ...m })),
+    showdown: match.showdown && { ...match.showdown, chain: [...match.showdown.chain] },
   };
 }
 
-/** How good the table looks for `seat` once this turn ends. */
+/** How good the table looks for `seat` once this turn ends, whoever's it is. */
 function judge(before: Match, seat: number): number {
   const match = copy(before, seat);
-  endTurn(match);
+  passThrough(match);
+  finishTurn(match);
   if (match.winner !== -1) { return match.winner === seat ? 10_000 : -10_000; }
   let value = 0;
   for (const s of [0, 1]) {
@@ -71,7 +76,7 @@ function plans(match: Match, seat: number): Action[][] {
   return result;
 }
 
-/** The bot's next action, or null to end the turn. Ask again after each action. */
+/** The bot's next action, a pass in a showdown, or null to end the turn. Ask again after each action. */
 export function nextAction(match: Match, seat: number): Action | null {
   const { looking, flipped } = match.sides[seat];
   if (looking.length > 0) {
@@ -79,7 +84,7 @@ export function nextAction(match: Match, seat: number): Action | null {
     const worth = ({ card }: HandCard) => (CARDS[card].cost <= flipped + 1 ? CARDS[card].cost : -CARDS[card].cost);
     return { type: "pick", card: [...looking].sort((a, b) => worth(b) - worth(a))[0].id };
   }
-  let best: Action | null = null;
+  let best: Action | null = match.showdown ? { type: "pass" } : null;
   let bestValue = judge(match, seat) + 0.01;
   for (const plan of plans(match, seat)) {
     const trial = copy(match, seat);
@@ -91,4 +96,14 @@ export function nextAction(match: Match, seat: number): Action | null {
     }
   }
   return best;
+}
+
+/** A whole turn between two bots, showdowns included, for tests and balance runs. Returns how many actions it took. */
+export function playTurn(match: Match): number {
+  for (let actions = 0; ; actions++) {
+    if (match.showdown?.done) { clash(match, match.showdown.moon); }
+    const action = nextAction(match, activeSeat(match));
+    if (!action) { finishTurn(match); return actions; }
+    act(match, activeSeat(match), action);
+  }
 }

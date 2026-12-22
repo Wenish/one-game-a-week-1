@@ -1,15 +1,17 @@
 import { Room, type Client, type Delayed } from "colyseus";
-import { CafeState, MonsterState, MoonState, SideState, type Phase } from "./schema/CafeState.js";
+import { CafeState, ChainState, MonsterState, MoonState, SideState, type Phase } from "./schema/CafeState.js";
 import { nextAction } from "../shared/bot.js";
 import { PLANET_IDS, buildDeck, type PlanetId } from "../shared/cards.js";
-import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, TURN_SECONDS } from "../shared/constants.js";
+import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, SHOWDOWN_SECONDS, TURN_SECONDS } from "../shared/constants.js";
 import {
-  act, attack, clash, createMatch, finishTurn, isContested, startTurn, whyNot,
-  type Action, type GameEvent, type Match,
+  act, activeSeat, clash, createMatch, finishTurn, mayRespond, startTurn, whyNot,
+  type Action, type ChainItem, type GameEvent, type Match,
 } from "../shared/rules.js";
 
 const GUESTS = ["Mochi", "Espresso", "Crumpet", "Biscotti", "Matcha", "Churro", "Truffle", "Cocoa", "Waffle", "Chai"];
 const BOT_NAME = "Barista Bot";
+/** A showdown never leaves less than this to finish the turn. */
+const MIN_SECONDS_AFTER = 10;
 
 function shuffle<T>(items: T[]): T[] {
   for (let i = items.length - 1; i > 0; i--) {
@@ -32,6 +34,7 @@ function readAction(data: any): Action | null {
   if (data?.type === "move" && isId(data.monster) && isId(data.to)) {
     return { type: "move", monster: data.monster, to: data.to };
   }
+  if (data?.type === "pass") { return { type: "pass" }; }
   if (data?.type === "pick" && isId(data.card)) { return { type: "pick", card: data.card }; }
   if (data?.type === "play" && isId(data.card)) {
     return {
@@ -56,7 +59,10 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   match: Match | null = null;
   /** Session id per seat, "" for a free seat or a bot. */
   private seats = ["", ""];
-  private botTimer: Delayed | null = null;
+  /** The bot's next action, or an automatic pass. */
+  private nextStep: Delayed | null = null;
+  /** What was left of the turn when a showdown stopped its clock. */
+  private turnSeconds = 0;
   private first = Math.random() < 0.5 ? 0 : 1;
 
   messages = {
@@ -68,10 +74,10 @@ export class CafeRoom extends Room<{ state: CafeState }> {
       if (!action || !this.canAct(seat)) { return; }
       const reason = whyNot(this.match, seat, action);
       if (reason) { return client.send("refused", reason); }
-      this.publish(act(this.match, seat, action));
+      this.perform(seat, action);
     },
     endTurn: (client: Client) => {
-      if (this.canAct(this.seats.indexOf(client.sessionId))) { this.resolveTurn(); }
+      if (this.canAct(this.seats.indexOf(client.sessionId)) && !this.match.showdown) { this.resolveTurn(); }
     },
     rematch: (client: Client) => {
       const side = this.state.sides[this.seats.indexOf(client.sessionId)];
@@ -122,12 +128,12 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     } else {
       this.seatBot(seat);
       if (this.state.phase === "over") { this.tryRematch(); }
-      if (this.state.phase === "playing" && this.state.turn === seat) { this.scheduleBot(); }
+      if (this.state.phase === "playing" && activeSeat(this.match) === seat) { this.schedule(); }
     }
   }
 
   private canAct(seat: number) {
-    return this.match !== null && seat !== -1 && this.state.phase === "playing" && this.match.turn === seat;
+    return this.match !== null && seat !== -1 && this.state.phase === "playing" && activeSeat(this.match) === seat;
   }
 
   private seatBot(seat: number) {
@@ -148,7 +154,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
       }
     } else if (state.phase === "playing") {
       if (state.seconds > 0) { state.seconds--; }
-      if (state.seconds === 0) { this.resolveTurn(); }
+      if (state.seconds > 0) { return; }
+      if (this.match.showdown) { this.perform(activeSeat(this.match), { type: "pass" }); } else { this.resolveTurn(); }
     }
   }
 
@@ -173,51 +180,72 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     this.state.phase = "playing";
     this.state.seconds = TURN_SECONDS;
     this.publish(events);
-    if (this.state.sides[this.match.turn].bot) { this.scheduleBot(); }
+    this.schedule();
   }
 
-  private scheduleBot() {
-    this.botTimer?.clear();
-    this.botTimer = this.clock.setTimeout(() => {
-      if (this.state.phase !== "playing" || !this.state.sides[this.match.turn].bot) { return; }
-      const action = nextAction(this.match, this.match.turn);
-      if (!action) { return this.resolveTurn(); }
-      this.publish(act(this.match, this.match.turn, action));
-      this.scheduleBot();
-    }, 1300 * this.pace);
+  /** Applies an allowed action, then moves the match along: into, through or out of a showdown. */
+  private perform(seat: number, action: Action) {
+    const { match, state } = this;
+    if (!match.showdown) { this.turnSeconds = state.seconds; }
+    const before = match.showdown;
+    this.publish(act(match, seat, action));
+    if (match.showdown?.done) { return this.resolveClash(); }
+    if (match.showdown) { state.seconds = SHOWDOWN_SECONDS; } else if (before) { this.resumeTurn(); }
+    this.schedule();
   }
 
-  /** Ends the turn step by step, with pauses so players can follow each clash. */
-  private resolveTurn() {
-    this.state.phase = "resolving";
-    const wait = (ms: number, next: () => void) => this.clock.setTimeout(next, ms * this.pace);
-    const clashFrom = (moon: number) => {
-      while (moon < MOONS && !isContested(this.match, moon)) { moon++; }
-      if (moon === MOONS) { return finish(); }
-      const before = attack(this.match, moon);
-      if (before.length === 0) { return clashOn(moon); }
-      this.publish(before);
-      wait(900, () => { if (isContested(this.match, moon)) { clashOn(moon); } else { clashFrom(moon + 1); } });
-    };
-    const clashOn = (moon: number) => {
-      this.broadcast("events", [{ type: "clash", moon }] satisfies GameEvent[]);
-      wait(500, () => {
-        this.publish(clash(this.match, moon));
-        wait(900, () => clashFrom(moon + 1));
+  private resumeTurn() {
+    this.state.seconds = Math.max(this.turnSeconds, MIN_SECONDS_AFTER);
+  }
+
+  /** Lets a bot act, or passes for a player who, as everyone can see, has nothing to respond with. */
+  private schedule() {
+    this.nextStep?.clear();
+    const { match, state } = this;
+    const seat = activeSeat(match);
+    if (state.sides[seat].bot) {
+      this.nextStep = this.wait(1300, () => {
+        const action = nextAction(match, seat);
+        if (action) { this.perform(seat, action); } else { this.resolveTurn(); }
       });
-    };
-    const finish = () => {
-      const events = finishTurn(this.match);
-      const won = this.match.winner !== -1;
-      if (won) { this.state.phase = "finisher"; }
-      this.publish(events);
-      if (won) {
-        wait(FINISHER_SECONDS * 1000, () => { this.state.phase = "over"; });
-      } else {
-        wait(events.length > 0 ? 900 : 200, () => this.beginTurn());
-      }
-    };
-    clashFrom(0);
+    } else if (match.showdown && !mayRespond(match)) {
+      this.nextStep = this.wait(1000, () => this.perform(seat, { type: "pass" }));
+    }
+  }
+
+  private wait(ms: number, next: () => void) {
+    return this.clock.setTimeout(next, ms * this.pace);
+  }
+
+  /** Both passed: the clash, with pauses so players can follow it. Then the turn goes on. */
+  private resolveClash() {
+    this.nextStep?.clear();
+    this.state.phase = "resolving";
+    const { moon } = this.match.showdown;
+    this.wait(400, () => {
+      this.broadcast("events", [{ type: "clash", moon }] satisfies GameEvent[]);
+      this.wait(500, () => {
+        this.publish(clash(this.match, moon));
+        this.wait(900, () => {
+          this.state.phase = "playing";
+          this.resumeTurn();
+          this.schedule();
+        });
+      });
+    });
+  }
+
+  private resolveTurn() {
+    this.nextStep?.clear();
+    const events = finishTurn(this.match);
+    const won = this.match.winner !== -1;
+    this.state.phase = won ? "finisher" : "resolving";
+    this.publish(events);
+    if (won) {
+      this.wait(FINISHER_SECONDS * 1000, () => { this.state.phase = "over"; });
+    } else {
+      this.wait(events.length > 0 ? 900 : 200, () => this.beginTurn());
+    }
   }
 
   private sendHand(client: Client) {
@@ -248,6 +276,13 @@ export class CafeRoom extends Room<{ state: CafeState }> {
       const id = String(m.id);
       const known = state.monsters.get(id);
       if (known) { Object.assign(known, m); } else { state.monsters.set(id, new MonsterState(m)); }
+    }
+    const { chain, ...showdown } = match.showdown ?? { moon: -1, opening: false, done: false, chain: [] as ChainItem[] };
+    Object.assign(state.showdown, showdown);
+    // Tricks are only ever added to and taken from the end
+    while (state.showdown.chain.length > chain.length) { state.showdown.chain.pop(); }
+    for (const { id, seat, card, monster = -1, moon = -1 } of chain.slice(state.showdown.chain.length)) {
+      state.showdown.chain.push(new ChainState({ id, seat, card, monster, moon }));
     }
     if (events.length > 0) { this.broadcast("events", events); }
     for (const client of this.clients) { this.sendHand(client); }

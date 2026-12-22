@@ -1,7 +1,7 @@
 import assert from "assert";
 import { nextAction } from "../src/shared/bot.js";
 import { CARDS, PLANET_IDS, TRIGGERS, buildDeck, ruleText } from "../src/shared/cards.js";
-import { DOCK, act, attack, clash, createMatch, endTurn, finishTurn, movesLeft, powerOf, startTurn, whyNot, type Match } from "../src/shared/rules.js";
+import { DOCK, act, activeSeat, clash, createMatch, finishTurn, movesLeft, passThrough, powerOf, startTurn, whyNot, type Match } from "../src/shared/rules.js";
 
 /** A match on seat 0's turn with plenty of energy and empty hands. */
 function table(): Match {
@@ -44,7 +44,7 @@ describe("rules", () => {
     startTurn(match);
     assert.strictEqual(match.sides[0].energy, 1);
     assert.strictEqual(match.sides[0].hand.length, 5);
-    endTurn(match);
+    finishTurn(match);
     startTurn(match);
     assert.strictEqual(match.sides[1].energy, 2);
   });
@@ -53,14 +53,14 @@ describe("rules", () => {
     const match = table();
     const id = put(match, 0, "cindra-m1", DOCK);
     act(match, 0, { type: "move", monster: id, to: 1 });
-    endTurn(match);
+    finishTurn(match);
     assert.strictEqual(match.sides[0].score, 1);
     assert.strictEqual(match.moons[1].holder, 0);
     startTurn(match);
-    endTurn(match);
+    finishTurn(match);
     startTurn(match);
     assert.strictEqual(match.sides[0].score, 2);
-    endTurn(match);
+    finishTurn(match);
     assert.strictEqual(match.sides[0].score, 2, "keeping a moon isn't a capture");
   });
 
@@ -70,7 +70,8 @@ describe("rules", () => {
     put(match, 1, "nocthra-m1", 0, { bonus: 1 }); // 3
     put(match, 1, "mosshara-m2", 0); // 3
     match.moons[0].holder = match.moons[0].heldAtStart = 1;
-    endTurn(match);
+    clash(match, 0);
+    finishTurn(match);
     assert.deepStrictEqual(match.monsters.map((m) => m.owner), [0]);
     assert.strictEqual(match.sides[0].score, 1);
     assert.strictEqual(match.moons[0].holder, 0);
@@ -82,7 +83,8 @@ describe("rules", () => {
     const front = put(match, 1, "nocthra-m1", 0); // 2
     const back = put(match, 1, "mosshara-m4", 0); // 5, takes the other 3
     match.moons[0].holder = match.moons[0].heldAtStart = 1;
-    endTurn(match);
+    clash(match, 0);
+    finishTurn(match);
     assert.strictEqual(find(match, front), undefined);
     assert.deepStrictEqual(match.monsters.map((m) => m.id), [back]);
     assert.strictEqual(find(match, back).damage, 0, "survivors heal");
@@ -95,18 +97,18 @@ describe("rules", () => {
     match.sides[0].score = 7;
     const id = put(match, 0, "cindra-m1", 0);
     match.moons[0].holder = match.moons[0].heldAtStart = 0;
-    endTurn(match);
+    finishTurn(match);
     startTurn(match);
-    endTurn(match);
+    finishTurn(match);
     startTurn(match);
     assert.strictEqual(match.sides[0].score, 7);
     act(match, 0, { type: "move", monster: id, to: DOCK });
-    endTurn(match);
+    finishTurn(match);
     startTurn(match);
-    endTurn(match);
+    finishTurn(match);
     startTurn(match);
     act(match, 0, { type: "move", monster: id, to: 0 });
-    endTurn(match);
+    finishTurn(match);
     assert.strictEqual(match.winner, 0);
     assert.strictEqual(match.winMoon, 0);
   });
@@ -119,11 +121,11 @@ describe("rules", () => {
     assert.strictEqual(movesLeft(match.monsters[1]), 0, "others enter tired");
     const crab = put(match, 1, "nocthra-m2", 0);
     assert.strictEqual(powerOf(match, find(match, crab)), 5, "Shell defends");
-    endTurn(match);
+    finishTurn(match);
     startTurn(match);
     assert.strictEqual(powerOf(match, find(match, crab)), 3, "Shell is off on its own turn");
     const snail = put(match, 1, "mosshara-m2", DOCK);
-    for (let i = 0; i < 10; i++) { endTurn(match); startTurn(match); }
+    for (let i = 0; i < 10; i++) { finishTurn(match); startTurn(match); }
     assert.strictEqual(find(match, snail).grown, 3);
     if (match.turn === 0) { assert.strictEqual(movesLeft(match.monsters.find((m) => m.card === "vitrix-m2")), 2, "Drift"); }
   });
@@ -136,15 +138,83 @@ describe("rules", () => {
     }
   });
 
-  it("fires attacking before the clash, only for whoever's turn it is", () => {
+  it("fires attacking as the monster moves in, before anyone can respond", () => {
     const match = table();
-    const golem = put(match, 0, "cindra-m4", 0);
+    const golem = put(match, 0, "cindra-m4", DOCK);
     const first = put(match, 1, "nocthra-m1", 0); // 2 Power: gone before it can hit back
     put(match, 1, "cindra-m4", 0);
-    const events = attack(match, 0);
+    const events = act(match, 0, { type: "move", monster: golem, to: 0 });
+    assert.ok(match.showdown);
     assert.strictEqual(find(match, first), undefined);
     assert.strictEqual(find(match, golem).damage, 0);
     assert.deepStrictEqual(events.filter((e) => e.type === "trigger"), [{ type: "trigger", monster: golem, trigger: "attacking" }]);
+  });
+
+  it("starts a showdown on attack, then gives the turn back", () => {
+    const match = table();
+    const fox = put(match, 0, "cindra-m2", DOCK), bean = put(match, 0, "cindra-m1", DOCK), late = put(match, 0, "cindra-m1", DOCK);
+    const stag = put(match, 1, "mosshara-m4", 0); // 5 Power: only the two together can beat it with a Trick
+    const flare = give(match, 0, "cindra-t2"), trickless = give(match, 0, "vitrix-m1");
+    act(match, 0, { type: "move", monster: fox, to: 0 });
+    assert.strictEqual(activeSeat(match), 0, "the attacker starts with focus");
+    assert.match(whyNot(match, 0, { type: "move", monster: bean, to: 1 }), /showdown/);
+    assert.match(whyNot(match, 0, { type: "play", card: trickless }), /Showdown Tricks/);
+    act(match, 0, { type: "move", monster: bean, to: 0 });
+    act(match, 0, { type: "pass" });
+    assert.ok(whyNot(match, 0, { type: "pass" }), "it's the defender's focus now");
+    act(match, 1, { type: "pass" });
+    assert.ok(match.showdown.done);
+    clash(match, 0);
+    assert.strictEqual(match.showdown, null);
+    assert.strictEqual(find(match, stag), undefined);
+    assert.strictEqual(match.turn, 0);
+    assert.strictEqual(whyNot(match, 0, { type: "play", card: trickless }), null, "back to the normal turn");
+    assert.strictEqual(whyNot(match, 0, { type: "move", monster: late, to: 1 }), null);
+    assert.ok(match.sides[0].hand.some((c) => c.id === flare));
+  });
+
+  it("resolves the chain last in, first out, and passes focus after it", () => {
+    const match = table();
+    const fox = put(match, 0, "cindra-m2", DOCK), late = put(match, 0, "cindra-m1", DOCK);
+    const snail = put(match, 1, "mosshara-m2", 0); // 3 Power, like the fox
+    act(match, 0, { type: "move", monster: fox, to: 0 });
+    act(match, 0, { type: "play", card: give(match, 0, "cindra-t2"), monster: snail });
+    assert.strictEqual(find(match, snail).damage, 0, "it waits on the chain");
+    assert.strictEqual(activeSeat(match), 1);
+    act(match, 1, { type: "play", card: give(match, 1, "mosshara-t2"), monster: snail });
+    assert.ok(whyNot(match, 0, { type: "move", monster: late, to: 0 }), "too late to join");
+    act(match, 0, { type: "pass" });
+    assert.strictEqual(powerOf(match, find(match, snail)), 5, "the response resolves first");
+    assert.strictEqual(match.showdown.chain.length, 1);
+    act(match, 0, { type: "pass" });
+    act(match, 1, { type: "pass" });
+    assert.strictEqual(find(match, snail).damage, 3);
+    assert.deepStrictEqual([match.showdown.focus, match.showdown.priority], [1, 1]);
+    passThrough(match);
+    assert.ok(!find(match, fox) && !find(match, snail), "3 Power finishes off the damaged snail, and 5 the fox");
+  });
+
+  it("fizzles a Trick whose target left, and calls off the showdown", () => {
+    const match = table();
+    const fox = put(match, 0, "cindra-m2", DOCK);
+    const owl = put(match, 1, "nocthra-m4", 0);
+    act(match, 0, { type: "move", monster: fox, to: 0 });
+    act(match, 0, { type: "play", card: give(match, 0, "vitrix-t2"), monster: owl });
+    act(match, 1, { type: "pass" });
+    assert.strictEqual(find(match, owl).zone, DOCK);
+    assert.strictEqual(match.showdown, null, "nobody left to fight");
+
+    const enemy = put(match, 1, "nocthra-m1", 1);
+    const bean = put(match, 0, "cindra-m1", DOCK);
+    act(match, 0, { type: "move", monster: bean, to: 1 });
+    act(match, 0, { type: "play", card: give(match, 0, "cindra-t2"), monster: enemy });
+    act(match, 1, { type: "play", card: give(match, 1, "cindra-t2"), monster: enemy });
+    act(match, 0, { type: "pass" });
+    assert.strictEqual(find(match, enemy), undefined);
+    act(match, 0, { type: "pass" });
+    const events = act(match, 1, { type: "pass" });
+    assert.ok(events.some((e) => e.type === "resolve" && e.fizzled));
+    assert.strictEqual(match.showdown, null);
   });
 
   it("fires capturing on a new moon, not on one that's kept", () => {
@@ -195,7 +265,7 @@ describe("rules", () => {
     const side = match.sides[0];
     side.deck = ["cindra-m1", "cindra-m2"];
     act(match, 0, { type: "play", card: give(match, 0, "cafe-t1") });
-    endTurn(match);
+    finishTurn(match);
     assert.deepStrictEqual(side.hand.map((c) => c.card), ["cindra-m2"]);
     assert.deepStrictEqual(side.deck, ["cindra-m1"]);
     match.turn = 0;
@@ -227,7 +297,7 @@ describe("rules", () => {
     put(match, 1, "nocthra-m1", 1);
     match.moons[0].holder = match.moons[0].heldAtStart = 0;
     match.moons[1].holder = match.moons[1].heldAtStart = 1;
-    endTurn(match);
+    finishTurn(match);
     assert.strictEqual(match.winner, 0);
   });
 
@@ -238,12 +308,14 @@ describe("rules", () => {
       while (match.winner === -1) {
         assert.ok(match.round < 25);
         startTurn(match);
-        for (let action; (action = nextAction(match, match.turn));) {
-          assert.strictEqual(whyNot(match, match.turn, action), null);
-          act(match, match.turn, action);
+        for (let action; (action = nextAction(match, activeSeat(match)));) {
+          assert.strictEqual(whyNot(match, activeSeat(match), action), null);
+          act(match, activeSeat(match), action);
+          if (match.showdown?.done) { clash(match, match.showdown.moon); }
         }
+        assert.strictEqual(match.showdown, null);
         for (const m of match.monsters) { assert.ok(CARDS[m.card]); }
-        endTurn(match);
+        finishTurn(match);
       }
     }
   });

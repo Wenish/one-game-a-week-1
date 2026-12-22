@@ -152,7 +152,7 @@ export function createCardArt(app: Application) {
     };
     const name = add(card.name, 30, 150, 262, { fontWeight: "800" });
     if (name.width > 262) { name.scale.set(262 / name.width); }
-    const type = card.type === "monster" ? "Monster" : card.type === "gear" ? "Gear" : "Trick";
+    const type = card.type === "monster" ? "Monster" : card.type === "gear" ? "Gear" : card.showdown ? "Showdown Trick" : "Trick";
     const keyword = card.keyword && card.type === "monster" ? ` · ${KEYWORDS[card.keyword].name}` : "";
     add(`${planetName} · ${type}${keyword}`, 18, 150, 290, { fill: mix(color, 0xffffff, 0.45) });
     if (card.trigger) {

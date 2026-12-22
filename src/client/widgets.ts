@@ -68,12 +68,19 @@ export class Button extends Container {
     this.on("pointerout", () => { this.hovered = false; this.redraw(); });
     this.on("pointerdown", (e) => e.stopPropagation());
     this.on("pointertap", () => { if (this.enabled) { onPress(); } });
+    this.fit();
     this.redraw();
+  }
+
+  private fit() {
+    this.text.scale.set(1);
+    this.text.scale.set(Math.min(1, (this.w - 28) / this.text.width));
   }
 
   set(text: string, enabled = true, kind = this.kind) {
     if (this.text.text === text && this.enabled === enabled && this.kind === kind) { return; }
     this.text.text = text;
+    this.fit();
     this.enabled = enabled;
     this.kind = kind;
     this.redraw();

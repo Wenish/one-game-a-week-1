@@ -23,6 +23,28 @@ export const MoonState = schema({
 }, "MoonState");
 export type MoonState = SchemaType<typeof MoonState>;
 
+export const ChainState = schema({
+  id: t.uint16(),
+  seat: t.uint8(),
+  card: t.string(),
+  /** What it's aimed at, or -1. */
+  monster: t.int32().default(-1),
+  moon: t.int8().default(-1),
+}, "ChainState");
+export type ChainState = SchemaType<typeof ChainState>;
+
+/** `Showdown` in the rules. There is one while `moon` isn't -1. */
+export const ShowdownState = schema({
+  moon: t.int8().default(-1),
+  focus: t.uint8().default(0),
+  priority: t.uint8().default(0),
+  passes: t.uint8().default(0),
+  opening: t.boolean().default(false),
+  done: t.boolean().default(false),
+  chain: t.array(ChainState),
+}, "ShowdownState");
+export type ShowdownState = SchemaType<typeof ShowdownState>;
+
 /** One player, as everyone sees them. What's in a hand goes to its owner in a "hand" message. */
 export const SideState = schema({
   name: t.string().default(""),
@@ -42,7 +64,7 @@ export type Phase = "waiting" | "playing" | "resolving" | "finisher" | "over";
 
 export const CafeState = schema({
   phase: t.string<Phase>().default("waiting"),
-  /** Seconds left in the turn, or until a bot sits down. */
+  /** Seconds left in the turn, to respond in a showdown, or until a bot sits down. */
   seconds: t.uint8().default(0),
   round: t.uint8().default(1),
   turn: t.uint8().default(0),
@@ -53,5 +75,6 @@ export const CafeState = schema({
   sides: t.array(SideState),
   moons: t.array(MoonState),
   monsters: t.map(MonsterState),
+  showdown: ShowdownState,
 }, "CafeState");
 export type CafeState = SchemaType<typeof CafeState>;

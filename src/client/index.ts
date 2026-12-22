@@ -5,8 +5,8 @@ import type { CafeState } from "../rooms/schema/CafeState.js";
 import { CARDS, KEYWORDS, TRIGGERS, ruleText, type PlanetId } from "../shared/cards.js";
 import { MOONS } from "../shared/constants.js";
 import {
-  DOCK, at, hasKeyword, movesLeft, powerOf, totalPower, whyNot,
-  type Action, type GameEvent, type HandCard, type Match, type Monster,
+  DOCK, at, hasKeyword, movesLeft, powerOf, totalPower, activeSeat, whyNot, whyNotCard,
+  type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
 import { CARD_HEIGHT, CARD_WIDTH, createCardArt } from "./cardArt.js";
 import { createChoice } from "./choice.js";
@@ -14,6 +14,7 @@ import { endpoint, markConnected } from "./endpoint.js";
 import { createHud } from "./hud.js";
 import { createMenu } from "./menu.js";
 import { createScene } from "./scene.js";
+import { createShowdownPanel } from "./showdown.js";
 import { COLORS, label, sideColor } from "./theme.js";
 import { createTooltip } from "./widgets.js";
 
@@ -46,6 +47,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: Ha
     })),
     moons: [...state.moons].map(({ holder, heldAtStart, shadow }) => ({ holder, heldAtStart, shadow })),
     monsters: [...state.monsters.values()].map((m) => m.toJSON() as Monster),
+    showdown: state.showdown.moon === -1 ? null : state.showdown.toJSON() as Showdown,
   };
 }
 
@@ -95,6 +97,8 @@ async function main() {
   let dirty = false;
   /** Sent a pick, and waiting for the hand it brings. */
   let picked = false;
+  /** When the last showdown ended: a late press of Pass must not end the turn. */
+  let showdownEnd = -1;
   const pointer = new Point(-1, -1);
   const handSprites: HandSprite[] = [];
   /** Cards and moves sent but not confirmed yet, so nothing snaps back while the server answers. */
@@ -121,6 +125,8 @@ async function main() {
   const choice = createChoice(art.card, (card) => {
     send({ type: "pick", card });
   });
+  const showdownPanel = createShowdownPanel(tooltip, art.card);
+  hud.root.addChildAt(showdownPanel.root, 0);
   ui.addChild(labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, over);
   app.stage.addChild(lines, ui, aim);
 
@@ -132,6 +138,7 @@ async function main() {
     app.stage.hitArea = new Rectangle(0, 0, width, height);
     menu.layout(size.width, size.height);
     hud.layout(size.width, size.height);
+    showdownPanel.root.position.set(16, 112);
   }
   layout();
   app.renderer.on("resize", layout);
@@ -213,7 +220,10 @@ async function main() {
 
   // ---------------------------------------------------------------- state
 
-  const canAct = () => match !== null && room !== null && room.state.phase === "playing" && match.turn === seat;
+  const canAct = () => match !== null && room !== null && room.state.phase === "playing" && activeSeat(match) === seat;
+
+  const movable = (m: Monster) => canAct() && m.owner === seat
+    && [DOCK, 0, 1].some((to) => whyNot(match, seat, { type: "move", monster: m.id, to }) === null);
 
   /** Coffee Grounds is waiting for a pick: nothing else can be done. */
   const choosing = () => canAct() && looking.length > 0;
@@ -225,6 +235,7 @@ async function main() {
       menu.showWaiting("Finding an opponent…", `A bot sits down in ${state.seconds}s`);
       return;
     }
+    if (match?.showdown && state.showdown.moon === -1) { showdownEnd = time; }
     match = readMatch(state, seat, hand, looking);
     for (const [id, move] of pendingMoves) {
       const m = match.monsters.find((m) => m.id === id);
@@ -245,7 +256,8 @@ async function main() {
       }
       if (state.phase !== "playing" && drag) { drag = null; }
     }
-    scene.sync(match, seat, canAct());
+    scene.sync(match, seat, movable);
+    showdownPanel.show(state.phase === "finisher" || state.phase === "over" ? null : match.showdown, seat, state.sides[1 - seat].name);
     if (state.phase === "finisher" && lastPhase !== "finisher") { scene.startFinisher(match); }
     lastPhase = state.phase;
     lastTurn = state.turn;
@@ -263,7 +275,7 @@ async function main() {
   }
 
   function choices() {
-    const moves = match.monsters.some((m) => m.owner === seat && m.zone === DOCK && movesLeft(m) > 0);
+    const moves = match.monsters.some((m) => m.zone === DOCK && movable(m));
     const cards = hand.some((c) => !pendingCards.has(c.id) && playable(c));
     return { cards, moves };
   }
@@ -271,6 +283,10 @@ async function main() {
   /** One short line about what to do next. */
   function advise({ cards, moves }: { cards: boolean; moves: boolean }): string {
     if (!canAct() || choosing()) { return ""; }
+    if (match.showdown) {
+      if (moves) { return "Drag in more monsters, or pass"; }
+      return cards ? "Play a Showdown Trick, or pass" : "No Trick to play. Pass";
+    }
     if (moves) { return "Drag a glowing monster to a moon"; }
     if (cards) { return "Drag a card onto the table"; }
     return "Nothing left to do. End your turn";
@@ -294,7 +310,7 @@ async function main() {
       picked = true;
     } else if (action.type === "play") {
       pendingCards.set(action.card, time + 1);
-    } else {
+    } else if (action.type === "move") {
       pendingMoves.set(action.monster, { to: action.to, from: match.monsters.find((m) => m.id === action.monster).zone, until: time + 1 });
     }
     room.send("act", action);
@@ -303,7 +319,9 @@ async function main() {
 
   function endTurn() {
     if (choosing()) { return hud.refuse("Pick a card to keep first"); }
-    if (canAct()) { room.send("endTurn"); }
+    if (!canAct()) { return; }
+    if (match.showdown) { return send({ type: "pass" }); }
+    if (time - showdownEnd > 1) { room.send("endTurn"); }
   }
 
   const say = (text: string, color: number) => {
@@ -330,7 +348,13 @@ async function main() {
 
   function showEvent(event: GameEvent) {
     if (!match) { return; }
-    if (event.type === "clash") {
+    if (event.type === "showdown") {
+      hud.say("Showdown!", COLORS.lamp);
+    } else if (event.type === "resolve") {
+      const where = event.monster !== undefined ? scene.pieceOnScreen(event.monster, 2) : event.moon !== undefined ? scene.moonOnScreen(event.moon) : null;
+      float(CARDS[event.card].name, where, sideColor(event.seat === seat), 26);
+      if (event.fizzled) { hud.refuse(`${CARDS[event.card].name} lost its target`); }
+    } else if (event.type === "clash") {
       scene.lunge(match, event.moon);
     } else if (event.type === "trigger") {
       float(TRIGGERS[event.trigger].name, scene.pieceOnScreen(event.monster, 1.6), COLORS.lamp, 22);
@@ -341,7 +365,7 @@ async function main() {
       float("Captured +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat));
     } else if (event.type === "hold") {
       float("Held +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat), 28);
-    } else if (event.type === "play" && event.seat !== seat) {
+    } else if (event.type === "play" && event.seat !== seat && !match.showdown) {
       shown.texture = art.card(event.card);
       shown.visible = true;
       shownTime = 1.7;
@@ -419,7 +443,7 @@ async function main() {
       if (m.gear && CARDS[m.gear].keyword === keyword && hasKeyword(m, keyword)) { notes.push(`${KEYWORDS[keyword].name}. ${ruleText(KEYWORDS[keyword])}`); }
     }
     if (m.hushed) { notes.push("Hushed: can't move on its next turn"); }
-    else if (m.owner === seat && match.turn === seat) {
+    else if (m.owner === seat && match.turn === seat && !match.showdown) {
       notes.push(m.tired ? "Just arrived. Ready next turn" : movesLeft(m) > 0 ? "Ready to move" : "Already moved");
     }
     return notes.join("\n");
@@ -462,19 +486,20 @@ async function main() {
     hovered = pick();
     if (choosing()) { return hud.refuse("Pick a card to keep first"); }
     if (hovered.card) {
-      if (!canAct()) { return hud.refuse("Wait for your turn"); }
-      const { cost } = CARDS[hovered.card.card];
-      if (cost > match.sides[seat].energy) { return hud.refuse(`Not enough energy: it costs ${cost}`); }
+      if (!canAct()) { return hud.refuse(waitReason()); }
+      const reason = whyNotCard(match, seat, hovered.card.card);
+      if (reason) { return hud.refuse(reason); }
       drag = { kind: "card", card: hovered.card };
     } else if (hovered.monster !== undefined) {
       const m = match.monsters.find((m) => m.id === hovered.monster);
       if (!m || m.owner !== seat) { return; }
-      const reason = whyNot(match, seat, { type: "move", monster: m.id, to: m.zone === DOCK ? 0 : DOCK });
+      const reason = whyNot(match, seat, { type: "move", monster: m.id, to: match.showdown?.moon ?? (m.zone === DOCK ? 0 : DOCK) });
       // a full left moon is no reason to refuse picking the monster up
-      if (reason && (!canAct() || movesLeft(m) === 0)) { return hud.refuse(reason); }
+      if (reason && (!canAct() || match.showdown || movesLeft(m) === 0)) { return hud.refuse(reason); }
       drag = { kind: "monster", id: m.id };
     }
   });
+  const waitReason = () => !match.showdown ? "Wait for your turn" : match.showdown.done ? "The clash is starting" : "Wait for them to respond or pass";
   const drop = () => {
     if (!drag || !match) { return; }
     const dropped = drag;
@@ -521,8 +546,22 @@ async function main() {
 
   // ---------------------------------------------------------------- every frame
 
+  /** Rings the moon being fought for, and what each waiting Trick is aimed at. */
+  function drawShowdown() {
+    if (!match?.showdown || lastPhase === "finisher" || lastPhase === "over") { return; }
+    const scale = ui.scale.x;
+    const ring = (p: Point | null, radius: number, color: number) => {
+      if (p) { aim.ellipse(p.x, p.y, radius * scale, radius * 0.66 * scale).stroke({ width: 4 * scale, color, alpha: 0.75 + 0.25 * Math.sin(time * 5) }); }
+    };
+    ring(scene.moonOnScreen(match.showdown.moon), 128, COLORS.lamp);
+    for (const { seat: owner, monster, moon } of match.showdown.chain) {
+      ring(monster >= 0 ? scene.pieceOnScreen(monster, 0.3) : scene.moonOnScreen(moon), monster >= 0 ? 46 : 112, sideColor(owner === seat));
+    }
+  }
+
   function drawAim() {
     aim.clear();
+    drawShowdown();
     if (!drag || !match) { return; }
     const scale = ui.scale.x;
     const mark = (p: Point | null, radius: number, on: boolean) => {

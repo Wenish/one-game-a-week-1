@@ -79,6 +79,37 @@ describe("CafeRoom", () => {
     assert.strictEqual(hands[turn].looking.length, 0);
   });
 
+  it("stops the turn for a showdown, passes back and forth, and gives the turn back", async () => {
+    const { room, clients } = await seatTwo();
+    const { match } = room;
+    const { turn } = match;
+    const monster = { zone: -1, bonus: 0, grown: 0, gear: "", damage: 0, tired: false, used: 0, hushed: false };
+    match.monsters.push(
+      { ...monster, id: 901, owner: turn, card: "cindra-m4", order: 901 },
+      { ...monster, id: 902, owner: 1 - turn, card: "nocthra-m1", order: 902, zone: 0, bonus: 2 },
+    );
+    for (const side of match.sides) {
+      side.energy = 5;
+      side.hand[0].card = "mosshara-t2";
+    }
+    const boost = match.sides[1 - turn].hand[0].id;
+    clients[turn].send("act", { type: "move", monster: 901, to: 0 });
+    await until("the showdown shows", () => clients[1 - turn].state.showdown.moon === 0);
+    clients[turn].send("endTurn"); // not now
+    clients[turn].send("act", { type: "pass" });
+    await until("the defender has focus", () => clients[1 - turn].state.showdown.focus === 1 - turn);
+    clients[1 - turn].send("act", { type: "play", card: boost, monster: 902 });
+    await until("the Trick is on the chain", () => clients[turn].state.showdown.chain.length === 1);
+    clients[turn].send("act", { type: "pass" });
+    await until("the Trick resolves", () => clients[turn].state.showdown.chain.length === 0 && clients[turn].state.showdown.focus === turn);
+    clients[turn].send("act", { type: "pass" });
+    await until("the defender has focus again", () => clients[1 - turn].state.showdown.focus === 1 - turn);
+    clients[1 - turn].send("act", { type: "pass" });
+    await until("the clash is over", () => clients[turn].state.showdown.moon === -1 && clients[turn].state.phase === "playing");
+    assert.strictEqual(room.match.turn, turn, "still the attacker's turn");
+    assert.ok(!match.monsters.some((m) => m.id === 901), "2 damage on arrival, then 5 Power into 6");
+  });
+
   it("seats a bot when nobody comes, and plays a whole match and a rematch", async () => {
     const room = await colyseus.createRoom("cafe", {}) as unknown as CafeRoom;
     room.pace = 0.002;

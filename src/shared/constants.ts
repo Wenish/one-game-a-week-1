@@ -12,6 +12,8 @@ export const GROW_MAX = 3;
 
 /** Seconds. */
 export const TURN_SECONDS = 45;
+/** To play a Trick or pass in a showdown. The turn's own clock stops meanwhile. */
+export const SHOWDOWN_SECONDS = 15;
 export const BOT_WAIT_SECONDS = 10;
 export const RECONNECT_SECONDS = 30;
 export const FINISHER_SECONDS = 3;

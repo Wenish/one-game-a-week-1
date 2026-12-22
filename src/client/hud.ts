@@ -1,7 +1,7 @@
 import { Container, Graphics } from "pixi.js";
 import { PLANETS } from "../shared/cards.js";
-import { HOLD_CAP, LAST_ROUND, PLANET_PILE, TURN_SECONDS, WIN_SCORE } from "../shared/constants.js";
-import type { Match } from "../shared/rules.js";
+import { HOLD_CAP, LAST_ROUND, PLANET_PILE, SHOWDOWN_SECONDS, TURN_SECONDS, WIN_SCORE } from "../shared/constants.js";
+import { activeSeat, type Match } from "../shared/rules.js";
 import { COLORS, label, sideColor } from "./theme.js";
 import { Button, panel, type Tooltip } from "./widgets.js";
 
@@ -21,7 +21,8 @@ const HOW_TO = [
   "Drag a monster card onto the table. It can move next turn.",
   "Drag a ready monster (glowing base) to a moon. End your turn alone there to capture it: +1 point.",
   "A moon you keep gives +1 at the start of each of your turns.",
-  "If both sides are on a moon, they clash: total Power against total Power, and the stronger side stays.",
+  "Moving onto a moon with enemies starts a showdown. Drag in more monsters to attack together, then pass.",
+  "In a showdown you both can play Showdown Tricks. When both pass, total Power clashes with total Power and the stronger side stays. Then the turn goes on.",
   "Cards say when they work, like \"When attacking\". Hover a card to read what that means.",
   "The 8th point must come from a capture.",
 ].map((line) => `• ${line}`).join("\n");
@@ -67,7 +68,10 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   advice.anchor.set(0.5, 1);
   advice.position.set(92, -14);
   turn.addChild(advice, endTurn, timer, clock, round);
-  tooltip.attach(endTurn, () => ({ title: "End turn (Space)", text: "Contested moons clash, left one first. Then you capture every moon you stand on alone." }));
+  let inShowdown = false;
+  tooltip.attach(endTurn, () => inShowdown
+    ? { title: "Pass (Space)", text: "Do nothing more for now. If they pass too, the next Trick happens, or the monsters clash when none is waiting." }
+    : { title: "End turn (Space)", text: "You capture every moon you stand on. Energy you kept can pay for Tricks in showdowns on their turn." });
 
   // --- energy, bottom left ---
   const energy = new Container();
@@ -78,7 +82,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   energy.addChild(panel(212, 92), energyText, energyLabel, energyPips);
   tooltip.attach(energy, () => ({
     title: "Energy",
-    text: "Playing cards costs energy. Each flipped planet gives 1 per turn, of any color, and one more flips every turn. What you don't spend is lost.",
+    text: "Playing cards costs energy. Each flipped planet gives 1 per turn, of any color, and one more flips every turn. It refills on your turn: what you keep can pay for Showdown Tricks on theirs.",
   }));
   const deck = label("", 15, { fill: COLORS.muted });
 
@@ -136,7 +140,9 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       const { seat } = info;
       const mine = match.sides[seat];
       const them = match.sides[1 - seat];
-      const myTurn = match.turn === seat && info.phase === "playing";
+      const myTurn = activeSeat(match) === seat && info.phase === "playing";
+      const { showdown } = match;
+      inShowdown = showdown !== null;
       const over = info.phase === "finisher" || info.phase === "over";
 
       numbers[0].text = String(mine.score);
@@ -156,11 +162,13 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       });
 
       turn.visible = energy.visible = deck.visible = !over;
-      endTurn.set(info.choosing ? "Pick a card" : myTurn ? "End turn" : info.phase === "resolving" ? "Resolving…" : "Their turn", myTurn && !info.choosing);
+      endTurn.set(info.choosing ? "Pick a card" : info.phase === "resolving" ? "Resolving…"
+        : showdown ? (!myTurn ? "Waiting…" : showdown.chain.length > 0 ? "Pass priority" : "Pass focus")
+        : myTurn ? "End turn" : "Their turn", myTurn && !info.choosing);
       timer.clear().roundRect(8, 74, 168, 6, 3).fill(0x40324f);
       if (info.phase === "playing") {
-        const urgent = info.seconds <= 10;
-        timer.roundRect(8, 74, Math.max(6, (168 * info.seconds) / TURN_SECONDS), 6, 3).fill(urgent ? COLORS.danger : sideColor(myTurn));
+        const urgent = info.seconds <= (showdown ? 5 : 10);
+        timer.roundRect(8, 74, Math.max(6, (168 * info.seconds) / (showdown ? SHOWDOWN_SECONDS : TURN_SECONDS)), 6, 3).fill(urgent ? COLORS.danger : sideColor(myTurn));
         clock.style.fill = urgent && myTurn ? COLORS.danger : COLORS.muted;
         clock.text = `${info.seconds}s`;
       } else { clock.text = ""; }

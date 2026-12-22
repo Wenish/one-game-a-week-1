@@ -1,4 +1,4 @@
-import { CARDS, KEYWORDS, type Keyword, type PlanetId, type Trigger } from "./cards.js";
+import { CARDS, CHEAPEST_RESPONSE, KEYWORDS, type Keyword, type PlanetId, type Trigger } from "./cards.js";
 import { GROW_MAX, HOLD_CAP, LAST_ROUND, LOOK_CARDS, MOONS, MOON_SLOTS, OPENING_HAND, PLANET_PILE, WIN_SCORE } from "./constants.js";
 
 export type Seat = 0 | 1;
@@ -46,6 +46,33 @@ export interface Moon {
   shadow: number;
 }
 
+/** A Trick waiting on the chain. The last one added resolves first. */
+export interface ChainItem {
+  id: number;
+  seat: number;
+  card: string;
+  monster?: number;
+  moon?: number;
+}
+
+/**
+ * The fight for one moon, started by moving a monster onto enemies. Whoever has focus may start a chain with a
+ * Trick; while there is a chain, priority goes back and forth to respond. Two passes in a row resolve the top
+ * of the chain, or, with no chain, end the showdown with the clash. The attacker is always whose turn it is.
+ */
+export interface Showdown {
+  moon: number;
+  focus: number;
+  priority: number;
+  /** Passes in a row. */
+  passes: number;
+  /** Until the attacker first passes or plays a Trick, more of their monsters can join. */
+  opening: boolean;
+  /** Both passed: only the clash is left. */
+  done: boolean;
+  chain: ChainItem[];
+}
+
 export interface Match {
   round: number;
   turn: number;
@@ -58,24 +85,32 @@ export interface Match {
   sides: Side[];
   moons: Moon[];
   monsters: Monster[];
+  showdown: Showdown | null;
   nextId: number;
 }
 
 export type Action =
   | { type: "play"; card: number; monster?: number; moon?: number }
   | { type: "move"; monster: number; to: number }
-  | { type: "pick"; card: number };
+  | { type: "pick"; card: number }
+  | { type: "pass" };
 
 /** Things that happened, for the client to show. The state already has the results. */
 export type GameEvent =
   | { type: "play"; seat: number; card: string; monster?: number; moon?: number }
   | { type: "trigger"; monster: number; trigger: Trigger }
   | { type: "damage"; monster: number; amount: number }
+  | { type: "showdown"; moon: number }
+  /** A Trick left the chain. `fizzled` when its target was gone. */
+  | { type: "resolve"; seat: number; card: string; fizzled: boolean; monster?: number; moon?: number }
   | { type: "clash"; moon: number }
   | { type: "capture"; seat: number; moon: number }
   | { type: "hold"; seat: number; moon: number };
 
 export const other = (seat: number) => 1 - seat;
+
+/** Who can act now: in a showdown that can be the player whose turn it isn't. */
+export const activeSeat = (match: Match) => match.showdown ? match.showdown.priority : match.turn;
 
 function draw(match: Match, seat: number): boolean {
   const side = match.sides[seat];
@@ -88,7 +123,7 @@ function draw(match: Match, seat: number): boolean {
 /** Decks come in already shuffled: this file has no randomness. The last card is the top. */
 export function createMatch(planets: PlanetId[][], decks: string[][], first: number): Match {
   const match: Match = {
-    round: 1, turn: first, first, sudden: false, winner: -1, winMoon: -1, nextId: 1, monsters: [],
+    round: 1, turn: first, first, sudden: false, winner: -1, winMoon: -1, nextId: 1, monsters: [], showdown: null,
     sides: decks.map((deck, seat) => ({
       planets: planets[seat], deck: [...deck], hand: [] as HandCard[], looking: [] as HandCard[], energy: 0, score: 0,
       flipped: seat === first ? 0 : 1,
@@ -128,10 +163,21 @@ export const totalPower = (match: Match, moon: number, seat: number) =>
 export const isContested = (match: Match, moon: number) =>
   at(match, moon, 0).length > 0 && at(match, moon, 1).length > 0;
 
+/** Why this card can't be played at all right now, whatever it's aimed at. */
+export function whyNotCard(match: Match, seat: number, id: string): string | null {
+  const card = CARDS[id];
+  if (match.showdown && !card.showdown) { return "Only Showdown Tricks can be played now"; }
+  if (card.cost > match.sides[seat].energy) { return `Not enough energy: it costs ${card.cost}`; }
+  return null;
+}
+
 /** Why this action isn't allowed, in words for the player, or null when it is. */
 export function whyNot(match: Match, seat: number, action: Action): string | null {
   if (match.winner !== -1) { return "The match is over"; }
-  if (match.turn !== seat) { return "Wait for your turn"; }
+  const { showdown } = match;
+  if (showdown?.done) { return "The clash is starting"; }
+  if (activeSeat(match) !== seat) { return showdown ? "Wait for them to respond or pass" : "Wait for your turn"; }
+  if (action.type === "pass") { return showdown ? null : "There's no showdown to pass in"; }
 
   const side = match.sides[seat];
   if (action.type === "pick") {
@@ -143,6 +189,9 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
     const m = match.monsters.find((m) => m.id === action.monster);
     if (!m || m.owner !== seat) { return "That isn't your monster"; }
     if (action.to !== DOCK && !match.moons[action.to]) { return "Drop it on a moon"; }
+    if (showdown && seat !== match.turn) { return "Defenders can't move in a showdown"; }
+    if (showdown && !showdown.opening) { return "It's too late to join this showdown"; }
+    if (showdown && action.to !== showdown.moon) { return "Finish the showdown first"; }
     if (m.hushed) { return "Hushed: it can't move this turn"; }
     if (m.tired) { return "It just arrived. It can move next turn"; }
     if (movesLeft(m) === 0) { return "It already moved this turn"; }
@@ -155,7 +204,8 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
   const held = side.hand.find((c) => c.id === action.card);
   const card = held && CARDS[held.card];
   if (!card) { return "That card isn't in your hand"; }
-  if (card.cost > side.energy) { return `Not enough energy: it costs ${card.cost}`; }
+  const blocked = whyNotCard(match, seat, card.id);
+  if (blocked) { return blocked; }
 
   if (card.aim === "moon") {
     if (!match.moons[action.moon]) { return "Drop it on a moon"; }
@@ -272,17 +322,65 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
   "nocthra-t3": (match, seat, _target, moon) => { match.moons[moon].shadow |= 1 << seat; },
 };
 
-/** Applies an action that `whyNot` allows. */
+/** Whether the active player could do more than pass in this showdown, as far as anyone at the table can tell. */
+export function mayRespond(match: Match): boolean {
+  const { opening, moon } = match.showdown;
+  const seat = activeSeat(match);
+  const { hand, energy } = match.sides[seat];
+  if (hand.length > 0 && energy >= CHEAPEST_RESPONSE) { return true; }
+  return opening && match.monsters.some((m) => whyNot(match, seat, { type: "move", monster: m.id, to: moon }) === null);
+}
+
+function resolveTop(match: Match, events: GameEvent[]) {
+  const { seat, card, monster, moon } = match.showdown.chain.pop();
+  const target = match.monsters.find((m) => m.id === monster);
+  const fizzled = CARDS[card].aim === "moon" ? false : !target || (CARDS[card].aim === "enemyOnMoon" && target.zone === DOCK);
+  events.push({ type: "resolve", seat, card, fizzled, monster, moon });
+  if (!fizzled) { TRICKS[card](match, seat, target, moon, events); }
+}
+
+function pass(match: Match, events: GameEvent[]) {
+  const { showdown } = match;
+  showdown.opening = false;
+  showdown.passes++;
+  if (showdown.passes < 2) {
+    showdown.priority = other(showdown.priority);
+    if (showdown.chain.length === 0) { showdown.focus = showdown.priority; }
+    return;
+  }
+  if (showdown.chain.length === 0) { showdown.done = true; return; }
+  resolveTop(match, events);
+  showdown.passes = 0;
+  if (showdown.chain.length > 0) {
+    showdown.priority = showdown.chain.at(-1).seat;
+  } else {
+    showdown.focus = showdown.priority = other(showdown.focus);
+  }
+}
+
+/** Applies an action that `whyNot` allows. When it leaves a showdown `done`, `clash` comes next. */
 export function act(match: Match, seat: number, action: Action): GameEvent[] {
   const events: GameEvent[] = [];
   if (action.type === "pick") {
     pick(match.sides[seat], action.card);
     return events;
   }
+  if (action.type === "pass") {
+    pass(match, events);
+    settle(match, events);
+    return events;
+  }
   const target = match.monsters.find((m) => m.id === action.monster);
   if (action.type === "move") {
     target.used++;
     sendTo(match, target, action.to);
+    if (action.to !== DOCK && isContested(match, action.to)) {
+      if (!match.showdown) {
+        match.showdown = { moon: action.to, focus: seat, priority: seat, passes: 0, opening: true, done: false, chain: [] };
+        events.push({ type: "showdown", moon: action.to });
+      }
+      fire(match, "attacking", target, events);
+    }
   } else {
     const side = match.sides[seat];
     const index = side.hand.findIndex((c) => c.id === action.card);
@@ -304,12 +402,27 @@ export function act(match: Match, seat: number, action: Action): GameEvent[] {
         target.gear = id;
         if (KEYWORDS[card.keyword].trigger === "played") { fire(match, "played", target, events); }
       } else {
-        TRICKS[id](match, seat, target, action.moon, events);
+        const { showdown } = match;
+        if (showdown) {
+          showdown.chain.push({ id: action.card, seat, card: id, monster: target?.id, moon: card.aim === "moon" ? action.moon : undefined });
+          showdown.opening = false;
+          showdown.priority = other(seat);
+          showdown.passes = 1; // playing it counts as being fine with it resolving
+        } else {
+          TRICKS[id](match, seat, target, action.moon, events);
+        }
       }
     }
   }
-  cleanup(match, events);
+  settle(match, events);
   return events;
+}
+
+/** Cleans up, and calls the showdown off once the chain is empty and only one side is left on the moon. */
+function settle(match: Match, events: GameEvent[]) {
+  cleanup(match, events);
+  const { showdown } = match;
+  if (showdown && showdown.chain.length === 0 && !isContested(match, showdown.moon)) { match.showdown = null; }
 }
 
 function takeHits(match: Match, monsters: Monster[], total: number, events: GameEvent[]) {
@@ -321,18 +434,8 @@ function takeHits(match: Match, monsters: Monster[], total: number, events: Game
   }
 }
 
-/** "When attacking", before the clash. It can destroy the last defender, and then there is no clash. */
-export function attack(match: Match, moon: number): GameEvent[] {
-  const events: GameEvent[] = [];
-  for (const m of at(match, moon, match.turn)) {
-    fire(match, "attacking", m, events);
-    cleanup(match, events);
-  }
-  return events;
-}
-
 /**
- * Resolves one contested moon. Power is both the damage a monster deals and what it takes to destroy it,
+ * Ends the showdown on this moon. Power is both the damage a monster deals and what it takes to destroy it,
  * so the side with less in total is always wiped out, and equal sides both are.
  */
 export function clash(match: Match, moon: number): GameEvent[] {
@@ -344,10 +447,11 @@ export function clash(match: Match, moon: number): GameEvent[] {
   takeHits(match, defenders, offense, events);
   takeHits(match, attackers, defense, events);
   cleanup(match, events);
+  match.showdown = null;
   return events;
 }
 
-/** After the clashes: captures, healing, and the win. */
+/** Ends the turn: captures, healing, and the win. */
 export function finishTurn(match: Match): GameEvent[] {
   const events: GameEvent[] = [];
   const seat = match.turn;
@@ -406,12 +510,9 @@ export function startTurn(match: Match): GameEvent[] {
   return events;
 }
 
-/** The whole end of a turn at once. The room runs the same steps with pauses in between. */
-export function endTurn(match: Match) {
-  for (let moon = 0; moon < MOONS; moon++) {
-    if (!isContested(match, moon)) { continue; }
-    attack(match, moon);
-    clash(match, moon);
+/** Plays out a showdown as if nobody did anything but pass. */
+export function passThrough(match: Match) {
+  while (match.showdown) {
+    if (match.showdown.done) { clash(match, match.showdown.moon); } else { act(match, match.showdown.priority, { type: "pass" }); }
   }
-  finishTurn(match);
 }

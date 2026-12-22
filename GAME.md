@@ -13,14 +13,22 @@ The first version is built. "Later" lists what isn't yet.
 - **Trick:** a one-time effect.
 - **Gear:** stays on one monster. A monster wears one at most.
 
-**Planets** are the resource cards, in a separate pile of 8. One flips automatically each turn and gives 1 energy per turn of any color. The second player starts with one extra. Unspent energy is lost.
+**Planets** are the resource cards, in a separate pile of 8. One flips automatically each turn and gives 1 energy per turn of any color. The second player starts with one extra. Energy refills at the start of your turn; what you keep can pay for Showdown Tricks on the enemy's turn.
 
-**Your turn (45 seconds, no enemy reactions):**
+**Your turn (45 seconds; the enemy can only act in showdowns):**
 1. Score 1 point per moon you hold.
 2. Flip a planet, refill energy, ready your monsters, draw a card. Opening hand is 4. An empty deck has no penalty.
-3. Play cards. Monsters land in your dock, tired.
-4. Move each ready monster once: dock to moon or back. Each side fits 4 monsters per moon.
-5. End the turn. On contested moons, "When attacking" effects happen, then the clash. Left moon first.
+3. In any order, as often as you can: play cards (monsters land in your dock, tired) and move each ready monster once, dock to moon or back. Each side fits 4 monsters per moon.
+4. Moving onto a moon with enemies is an attack. It starts a showdown there at once; afterwards your turn goes on, so you can play cards or attack again.
+5. End the turn: you capture the moons you stand on.
+
+**Showdown** (asked for by wenish, after Riftbound's): the turn's clock stops and each decision gets 15 seconds.
+- The attacker starts with **focus**. Until they pass or play a Trick, they can drag in more ready monsters to attack together.
+- Whoever has focus plays a Showdown Trick or passes, which hands focus over. Two passes in a row with no Tricks waiting start the clash.
+- A Trick played here waits on the **chain**, and the other player gets **priority** to respond with one of their own. Two passes in a row (playing a Trick counts as its player's first) resolve the newest Trick, then whoever played the next one gets priority. A Trick whose target is gone does nothing. Once the chain is empty, focus goes to the player who didn't have it.
+- If only one side is left on the moon and the chain is empty, the showdown ends without a clash.
+- Showdown Tricks say so on the card: Flare Shot, Lava Spill, Cold Gust, Rich Soil and Long Shadow. Everything else is for your own turn, outside showdowns.
+- The game passes for a player who, from what everyone can see (cards in hand, energy, monsters that could join), can't do anything. It doesn't when they merely hold no such Trick, because that would give their hand away.
 
 **Clash:** Both sides deal their total Power at once, filling enemy monsters in arrival order. Damage equal to Power destroys a monster. Survivors heal at end of turn. Power is both attack and health, so the weaker side is always wiped out and equal sides both are. (The first plan sent attackers home "if both sides survive", which can't happen.)
 
@@ -28,7 +36,7 @@ The first version is built. "Later" lists what isn't yet.
 
 **Last point:** Holding can't take you past 7. The eighth must be a capture, even if you step off a moon and retake it on a later turn. After round 15 the leader wins. A tie goes to more total Power on the moons, then to the next capture. (The Power tiebreak was added because 7-7 with a moon each is safe for both to sit on forever: about 30% of bot matches never ended.)
 
-**Controls:** Drag cards and monsters with the mouse. Hover to enlarge. Click End Turn or press Space. Enter presses the main button on the menu and result screens.
+**Controls:** Drag cards and monsters with the mouse. Hover to enlarge. Click End turn (Pass in a showdown) or press Space. Enter presses the main button on the menu and result screens.
 
 The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only to their owner.
 
@@ -49,7 +57,7 @@ Pick two planets, or take a random pair, and play. Each planet has 7 cards: mons
 |---|---|---|
 | When played | once, as the card is played | every Trick; Rush |
 | When your turn starts | start of its owner's turn | Grow |
-| When attacking | its owner ends the turn while it shares a moon with enemies, before the clash | Toaster Golem: 2 damage to the enemy that arrived first |
+| When attacking | as it moves onto a moon with enemies, before anyone can respond | Toaster Golem: 2 damage to the enemy that arrived first |
 | When capturing | it's on a moon as its owner captures it | Storm Jelly: draw 1 card. Fern Stag: +1 Power for good |
 | When destroyed | damage uses up its Power, on either turn | Night Owl: draw 1 card |
 | While defending | lasting: on a moon during the enemy's turn | Shell |
@@ -73,7 +81,7 @@ Also in: bot, rematch button (the other player starts) and a 3-second finisher. 
 
 ## Interface rules
 Asked for by wenish:
-- Every screen has one clear primary action: the filled lamp-colored button (Play, End turn, Rematch). Everything else is a quiet outlined button.
+- Every screen has one clear primary action: the filled lamp-colored button (Play, End turn or Pass, Rematch). Everything else is a quiet outlined button.
 - Rules live in tooltips (hover a planet, the score, energy, End turn or "?"). On screen there's at most one short line saying what to do next.
 - Yours is always teal and at the bottom, theirs always pink and at the top. A lamp-colored base means "you can move this".
 - On cards, cost is top left and Power top right (on Gear, the Power it adds), so both show in the hand.

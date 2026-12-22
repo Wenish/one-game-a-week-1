@@ -1,7 +1,7 @@
 // Bot against bot, every planet pair against every other: pnpm exec tsx scripts/balance.ts [games per pairing]
 import { PLANET_IDS, buildDeck, type PlanetId } from "../src/shared/cards.js";
-import { nextAction } from "../src/shared/bot.js";
-import { act, createMatch, endTurn, startTurn } from "../src/shared/rules.js";
+import { playTurn } from "../src/shared/bot.js";
+import { createMatch, startTurn } from "../src/shared/rules.js";
 
 const GAMES = Number(process.argv[2] ?? 20);
 const shuffle = <T>(items: T[]) => {
@@ -22,8 +22,7 @@ for (const a of pairs) for (const b of pairs) for (let n = 0; n < GAMES; n++) {
   const match = createMatch([a, b], [shuffle(buildDeck(a)), shuffle(buildDeck(b))], first);
   while (match.winner === -1 && match.round < 60) {
     startTurn(match);
-    for (let action; (action = nextAction(match, match.turn)); actions++) { act(match, match.turn, action); }
-    endTurn(match);
+    actions += playTurn(match);
   }
   games++;
   if (match.winner === -1) { stuck++; continue; }

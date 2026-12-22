@@ -23,6 +23,8 @@ export interface Card {
   /** Base Power for monsters, bonus Power for gear, 0 for tricks. */
   power: number;
   keyword?: Keyword;
+  /** Tricks that can also be played in a showdown, by either player. */
+  showdown?: boolean;
 }
 
 export const PLANET_IDS: PlanetId[] = ["cindra", "vitrix", "mosshara", "nocthra"];
@@ -41,7 +43,7 @@ export const PLANETS: Record<PlanetId, Planet> = {
 export const TRIGGERS = {
   played: { name: "When played", meaning: "Happens once, as soon as you play the card." },
   turnStart: { name: "When your turn starts", meaning: "Happens at the start of each of your turns, on a moon or in the dock." },
-  attacking: { name: "When attacking", meaning: "Happens when you end your turn and it shares a moon with enemies, just before the clash." },
+  attacking: { name: "When attacking", meaning: "Happens as it moves onto a moon with enemies, before anyone can respond." },
   capturing: { name: "When capturing", meaning: "Happens when it's on a moon as you capture it. Keeping a moon you already hold doesn't count." },
   destroyed: { name: "When destroyed", meaning: "Happens when its Power is used up by damage, on either player's turn." },
   defending: { name: "While defending", meaning: "Works while it's on a moon during the enemy's turn." },
@@ -78,10 +80,10 @@ function monsters(planet: PlanetId, names: [string, string, string, string], tri
   });
 }
 
-function trick(planet: PlanetId, cost: 2 | 3, name: string, aim: Aim, effect: string) {
+function trick(planet: PlanetId, cost: 2 | 3, name: string, aim: Aim, effect: string, showdown = false) {
   list.push({
     id: `${planet}-t${cost}`, name, planet, type: "trick", cost, power: 0, rarity: cost === 3 ? "rare" : "common", aim,
-    trigger: "played", effect,
+    trigger: "played", effect, showdown,
   });
 }
 
@@ -94,23 +96,23 @@ function gear(planet: PlanetId, name: string) {
 }
 
 monsters("cindra", ["Sparkbean", "Cinder Fox", "Toaster Golem", "Kiln Drake"], "attacking", "Deal 2 damage to the enemy that arrived first.");
-trick("cindra", 2, "Flare Shot", "enemy", "Deal 3 damage to 1 enemy.");
-trick("cindra", 3, "Lava Spill", "moon", "Deal 2 damage to all enemies on 1 moon.");
+trick("cindra", 2, "Flare Shot", "enemy", "Deal 3 damage to 1 enemy.", true);
+trick("cindra", 3, "Lava Spill", "moon", "Deal 2 damage to all enemies on 1 moon.", true);
 gear("cindra", "Rocket Kettle");
 
 monsters("vitrix", ["Dewdrop", "Glass Ray", "Storm Jelly", "Tempest Whale"], "capturing", "Draw 1 card.");
-trick("vitrix", 2, "Cold Gust", "enemyOnMoon", "Send 1 enemy on a moon to its dock.");
+trick("vitrix", 2, "Cold Gust", "enemyOnMoon", "Send 1 enemy on a moon to its dock.", true);
 trick("vitrix", 3, "Second Wind", "ally", "Ready 1 of your monsters and your strongest other one that can't move.");
 gear("vitrix", "Drift Fins");
 
 monsters("mosshara", ["Sproutling", "Moss Snail", "Fern Stag", "Canopy Titan"], "capturing", "Give this monster +1 Power for good.");
-trick("mosshara", 2, "Rich Soil", "ally", "Give 1 of your monsters +2 Power for good.");
+trick("mosshara", 2, "Rich Soil", "ally", "Give 1 of your monsters +2 Power for good.", true);
 trick("mosshara", 3, "Moonbloom", "table", "Flip 1 extra planet and gain its energy now.");
 gear("mosshara", "Vine Mantle");
 
 monsters("nocthra", ["Inkling", "Dusk Crab", "Night Owl", "Eclipse Tortoise"], "destroyed", "Draw 1 card.");
 trick("nocthra", 2, "Hush", "enemy", "Stop 1 enemy from moving on its next turn.");
-trick("nocthra", 3, "Long Shadow", "moon", "Give your monsters on 1 moon +2 Power until your next turn.");
+trick("nocthra", 3, "Long Shadow", "moon", "Give your monsters on 1 moon +2 Power until your next turn.", true);
 gear("nocthra", "Obsidian Shell");
 
 list.push({
@@ -119,6 +121,9 @@ list.push({
 });
 
 export const CARDS: Record<string, Card> = Object.fromEntries(list.map((card) => [card.id, card]));
+
+/** Less energy than this, and no Trick can be played in a showdown. */
+export const CHEAPEST_RESPONSE = Math.min(...list.filter((card) => card.showdown).map((card) => card.cost));
 
 /** Two of everything, except one of each Gear, each 3-cost Trick and the café card: 25 cards. */
 export function buildDeck(planets: PlanetId[]): string[] {

@@ -5,7 +5,7 @@ import { BloomEffect } from "@pixi/3d/extras";
 import { Application, Point } from "pixi.js";
 import { CARDS, PLANETS } from "../shared/cards.js";
 import { MOONS, PLANET_PILE } from "../shared/constants.js";
-import { DOCK, at, movesLeft, other, type Match, type Monster } from "../shared/rules.js";
+import { DOCK, at, other, type Match, type Monster } from "../shared/rules.js";
 import { build, buildModel, paint } from "./models.js";
 import { COLORS, sideColor } from "./theme.js";
 
@@ -174,8 +174,8 @@ export async function createScene() {
       for (const id of [...pieces.keys()]) { remove(id, false); }
     },
 
-    /** Matches the table to the state. `dragged` is the monster in the player's hand, if any. */
-    sync(match: Match, seat: number, canAct: boolean) {
+    /** Matches the table to the state. */
+    sync(match: Match, seat: number, movable: (m: Monster) => boolean) {
       mySeat = seat;
       const alive = new Set(match.monsters.map((m) => m.id));
       for (const id of [...pieces.keys()]) { if (!alive.has(id)) { remove(id, true); } }
@@ -193,7 +193,7 @@ export async function createScene() {
           pieces.set(m.id, piece);
         }
         piece.monster = m;
-        const ready = canAct && m.owner === seat && movesLeft(m) > 0;
+        const ready = movable(m);
         piece.base.material = ready ? paint(COLORS.lamp, 1.5) : paint(sideColor(m.owner === seat), 0.45);
         if (m.gear && !piece.gear) {
           piece.gear = build([["ring", PLANETS[CARDS[m.gear].planet].color, [0, 0.06, 0], [0.38, 0.4, 0.38], undefined, 1.4]]).children[0] as Mesh3D;
