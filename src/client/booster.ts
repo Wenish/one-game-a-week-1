@@ -38,7 +38,7 @@ interface Slot { card: string; root: Container; back: Graphics; front: Container
 interface Spark { x: number; y: number; vx: number; vy: number; life: number; color: number; size: number; }
 
 /** Opening a booster: tear the pack, then turn its cards over one by one, the rare last. */
-export function createBooster(art: CardArt, actions: { again(planet: PlanetId): void; done(): void }) {
+export function createBooster(art: CardArt, actions: { again(planet: PlanetId): void; turned(): void; done(): void }) {
   const root = new Container({ visible: false, eventMode: "static" });
   root.on("pointerdown", (e) => e.stopPropagation());
   const dim = new Graphics();
@@ -85,6 +85,7 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
     burst(slot.root.x, slot.root.y, color, rarity === "super" ? 160 : rarity === "rare" ? 90 : rarity === "uncommon" ? 26 : 8, rarity === "super" || rarity === "rare" ? 560 : 260);
     if (slots.every((s) => s.turned)) {
       if (rarity !== "super") { title.text = "Added to your collection"; }
+      actions.turned();
       buttons();
     }
   }

@@ -36,6 +36,7 @@ export function loadProfile(player: string): OwnProfile {
   const profile: Profile = { ...freshProfile(), ...loadPlayer<Partial<Profile>>(player) };
   // cards can be taken out of the game
   profile.deck = profile.deck.filter(isCard);
+  if (!profile.unopened?.pulls.every(({ card }) => isCard(card))) { profile.unopened = null; }
   return { ...profile, account: (accountByPlayer.get(player)?.name as string | undefined) ?? null, discord: discordName(player) };
 }
 

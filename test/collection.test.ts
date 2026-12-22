@@ -81,15 +81,15 @@ describe("collecting", () => {
 describe("collecting in the café", () => {
   beforeEach(async () => { await colyseus.cleanup(); });
   let people = 0;
+  const known = Object.keys(CARDS);
   const newKey = () => `a secret key for tests ${people++} ${Math.random()}`;
 
   async function enter(key = newKey()) {
     const room = await colyseus.createRoom("lobby", {});
     const lobby = await colyseus.connectTo(room as any, { key }) as any;
-    const got = { profile: null as OwnProfile, denied: [] as string[], boosters: [] as any[], accounts: [] as any[], seats: [] as any[] };
+    const got = { profile: null as OwnProfile, denied: [] as string[], accounts: [] as any[], seats: [] as any[] };
     lobby.onMessage("profile", (profile: OwnProfile) => { got.profile = profile; });
     lobby.onMessage("denied", (reason: string) => { got.denied.push(reason); });
-    lobby.onMessage("booster", (booster: any) => { got.boosters.push(booster); });
     lobby.onMessage("seat", (seat: any) => { got.seats.push(seat); });
     lobby.onMessage("account", (answer: any) => { got.accounts.push(answer); if (answer.profile) { got.profile = answer.profile; } });
     lobby.send("profile");
@@ -105,19 +105,52 @@ describe("collecting in the café", () => {
 
   it("gives one starter deck, sells two boosters, and keeps it all for next time", async () => {
     const { lobby, got, key } = await enter();
-    lobby.send("booster", { planet: "cindra" });
+    lobby.send("booster", { planet: "cindra", known });
     await until("no booster before the starter deck", () => got.denied.length === 1);
     lobby.send("starter", { planets: ["cindra", "cindra"] });
     lobby.send("starter", { planets: ["cindra", "nocthra"] });
     lobby.send("starter", { planets: ["vitrix", "mosshara"] });
     await until("a second one is refused", () => got.denied.length === 2);
     assert.deepStrictEqual(planetsOf(got.profile.deck), ["cindra", "nocthra"]);
-    for (const planet of ["nonsense", "vitrix", "vitrix", "vitrix"]) { lobby.send("booster", { planet }); }
-    await until("two boosters are all it can pay", () => got.boosters.length === 2 && got.denied.length === 3);
+    lobby.send("booster", { planet: "nonsense", known });
+    for (let i = 0; i < 2; i++) {
+      lobby.send("booster", { planet: "vitrix", known });
+      await until("the booster is there", () => got.profile.unopened);
+      lobby.send("opened", { id: got.profile.unopened.id });
+      await until("it's opened", () => !got.profile.unopened);
+    }
+    lobby.send("booster", { planet: "vitrix", known });
+    await until("two boosters are all it can pay", () => got.denied.length === 3);
     assert.ok(got.profile.coins < BOOSTER_PRICE);
     await lobby.leave();
     const again = await enter(key);
     assert.deepStrictEqual(again.got.profile, got.profile);
+  });
+
+  it("keeps a booster that's paid for until it's opened, and charges once", async () => {
+    const { lobby, got, key } = await enter();
+    lobby.send("starter", { planets: ["cindra", "nocthra"] });
+    await until("the deck is there", () => got.profile.starter);
+    lobby.send("booster", { planet: "vitrix", known: known.slice(1) });
+    await until("a page that lacks a card is refused", () => got.denied.length === 1);
+    assert.strictEqual(got.profile.coins, START_COINS);
+    lobby.send("booster", { planet: "vitrix", known });
+    await until("the booster is there", () => got.profile.unopened);
+    const { unopened, coins, cards } = got.profile;
+    assert.strictEqual(coins, START_COINS - BOOSTER_PRICE);
+    await lobby.leave();
+
+    const again = await enter(key);
+    assert.deepStrictEqual(again.got.profile.unopened, unopened);
+    again.lobby.send("booster", { planet: "cindra", known });
+    again.lobby.send("opened", { id: "another" });
+    again.lobby.send("starter", { planets: ["cindra", "nocthra"] });
+    await until("all of it is handled", () => again.got.denied.length === 1);
+    assert.deepStrictEqual(loadProfile(playerOf(key)).unopened, unopened);
+    assert.deepStrictEqual(loadProfile(playerOf(key)).cards, cards);
+    assert.strictEqual(loadProfile(playerOf(key)).coins, coins);
+    again.lobby.send("opened", { id: unopened.id });
+    await until("it's opened", () => !loadProfile(playerOf(key)).unopened);
   });
 
   it("sells single cards, and saves only decks of owned cards", async () => {
@@ -198,7 +231,7 @@ describe("collecting in the café", () => {
   it("saves nothing when a change is refused", async () => {
     const { lobby, got, key } = await enter();
     updateProfile(playerOf(key), (profile) => { profile.starter = true; profile.coins = 10; });
-    lobby.send("booster", { planet: "cindra" });
+    lobby.send("booster", { planet: "cindra", known });
     await until("it's refused", () => got.denied.length === 1);
     assert.strictEqual(loadProfile(playerOf(key)).coins, 10);
   });

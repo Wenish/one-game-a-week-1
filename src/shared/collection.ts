@@ -12,6 +12,8 @@ export interface Profile {
   stamps: number;
   /** Free boosters not opened yet. */
   packs: number;
+  /** The booster paid for last, until its owner has turned over all its cards. They're in `cards` already. */
+  unopened: Booster | null;
   /** The day, in UTC, of the last win that paid the daily bonus. */
   lastWin: string;
 }
@@ -40,7 +42,7 @@ export const SUPER_CHANCE = 0.08;
 
 export const NAME_LENGTH = { min: 3, max: 20 }, PASSWORD_LENGTH = { min: 8, max: 100 };
 
-export const freshProfile = (): Profile => ({ coins: START_COINS, starter: false, cards: {}, deck: [], stamps: 0, packs: 0, lastWin: "" });
+export const freshProfile = (): Profile => ({ coins: START_COINS, starter: false, cards: {}, deck: [], stamps: 0, packs: 0, unopened: null, lastWin: "" });
 
 const all = Object.values(CARDS);
 export const isCard = (id: unknown): id is string => typeof id === "string" && Object.hasOwn(CARDS, id);
@@ -140,6 +142,7 @@ export function autoDeck(owned: Record<string, number>, planets: PlanetId[]): st
 
 /** One card from a booster. `coins` is what it turned into when it was a third copy, else 0. */
 export interface Pull { card: string; coins: number; }
+export interface Booster { id: string; planet: PlanetId; pulls: Pull[]; }
 
 /** What a planet's booster can hold. The café's rare and super rare are in all of them. */
 export const boosterPool = (planet: PlanetId, rarity: Rarity) =>

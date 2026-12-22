@@ -9,7 +9,7 @@ import {
   DOCK, at, movesLeft, powerOf, totalPower, activeSeat, whyNot, whyNotCard,
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
-import { STAMPS, type OwnProfile, type Pull, type Reward } from "../shared/collection.js";
+import { STAMPS, isCard, type OwnProfile, type Reward } from "../shared/collection.js";
 import { GUEST_NAMES } from "../shared/lobby.js";
 import { createAccount } from "./account.js";
 import { createBooster } from "./booster.js";
@@ -140,6 +140,8 @@ async function main() {
   let matchDeck: string[] = [];
   /** Asked for a booster, and waiting for it. */
   let opening = false;
+  /** The booster on screen, or the last one that was, and whether all its cards are turned over. */
+  let shownBooster = "", turnedOver = false;
   /** Just served at the cashier: what's next is playing, until you walk off. */
   let ordered = false;
   const keys = new Set<string>();
@@ -227,12 +229,29 @@ async function main() {
   });
   const booster = createBooster(art, {
     again: openBooster,
+    turned: () => { turnedOver = true; floor?.send("opened", { id: shownBooster }); },
     done: () => { ordered = true; menu.showFloor(); say("Put your new cards in your deck", COLORS.teal); },
   });
   function openBooster(planet: PlanetId) {
-    if (opening || !floor) { return; }
+    if (opening) { return; }
+    if (!floor) { say("Reconnecting…", COLORS.danger); return; }
     opening = true;
-    floor.send("booster", { planet });
+    floor.send("booster", { planet, known: Object.keys(CARDS) });
+  }
+  /** Shows a booster that's paid for as soon as nothing is in the way: right away, or after a lost connection, a reload or a match. */
+  function showUnopened() {
+    const next = profile?.unopened;
+    if (!next || next.id === shownBooster || !floor || room || connecting || loading.isOpen()) { return; }
+    if (deckView.isOpen() || account.isOpen() || (booster.isOpen() && !turnedOver)) { return; }
+    if (booster.isOpen() && !opening) { return; } // bought elsewhere: it comes after "Done"
+    if (!next.pulls.every(({ card }) => isCard(card))) { return; } // this page is older than the card
+    halt();
+    errand = null;
+    tooltip.hide();
+    opening = false;
+    turnedOver = false;
+    shownBooster = next.id;
+    booster.show(next.planet, next.pulls, profile.cards, menu.offer() !== null);
   }
   const account = createAccount((type, data) => {
     // who plays can't change during a match
@@ -257,6 +276,8 @@ async function main() {
     menu.setProfile(next);
     deckView.setProfile(next);
     account.set(next);
+    // the server missed that it was opened
+    if (turnedOver && next.unopened?.id === shownBooster) { floor?.send("opened", { id: shownBooster }); }
   }
   function browse(...deck: Parameters<typeof deckView.show>) {
     halt();
@@ -310,12 +331,6 @@ async function main() {
         });
         joined.onMessage("profile", setProfile);
         joined.onMessage("denied", (reason: string) => { opening = false; if (!room) { say(reason, COLORS.danger); } });
-        joined.onMessage("booster", ({ planet, pulls }: { planet: PlanetId; pulls: Pull[] }) => {
-          opening = false;
-          if (room || connecting) { return; }
-          tooltip.hide();
-          booster.show(planet, pulls, profile.cards, menu.offer() !== null);
-        });
         joined.onMessage("account", (answer: { key?: string | null; profile?: OwnProfile; error?: string }) => {
           const text = account.answer(answer);
           signingIn = false;
@@ -343,7 +358,12 @@ async function main() {
         });
         joined.onMessage("chat", ({ id, text }: { id: string; text: string }) => scene.lobby.say(id, text));
         joined.onMessage("chatRefused", (reason: string) => { if (menu.root.visible) { say(reason, COLORS.danger); } });
-        joined.onReconnect(() => { sendSteering(); });
+        joined.onReconnect(() => {
+          sendSteering();
+          // an answer may have been lost
+          opening = false;
+          joined.send("profile");
+        });
         joined.onLeave(() => {
           floor = null;
           opening = false;
@@ -1200,6 +1220,7 @@ async function main() {
     for (const move of pendingMoves.values()) { if (time > move.until) { dirty = true; } }
     if (dirty && room) { dirty = false; refresh(); }
     if (signInDue && floor && !room && !connecting) { signInAlone(); }
+    showUnopened();
     updateFloor();
     if (chat.isOpen()) {
       if (canChat()) { chat.place(touch ? null : menu.chatBottom() * ui.scale.y); } else { chat.close(); }

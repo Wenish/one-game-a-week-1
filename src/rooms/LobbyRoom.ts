@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { Room, matchMaker, type Client } from "colyseus";
 import type { CafeRoom } from "./CafeRoom.js";
 import { GuestState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
 import { AccountError, discordName, loadProfile, login, logout, playerOf, register, signInWithDiscord, updateProfile } from "../profiles.js";
-import { BOOSTER_PRICE, CARD_PRICE, COPIES, DECK_MAX, isCard, isPlanet, openBooster, starterDeck, whyNotDeck, type Profile, type Pull } from "../shared/collection.js";
+import { BOOSTER_PRICE, CARD_PRICE, COPIES, DECK_MAX, isCard, isPlanet, openBooster, starterDeck, whyNotDeck, type Profile } from "../shared/collection.js";
 import { CARDS } from "../shared/cards.js";
 import { activeSeat } from "../shared/rules.js";
 import { GUEST_NAMES, LOBBY_CLIENTS, TABLES, chairSpot, cleanChat, clearSpot, isNameOf, step, uniqueName, writePreview, type Walker } from "../shared/lobby.js";
@@ -109,18 +110,30 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         for (const id of profile.deck) { profile.cards[id] = Math.min(COPIES, (profile.cards[id] ?? 0) + 1); }
       });
     },
-    /** Opens a planet's booster: a free one if there is one, else for coins. Answers "booster". */
+    /**
+     * Gets a planet's booster: a free one if there is one, else for coins. It's in the profile as `unopened` until the
+     * client says "opened", so it can't get lost on the way. Until then asking again costs nothing and brings the same one.
+     * `known` is every card the client has: a page from before an update couldn't show the new ones.
+     */
     booster: (client: Client, data: any) => {
       const planet = data?.planet;
       if (!isPlanet(planet)) { return; }
-      let pulls: Pull[];
-      const done = this.change(client, (profile) => {
+      const known = new Set(Array.isArray(data.known) ? data.known : []);
+      this.change(client, (profile) => {
+        if (!Object.keys(CARDS).every((id) => known.has(id))) { return "The café has new cards! Reload the page to get boosters"; }
         if (!profile.starter) { return "Take your free starter deck first"; }
+        if (profile.unopened) { return; }
         if (profile.packs > 0) { profile.packs--; } else if (profile.coins >= BOOSTER_PRICE) { profile.coins -= BOOSTER_PRICE; } else { return "Not enough coins"; }
-        pulls = openBooster(planet, profile.cards, Math.random);
+        const pulls = openBooster(planet, profile.cards, Math.random);
         for (const { coins } of pulls) { profile.coins += coins; }
+        profile.unopened = { id: randomUUID(), planet, pulls };
       });
-      if (done) { client.send("booster", { planet, pulls }); }
+    },
+    /** All cards of a booster are turned over. */
+    opened: (client: Client, data: any) => {
+      this.change(client, (profile) => {
+        if (profile.unopened?.id === data?.id) { profile.unopened = null; }
+      });
     },
     /** Buys one copy of a card. */
     buy: (client: Client, data: any) => {
@@ -216,9 +229,9 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   }
 
   /** Changes a guest's profile, unless `change` returns why not. Either way they're told what they have now. */
-  private change(client: Client, change: (profile: Profile) => string | void): boolean {
+  private change(client: Client, change: (profile: Profile) => string | void) {
     const player = this.players.get(client.sessionId);
-    if (!player) { return false; }
+    if (!player) { return; }
     let reason: string | void;
     try {
       updateProfile(player, (profile) => {
@@ -230,7 +243,6 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     }
     if (reason) { client.send("denied", reason); }
     this.sendProfile(client);
-    return !reason;
   }
 
   /** Changes who a guest is. Answers "account" with their new key, or with what went wrong. */
