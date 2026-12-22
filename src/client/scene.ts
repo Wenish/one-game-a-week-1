@@ -375,6 +375,17 @@ export async function createScene() {
       burst(new Vector3(MOON_X[moon], 0.3, 0), color, 16, 1.5);
     },
 
+    /** Dying Starlight: cold light washes over both moons. */
+    starlight() {
+      for (const x of MOON_X) {
+        const moon = new Vector3(x, 0.3, 0);
+        burst(moon, 0xbfe4ff, 26, 2.2);
+        ripple(moon, 0xbfe4ff, 2.4);
+        ripple(moon, PLANETS.vitrix.color, 1.5);
+      }
+      shake = 1;
+    },
+
     /** Swings the camera low around the winning monster, then bursts the moon in its color. */
     startFinisher(match: Match) {
       const team = match.monsters.filter((m) => m.owner === match.winner && m.zone !== DOCK);

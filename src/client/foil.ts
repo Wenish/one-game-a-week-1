@@ -294,6 +294,49 @@ vec3 front() {
 }
 `,
 
+  // Dying Starlight: a star bursting, seen through the shells of gas it throws off
+  "vitrix-star": `
+const vec3 TRIM = vec3(0.5, 0.74, 1.0);
+const vec2 STAR = MID + vec2(0, -0.32);
+vec3 scene() {
+  vec3 c = mix(vec3(0.02, 0.03, 0.12), vec3(0.06, 0.1, 0.32), fbm(at(4.4) * 1.2));
+  c += vec3(0.8, 0.9, 1.0) * (motes(at(4.4), 6.0, vec2(0), 0.09) + motes(at(3.2) + 5.0, 4.0, vec2(0), 0.07));
+  for (int i = 0; i < 6; i++) {
+    float n = float(i), z = fract(n / 6.0 + uTime * 0.035);
+    vec2 q = at(3.4 - z * 2.9) - STAR;
+    float r = length(q);
+    vec2 dir = q / max(r, 0.001);
+    float torn = fbm(dir * 2.4 + n * 5.0 + r * 0.8);
+    float wide = 0.2 + z * 1.75 + (torn - 0.45) * 0.55;
+    float fade = ramp(0.0, 0.15, z) * ramp(1.0, 0.55, z);
+    vec3 gas = mix(vec3(0.7, 0.92, 1.0), mix(vec3(0.18, 0.4, 1.0), vec3(0.5, 0.3, 0.9), 0.5 + 0.5 * sin(n * 2.4)), ramp(0.0, 0.6, z));
+    c += gas * fade * (exp(-abs(r - wide) * 26.0) * 0.8 + ramp(wide - 0.45, wide, r) * ramp(wide + 0.03, wide, r) * torn * 0.55);
+  }
+  vec2 q = at(2.0) - STAR;
+  float r = length(q);
+  vec2 dir = q / max(r, 0.001);
+  float rays = pow(noise(dir * 5.0 + uTime * 0.08) * 0.6 + noise(dir * 13.0 - uTime * 0.05) * 0.5, 3.0);
+  c += vec3(0.45, 0.72, 1.0) * rays * exp(-r * 1.1) * 1.5;
+  return c + vec3(0.85, 0.95, 1.0) * exp(-r * 4.0) * (0.9 + 0.1 * sin(uTime * 2.3));
+}
+vec3 foil(vec2 p) {
+  // four-pointed glints pressed in rows, each lit from its own side
+  vec2 q = turn(0.785) * (p - STAR) * 4.4;
+  float h = hash(floor(q));
+  vec2 f = abs(turn(-0.785) * (fract(q) - 0.5));
+  float glint = ramp(0.75, 0.45, sqrt(f.x) + sqrt(f.y));
+  float r = length(p - STAR);
+  float lit = pow(0.5 + 0.5 * sin(h * 2.5 - r * 4.0 + dot(uTilt, vec2(4.0, 3.4))), 4.0);
+  return mix(vec3(0.6, 0.85, 1.0), rainbow(r * 0.5 + h * 0.2 + dot(uTilt, vec2(0.6, 0.5))), 0.5) * glint * (0.05 + lit * 0.75);
+}
+vec3 front() {
+  // dust blown at you from the star
+  vec2 q = at(-0.5) - STAR;
+  vec2 ray = vec2(atan(q.x, q.y) * 2.2, log(length(q) + 0.05) * 1.1);
+  return vec3(0.75, 0.9, 1.0) * (motes(ray, 2.6, vec2(0, 0.45), 0.1) + motes(at(-0.8), 1.8, vec2(0.05, 0.12), 0.05));
+}
+`,
+
   // Canopy Titan: a deep forest in morning light
   "mosshara-m6": `
 const vec3 TRIM = vec3(0.78, 0.95, 0.5);

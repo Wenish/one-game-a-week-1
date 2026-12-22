@@ -109,6 +109,10 @@ gear("cindra", "Rocket Kettle");
 monsters("vitrix", ["Dewdrop", "Glass Ray", "Storm Jelly", "Tempest Whale"], "capturing", "Draw 1 card.");
 trick("vitrix", 2, "Cold Gust", "enemyOnMoon", "Send 1 enemy on a moon to its dock.", true);
 trick("vitrix", 3, "Second Wind", "ally", "Ready 1 of your monsters and your strongest other one that can't move.");
+list.push({
+  id: "vitrix-star", name: "Dying Starlight", century: 1, planet: "vitrix", type: "trick", cost: 6, power: 0, rarity: "rare", aim: "table",
+  trigger: "played", effect: "Destroy all monsters on the moons, yours too.",
+});
 gear("vitrix", "Drift Fins");
 
 monsters("mosshara", ["Sproutling", "Moss Snail", "Fern Stag", "Canopy Titan"], "capturing", "Give this monster +1 Power for good.");
@@ -144,9 +148,12 @@ export const CHEAPEST_RESPONSE = Math.min(...list.filter((card) => card.showdown
 const sharesCost = (card: Card) =>
   list.some((c) => c !== card && c.type === "monster" && card.type === "monster" && c.planet === card.planet && c.cost === card.cost);
 
-/** How many of it a deck holds: two, except one of each Gear, 3-cost Trick, café card and monster that shares its cost. */
+/** Cards that gave up their second copy for an extra card of their planet: Cold Gust made room for Dying Starlight. */
+const MADE_ROOM = ["vitrix-t2"];
+
+/** How many of it a deck holds: two, except one of each Gear, rare Trick, monster that shares its cost and card that made room. */
 export const copiesOf = (card: Card) =>
-  (card.type === "gear" || (card.type === "trick" && card.rarity === "rare") || sharesCost(card) ? 1 : 2);
+  (card.type === "gear" || (card.type === "trick" && card.rarity === "rare") || sharesCost(card) || MADE_ROOM.includes(card.id) ? 1 : 2);
 
 /** A card's planet color. Café cards have the lamp's. */
 export const colorOf = (card: Card) => (card.planet ? PLANETS[card.planet].color : 0xffb866);

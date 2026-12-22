@@ -224,6 +224,8 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
     return "All your planets are already flipped";
   } else if (card.id === "cafe-t1" && side.deck.length === 0) {
     return "Your deck is empty";
+  } else if (card.id === "vitrix-star" && match.monsters.every((m) => m.zone === DOCK)) {
+    return "There are no monsters on the moons";
   }
   return null;
 }
@@ -308,6 +310,11 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
       .sort((a, b) => powerOf(match, b) - powerOf(match, a))[0];
     for (const m of [target, second]) {
       if (m) { m.tired = false; m.used = 0; }
+    }
+  },
+  "vitrix-star": (match, _seat, _target, _moon, events) => {
+    for (const m of match.monsters) {
+      if (m.zone !== DOCK) { hit(m, powerOf(match, m) - m.damage, events); }
     }
   },
   "mosshara-t2": (_match, _seat, target) => { target.bonus += 2; },

@@ -301,6 +301,25 @@ describe("rules", () => {
     assert.match(whyNot(match, 0, { type: "play", card: give(match, 0, "cafe-t1") }), /empty/);
   });
 
+  it("clears both moons with Dying Starlight, but not the docks", () => {
+    const match = table();
+    const star = { type: "play" as const, card: give(match, 0, "vitrix-star") };
+    const mine = put(match, 0, "cindra-m1", DOCK), theirs = put(match, 1, "nocthra-m6", DOCK);
+    assert.match(whyNot(match, 0, star), /no monsters/);
+    put(match, 0, "cindra-m6", 0);
+    put(match, 1, "nocthra-m2", 1, { gear: "mosshara-g", bonus: 2 }); // Shell counts too
+    put(match, 1, "nocthra-m4", 1, { damage: 2 });
+    match.moons[0].holder = 0;
+    match.moons[1].holder = 1;
+    match.sides[1].deck = ["nocthra-m1"];
+    const events = act(match, 0, star);
+    assert.deepStrictEqual(match.monsters.map((m) => m.id), [mine, theirs]);
+    assert.deepStrictEqual(match.moons.map((moon) => moon.holder), [-1, -1]);
+    assert.strictEqual(events.filter((e) => e.type === "damage").length, 3);
+    assert.strictEqual(match.sides[1].hand.length, 1, "Night Owl still draws");
+    assert.strictEqual(match.sides[0].energy, 20 - CARDS["vitrix-star"].cost);
+  });
+
   it("explains what isn't allowed", () => {
     const match = table();
     const mine = put(match, 0, "cindra-m1", DOCK);

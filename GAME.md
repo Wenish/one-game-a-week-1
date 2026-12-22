@@ -26,7 +26,7 @@ The first version is built. "Later" lists what isn't yet.
 
 **Collecting** (asked for by endel): every card is something you own, and your deck is made of those. All numbers are in `src/shared/collection.ts`.
 - **Start:** pick two planets at the cashier for a free starter deck: two of each of their commons and of the café's own monsters, 20 cards. You also have 200 coins, enough for two boosters. Whoever sits down without a deck plays with a borrowed starter deck of two random planets.
-- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 18 boosters complete everything.
+- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 20 boosters complete everything.
 - **Single cards** can be bought in the deck browser: 30, 60 or 120 coins by rarity, for the one you're after.
 - **Coins:** 50 for beating a player, 20 for losing to one, 30 and 10 against a bot, and 60 more for the first win of the day (UTC). That's more for playing with people, and something for everyone.
 - **Stamp card:** each finished match is a stamp, won or lost, and 5 are a free booster.
@@ -81,6 +81,8 @@ Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8),
 
 Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster costing 4 with 3 Power that draws a card whenever it moves. It shares the 4-cost place with Fern Stag, one copy of each.
 
+Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare Trick costing 6 that destroys all monsters on both moons, your own too. The docks are safe, "When destroyed" still fires, and it can't be played in a showdown. Keep a ready monster in the dock and you can take an empty moon in the same turn.
+
 | Planet | Inspired by | Keyword | 2-cost Trick | 3-cost Trick |
 |---|---|---|---|---|
 | Cindra, red | 55 Cancri e | Rush: enters ready | 3 damage to an enemy monster | 2 damage to all enemies on a moon |
@@ -102,15 +104,15 @@ Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster 
 | While worn | lasting: on the monster wearing it | every Gear |
 | Always | lasting | Drift |
 
-Effect wording: start with a verb (Deal, Draw, Give, Ready, Send, Flip) or "This monster", say how many as a digit ("Deal 3 damage to 1 enemy."), use "all" for everyone, and "for good" for what doesn't wear off. New cards reuse these triggers and words; the 1-cost and the café's own monsters stay without text.
+Effect wording: start with a verb (Deal, Destroy, Draw, Give, Ready, Send, Flip) or "This monster", say how many as a digit ("Deal 3 damage to 1 enemy."), use "all" for everyone, and "for good" for what doesn't wear off. New cards reuse these triggers and words; the 1-cost and the café's own monsters stay without text.
 
 **Café cards** belong to no planet and go with every deck, on top of the two planet colors:
 - **The café's own monsters** (common): Sugar Mouse (cost 2, Power 3), Teapot Pup (3, 4), Croissant Ram (5, 6) and Cake Colossus (6, 7). Everyone has two of each from the start and no booster holds them. They're plain on purpose: they fill a deck until something better comes.
 - **Stacked Coffee** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
 
-The full decks of bots and balance runs hold two copies of everything but the café's own monsters, except the Gears, the 3-cost Tricks, Stacked Coffee and monsters that share planet and cost (Fern Stag and Space Unicorn): one each, 25 in all.
+The full decks of bots and balance runs hold two copies of everything but the café's own monsters, except the Gears, the rare Tricks, Cold Gust (it made room for Dying Starlight) and monsters that share planet and cost (Fern Stag and Space Unicorn): one each, 25 in all.
 
-Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`).
+Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`, and with `<games> <card id> [cost]` for what one card is worth).
 
 **Damage feedback** (asked for by endel), all on the client and stronger for bigger hits:
 - In a clash both sides lean back, dash and touch as the damage lands. A short hit stop holds that moment.
@@ -158,6 +160,7 @@ Asked for by wenish:
 | Lava Spill | cracked rock over deep lava | shimmering stones |
 | Tempest Whale | waves in a storm, with lightning | water ripples |
 | Second Wind | a tunnel of wind | swirling lines |
+| Dying Starlight | shells of gas flying off a bursting star | four-pointed glints |
 | Canopy Titan | a deep forest with sunbeams | leaves |
 | Moonbloom | petals behind petals | lace |
 | Eclipse Tortoise | a black sun and its corona | hexagon shield |

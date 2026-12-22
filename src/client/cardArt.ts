@@ -44,6 +44,15 @@ const TRICK_ART: Record<string, (g: Graphics) => void> = {
     }
     g.star(0, 0, 4, 32, 11).fill(0xfff3e0);
   },
+  "vitrix-star": (g) => { // a star going out in one last flash, over two moons that crack in its light
+    g.poly([-10, -30, 10, -30, 78, 56, 26, 56]).fill({ color: 0x8fd0ff, alpha: 0.4 }).poly([-10, -30, 10, -30, -26, 56, -78, 56]).fill({ color: 0x8fd0ff, alpha: 0.4 });
+    g.star(0, -34, 8, 62, 17, Math.PI / 8).fill(0x4da3ff).star(0, -34, 4, 86, 15).fill(0xd8f0ff).circle(0, -34, 25).fill(0x8fd0ff).circle(0, -34, 18).fill(0xfff3e0);
+    for (const s of [-1, 1]) {
+      g.circle(s * 52, 58, 30).fill(0x6f7fae).circle(s * 49, 54, 25).fill(0xcfc4d8).circle(s * 60, 66, 5).fill(0xa79bb5);
+      g.poly([s * 40, 26, s * 48, 44, s * 41, 54, s * 54, 88, s * 50, 58, s * 57, 46, s * 49, 27]).fill(0x0b1026);
+      g.poly([s * 84, 24, s * 94, 30, s * 86, 38]).fill(0xcfc4d8).poly([s * 88, 50, s * 95, 56, s * 87, 60]).fill(0xa79bb5);
+    }
+  },
   "mosshara-t2": (g) => {
     g.ellipse(0, 54, 84, 24).fill(0x5a3f2a).ellipse(0, 46, 66, 15).fill(0x7a5a3c);
     g.roundRect(-7, -34, 14, 82, 7).fill(0x3f8f4a);

@@ -73,6 +73,11 @@ function plans(match: Match, seat: number): Action[][] {
       result.push(ready.slice(0, n).map((m) => ({ type: "move", monster: m.id, to: moon })));
     }
   }
+  const star = match.sides[seat].hand.find(({ card }) => card === "vitrix-star");
+  if (star && ready.length > 0) {
+    // clear the moons, then take them with who's waiting in the dock
+    result.push([{ type: "play", card: star.id }, ...ready.slice(0, MOONS).map((m, moon): Action => ({ type: "move", monster: m.id, to: moon }))]);
+  }
   return result;
 }
 

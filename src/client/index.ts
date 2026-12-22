@@ -713,6 +713,7 @@ async function main() {
 
   function showEvent(event: GameEvent) {
     if (!match) { return; }
+    if (event.type === "play" && event.card === "vitrix-star") { scene.starlight(); }
     if (event.type === "showdown") {
       hud.say("Showdown!", COLORS.lamp);
     } else if (event.type === "resolve") {
