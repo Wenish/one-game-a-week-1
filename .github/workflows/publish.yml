@@ -16,8 +16,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      endpoint: ${{ steps.game.outputs.endpoint }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,18 +36,54 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
       - run: pnpm build:client
-      - id: game
-        run: echo "endpoint=$(jq -r '.endpoint | @uri' game.json)" >> "$GITHUB_OUTPUT"
+        env:
+          VITE_ENDPOINT: https://demos.colyseus.cloud/${{ github.event.repository.name }}
       - uses: actions/upload-artifact@v4
         with:
           name: client
           path: dist/client
+      - name: Pack the server with its dependencies
+        run: |
+          mkdir -p server/dist
+          cp -r dist/server server/dist/
+          cp package.json pnpm-lock.yaml server/
+          cd server
+          pnpm install --prod --frozen-lockfile --ignore-scripts --config.node-linker=hoisted
+          rm -rf node_modules/uWebSockets.js # 125 MB, and the box only supports the default ws transport
+          tar -czf ../server.tgz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server
+          path: server.tgz
 
-  # Holds the itch.io key, so it only uploads the finished files. The target is the repo's own
+  # The next two jobs hold keys, so they only send finished files. Both targets are the repo's own
   # name: a file in the repo could be edited to overwrite another game.
-  publish:
+  server:
     needs: build
-    if: needs.build.outputs.endpoint != ''
+    if: startsWith(github.event.repository.name, 'one-game-a-week-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: server
+      - name: Deploy to demos.colyseus.cloud
+        env:
+          KEY: ${{ secrets.WEEKLY_DEPLOY_KEY }}
+          GAME: ${{ github.event.repository.name }}
+          HOST_KEY: 91.99.200.149 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB7qWZn8tNupc6KI3zrxrDEHpkcKlqgMxWSFzJAWqcr9
+        run: |
+          umask 077
+          echo "$KEY" > "$RUNNER_TEMP/key"
+          echo "$HOST_KEY" > "$RUNNER_TEMP/known_hosts"
+          ssh -i "$RUNNER_TEMP/key" -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" -o BatchMode=yes \
+            weekly@91.99.200.149 "$GAME $GITHUB_SHA" < server.tgz
+      - name: Check it from the outside
+        run: curl -fsS --retry 5 --retry-all-errors "https://demos.colyseus.cloud/${{ github.event.repository.name }}/__healthcheck"
+
+  client:
+    needs: server
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}

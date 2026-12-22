@@ -17,7 +17,9 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
 - Read `.claude/skills/colyseus` before writing room, schema or SDK code: the APIs changed in 0.18.
 - Asset URLs must be relative (`assets/x.glb`, not `/assets/x.glb`), or they 404 on itch.io.
 - Call `markConnected()` once the first state has arrived. The smoke test waits for it.
-- `game.json` holds the live server address. Don't change `endpoint`.
+- The server runs in a sandbox: 300 MB of memory, no network, no writable disk, one process. Keep the
+  default WebSocket transport and port. State that must survive a restart has nowhere to go yet, and every
+  push restarts the server.
 - Don't commit secrets, and don't make the server call other services or run what players send it.
 - Files in `.github/workflows` can't be changed from here; a push that touches them is rejected.
 
