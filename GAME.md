@@ -36,7 +36,7 @@ The first version is built. "Later" lists what isn't yet.
 
 **Last point:** Holding can't take you past 7. The eighth must be a capture, even if you step off a moon and retake it on a later turn. After round 15 the leader wins. A tie goes to more total Power on the moons, then to the next capture. (The Power tiebreak was added because 7-7 with a moon each is safe for both to sit on forever: about 30% of bot matches never ended.)
 
-**Controls:** Drag cards and monsters with the mouse. Hover to enlarge. Click End turn (Pass in a showdown) or press Space. Enter presses the main button on the menu and result screens.
+**Controls:** Drag cards and monsters with the mouse. Hover to enlarge. On a touchscreen (asked for by endel), hold a finger on a card or monster to read it, enlarged as far as fits next to the finger, never under it. Slide sideways to read the next card in the hand, up to pick it up; a monster is picked up by moving the finger. Letting go without that does nothing. Click End turn (Pass in a showdown) or press Space. Enter presses the main button on the menu and result screens.
 
 The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only to their owner.
 

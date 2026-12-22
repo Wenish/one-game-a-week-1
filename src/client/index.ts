@@ -22,6 +22,10 @@ const client = new ColyseusSDK<typeof server>(endpoint);
 const TOKEN = "moonhold-seat";
 /** Hand cards on screen, before the window's own scale. */
 const CARD_SCALE = 0.42;
+/** The largest a card gets under a held finger. */
+const TOUCH_SCALE = 1.6;
+/** What a finger hides around its tip, in screen pixels. */
+const FINGER = 60;
 
 /** Storage can be blocked where the game is embedded; then a reload just loses the seat. */
 function remember(token: string | null) {
@@ -91,6 +95,9 @@ async function main() {
   let connecting = false;
   let drag: Drag | null = null;
   let hovered: { card?: HandSprite; monster?: number } = {};
+  let touch = false;
+  /** A finger that is down but not dragging yet, and where it landed (or slid onto another card). */
+  let press: Point | null = null;
   let lastPhase = "", lastTurn = -1;
   let shownTime = 0;
   let time = 0;
@@ -211,6 +218,7 @@ async function main() {
     pendingCards.clear();
     pendingMoves.clear();
     hovered = {};
+    press = null;
     shown.visible = false;
     hud.root.visible = false;
     menu.root.visible = true;
@@ -254,7 +262,7 @@ async function main() {
           say(state.turn === seat ? "Your turn" : `${state.sides[1 - seat].name}'s turn`, sideColor(state.turn === seat));
         }
       }
-      if (state.phase !== "playing" && drag) { drag = null; }
+      if (state.phase !== "playing") { drag = null; press = null; if (touch) { hovered = {}; } }
     }
     scene.sync(match, seat, movable);
     showdownPanel.show(state.phase === "finisher" || state.phase === "over" ? null : match.showdown, seat, state.sides[1 - seat].name);
@@ -472,18 +480,39 @@ async function main() {
 
   app.stage.eventMode = "static";
   app.stage.on("globalpointermove", (e) => {
+    if (!e.isPrimary) { return; }
     pointer.copyFrom(e.global);
+    if (e.pointerType === "touch") { return slide(); }
+    touch = false;
     if (!drag && match) { hovered = pick(); }
   });
+  /** A held finger reads cards: sideways goes to the next card, up picks it up. */
+  function slide() {
+    if (!press || !match) { return; }
+    const up = (press.y - pointer.y) / ui.scale.x, side = Math.abs(pointer.x - press.x) / ui.scale.x;
+    if (hovered.card) {
+      if (up > 50) { press = null; return startDrag(); }
+      const next = side > up && cardUnder(pointer);
+      if (next && next !== hovered.card) { hovered = { card: next }; press.copyFrom(pointer); }
+    } else if (hovered.monster !== undefined && Math.hypot(up, side) > 24) {
+      press = null;
+      startDrag();
+    }
+  }
   const pick = () => {
     if (lastPhase === "over" || lastPhase === "finisher") { return {}; }
     const card = cardUnder(pointer);
     return card ? { card } : choosing() ? {} : { monster: monsterUnder(pointer) };
   };
   app.stage.on("pointerdown", (e) => {
-    if (e.button !== 0 || !match) { return; }
+    if (e.button !== 0 || !e.isPrimary || !match) { return; }
     pointer.copyFrom(e.global);
+    touch = e.pointerType === "touch";
     hovered = pick();
+    if (touch && (hovered.card || hovered.monster !== undefined)) { press = pointer.clone(); return; }
+    startDrag();
+  });
+  function startDrag() {
     if (choosing()) { return hud.refuse("Pick a card to keep first"); }
     if (hovered.card) {
       if (!canAct()) { return hud.refuse(waitReason()); }
@@ -498,7 +527,7 @@ async function main() {
       if (reason && (!canAct() || match.showdown || movesLeft(m) === 0)) { return hud.refuse(reason); }
       drag = { kind: "monster", id: m.id };
     }
-  });
+  }
   const waitReason = () => !match.showdown ? "Wait for your turn" : match.showdown.done ? "The clash is starting" : "Wait for them to respond or pass";
   const drop = () => {
     if (!drag || !match) { return; }
@@ -519,8 +548,25 @@ async function main() {
         : aim === "moon" ? "Drop it on a moon" : aim === "ally" ? "Drop it on one of your monsters" : aim === "enemyOnMoon" ? "Drop it on an enemy on a moon" : "Drop it on an enemy");
     }
   };
-  app.stage.on("pointerup", drop);
-  app.stage.on("pointerupoutside", drop);
+  const release = (e: { isPrimary: boolean }) => {
+    if (!e.isPrimary) { return; }
+    drop();
+    letGo();
+  };
+  const letGo = () => {
+    press = null;
+    if (touch) { hovered = {}; }
+  };
+  app.stage.on("pointerup", release);
+  app.stage.on("pointerupoutside", release);
+  // The phone took the touch away (a call, a system gesture): nothing gets played
+  addEventListener("pointercancel", (e) => {
+    if (!e.isPrimary) { return; }
+    drag = null;
+    choice.release();
+    letGo();
+  });
+  app.canvas.addEventListener("contextmenu", (e) => { if (touch) { e.preventDefault(); } });
 
   /** What dropping the card here would do, or null. */
   function aimAt(card: HandSprite): PlayAction | null {
@@ -624,9 +670,11 @@ async function main() {
       if (held) {
         const at = ui.toLocal(pointer);
         h.x = at.x;
-        h.y = at.y;
         h.scale = 0.34;
+        h.y = touch ? at.y - (CARD_HEIGHT * h.scale) / 2 - FINGER / 2 / ui.scale.x : at.y;
         angle = 0;
+      } else if (hovered.card === h && !drag && touch) {
+        h.y -= 36; // the readable one is next to the finger
       } else if (hovered.card === h && !drag) {
         h.scale = 0.84;
         h.y = size.height - (CARD_HEIGHT * h.scale) / 2 - 10;
@@ -643,11 +691,13 @@ async function main() {
   }
   handLayer.sortableChildren = true;
 
-  function placeTerms(id: string | null, left: number, right: number, bottom: number) {
+  function placeTerms(id: string | null, left: number, right: number, bottom: number, note = "") {
     const card = id !== null && CARDS[id];
-    terms.visible = !!card && card.trigger !== undefined && card.trigger !== "always";
+    const explained = !!card && card.trigger !== undefined && card.trigger !== "always";
+    terms.visible = explained || note !== "";
     if (!terms.visible) { return; }
-    const lines = [`${TRIGGERS[card.trigger].name}: ${TRIGGERS[card.trigger].meaning}`];
+    const lines = note ? [note] : [];
+    if (explained) { lines.push(`${TRIGGERS[card.trigger].name}: ${TRIGGERS[card.trigger].meaning}`); }
     if (card.type === "gear") { lines.push(`${KEYWORDS[card.keyword].name}. ${ruleText(KEYWORDS[card.keyword])}`); }
     const text = lines.join("\n");
     if (termsText.text !== text) {
@@ -657,7 +707,44 @@ async function main() {
     terms.position.set(right + 258 < size.width ? right + 10 : left - 258, bottom - termsText.height - 22);
   }
 
+  /** A card as large as fits above, below or beside the finger, whichever is largest. */
+  function placeTouchPreview(id: string, note: string, finger: { x: number; y: number }) {
+    const { width, height } = size;
+    const at = ui.toLocal(finger);
+    const gap = FINGER / ui.scale.x, edge = 16;
+    previewNote.visible = false; // it goes in the box beside the card
+    const fit = (w: number, h: number) => Math.max(0.5, Math.min(TOUCH_SCALE, w / CARD_WIDTH, h / CARD_HEIGHT));
+    const right = at.x < width / 2;
+    const above = fit(width - edge * 2, at.y - gap - edge);
+    const below = fit(width - edge * 2, height - at.y - gap - edge);
+    const beside = fit((right ? width - at.x : at.x) - gap - edge, height - edge * 2);
+    const scale = Math.max(above, below, beside);
+    const w = CARD_WIDTH * scale, h = CARD_HEIGHT * scale;
+    let x = right ? width - edge - w : edge;
+    let y = Math.max(edge, Math.min(height - edge - h, at.y - h / 2));
+    if (scale === above || scale === below) {
+      // room for the explanation on its right
+      x = Math.max(edge, Math.min(width - 262 - w, at.x - w / 2));
+      y = scale === above ? at.y - gap - h : at.y + gap;
+    }
+    preview.visible = true;
+    preview.position.set(x, y);
+    previewCard.texture = art.card(id);
+    previewCard.scale.set(scale);
+    placeTerms(id, x, x + w, y, note);
+    terms.y = y;
+  }
+
   function placePreview() {
+    const reading = choice.reading();
+    if (reading) { return placeTouchPreview(reading.card, "", reading); }
+    if (touch) {
+      const m = match?.monsters.find((m) => m.id === hovered.monster);
+      const id = hovered.card?.card ?? m?.card;
+      if (press && id) { return placeTouchPreview(id, m ? describe(m) : "", press); }
+      preview.visible = terms.visible = false;
+      return;
+    }
     const card = !drag && hovered.card;
     const m = !drag && !hovered.card && hovered.monster !== undefined && match?.monsters.find((m) => m.id === hovered.monster);
     preview.visible = !!m;
@@ -667,6 +754,7 @@ async function main() {
     }
     previewCard.texture = art.card(m.card);
     previewCard.scale.set(0.76);
+    previewNote.visible = true;
     previewNote.text = describe(m);
     previewNote.position.set(0, CARD_HEIGHT * 0.76 + 10);
     const x = ui.toLocal(pointer).x;

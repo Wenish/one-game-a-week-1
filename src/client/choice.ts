@@ -5,8 +5,10 @@ import { COLORS, label } from "./theme.js";
 
 const SCALE = 0.66;
 const GAP = 26;
+/** A finger resting this long on a card is reading it, not picking it. */
+const HOLD_SECONDS = 0.3;
 
-/** The cards from Coffee Grounds, side by side over the table. Clicking one keeps it. */
+/** The cards from Coffee Grounds, side by side over the table. Clicking one keeps it; holding a finger on one only reads it. */
 export function createChoice(cardArt: (id: string) => Texture, onPick: (id: number) => void) {
   const root = new Container({ visible: false });
   const dim = new Graphics({ eventMode: "none" });
@@ -16,6 +18,7 @@ export function createChoice(cardArt: (id: string) => Texture, onPick: (id: numb
   note.anchor.set(0.5);
   root.addChild(dim, title, note);
   let cards: { id: number; node: Container; glow: Graphics; hovered: boolean }[] = [];
+  let press: { card: string; x: number; y: number; time: number; since: number } | null = null;
 
   return {
     root,
@@ -23,6 +26,7 @@ export function createChoice(cardArt: (id: string) => Texture, onPick: (id: numb
       root.visible = looking.length > 0;
       if (looking.map((c) => c.id).join() === cards.map((c) => c.id).join()) { return; }
       for (const { node } of cards) { node.destroy({ children: true }); }
+      press = null;
       cards = looking.map(({ id, card }) => {
         const node = new Container({ eventMode: "static", cursor: "pointer", scale: SCALE * 0.6 });
         const glow = new Graphics().roundRect(-CARD_WIDTH / 2 - 9, -CARD_HEIGHT / 2 - 9, CARD_WIDTH + 18, CARD_HEIGHT + 18, 32).fill(COLORS.lamp);
@@ -30,14 +34,27 @@ export function createChoice(cardArt: (id: string) => Texture, onPick: (id: numb
         const entry = { id, node, glow, hovered: false };
         node.on("pointerover", () => { entry.hovered = true; });
         node.on("pointerout", () => { entry.hovered = false; });
-        node.on("pointerdown", (e) => e.stopPropagation());
-        node.on("pointertap", () => onPick(id));
+        node.on("pointerdown", (e) => {
+          e.stopPropagation();
+          press = e.pointerType === "touch" ? { card, x: e.global.x, y: e.global.y, time: 0, since: (e.nativeEvent as PointerEvent).timeStamp } : null;
+        });
+        node.on("pointertap", (e) => {
+          // by the browser's clock: slow frames must not turn a tap into a hold
+          const reading = press !== null && (e.nativeEvent as PointerEvent).timeStamp - press.since > HOLD_SECONDS * 1000;
+          press = null;
+          if (!reading) { onPick(id); }
+        });
+        node.on("pointerupoutside", () => { press = null; });
         root.addChild(node);
         return entry;
       });
     },
+    /** The card a finger is resting on, and where the finger is. */
+    reading: () => root.visible && press && press.time > HOLD_SECONDS ? press : null,
+    release() { press = null; },
     tick(dt: number, size: { width: number; height: number }) {
       if (!root.visible) { return; }
+      if (press) { press.time += dt; }
       const { width, height } = size;
       dim.clear().rect(0, 0, width, height).fill({ color: COLORS.space, alpha: 0.6 });
       const step = CARD_WIDTH * SCALE + GAP;
