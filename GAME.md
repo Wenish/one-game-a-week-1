@@ -6,7 +6,15 @@ The first version is built. "Later" lists what isn't yet.
 
 **Goal:** Reach 8 points by capturing and holding two moons in the middle of a café table.
 
-**Players:** 1v1. One click on Play finds a match. After 10 seconds alone, a bot sits down. A player who disconnects has 30 seconds to return (a page reload counts) before a bot takes over. Leaving on purpose hands the seat to a bot at once.
+**Players:** 1v1. You start in the walkable café (below). One click on Play finds a match from anywhere in it. After 10 seconds alone, a bot sits down. A player who disconnects has 30 seconds to return (a page reload counts) before a bot takes over. Leaving on purpose hands the seat to a bot at once.
+
+**The café floor** (asked for by endel): the lobby is a room you walk through, up to 24 guests in each, and you see everyone else in it.
+- Walk with WASD, the arrow keys, or by clicking, tapping or holding on the floor. Guests walk around tables and through each other.
+- **Tables:** 8, for two. Click one, or walk up and press the main button, to sit down. Whoever sits opposite is your opponent, and a bot comes if nobody does. Everyone sees who sits where, who waits and the live score.
+- **Play** takes you straight to a table where someone waits, else to a free one. With all tables taken, the match is played off the floor ("in a match").
+- **Cashier:** makes your deck from two planets. Your order is remembered; without one you get a random pair. The Deck button walks you there.
+- The main button says what it does where you stand: Play, Sit here, Play (name) or Order a deck.
+- Guests get a random dessert or coffee name, remembered in the browser. Every name has its own look (hoodie, skin and hat).
 
 **Decks:** 25 cards, at most 2 copies of each and at most 2 planet colors. Shuffled once; no deck searching. Three card types:
 - **Monster:** has a cost and one number, Power.
@@ -42,7 +50,7 @@ The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only
 
 ## Cards
 
-Pick two planets, or take a random pair, and play. Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
+Order two planets from the cashier, or take a random pair, and play. Each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
 
 | Planet | Inspired by | Keyword | 2-cost Trick | 3-cost Trick |
 |---|---|---|---|---|
@@ -80,14 +88,14 @@ Also in: bot, rematch button (the other player starts) and a 3-second finisher. 
 - Then the clash's winners hop and a banner says who won. Shaking is much weaker for people whose system asks for less motion.
 
 ## Later, in order
-1. Walkable station café, with name and ELO on each chest. Bot games don't change ELO.
-2. Coins from matches, a cashier, deck building and planet boosters: 3 common, 1 uncommon, 1 rare, with a chance to upgrade one slot to a cosmetic super rare.
+1. ELO, shown with each guest's name in the café. Bot games don't change it.
+2. Coins from matches, spent at the cashier: deck building and planet boosters: 3 common, 1 uncommon, 1 rare, with a chance to upgrade one slot to a cosmetic super rare.
 3. Trading table: both players confirm.
 4. Team tables, 2v2 to 4v4, with teams acting together.
 
 ## Interface rules
 Asked for by wenish:
-- Every screen has one clear primary action: the filled lamp-colored button (Play, End turn or Pass, Rematch). Everything else is a quiet outlined button.
+- Every screen has one clear primary action: the filled lamp-colored button (Play or what's next to you in the café, Order, End turn or Pass, Rematch). Everything else is a quiet outlined button.
 - Rules live in tooltips (hover a planet, the score, energy, End turn or "?"). On screen there's at most one short line saying what to do next.
 - Yours is always teal and at the bottom, theirs always pink and at the top. A lamp-colored base means "you can move this".
 - On cards, cost is top left and Power top right (on Gear, the Power it adds), so both show in the hand.
@@ -101,6 +109,8 @@ Asked for by wenish:
 
 **Shape and scale:** Table 4 × 2.6 units, moons 0.6 wide, cards 0.36 × 0.5. Monsters stand 0.3 to 0.6 tall by cost, each with one clear silhouette. Power floats above them in large digits.
 
-**Light and camera:** Warm lamp overhead, pink and teal rim lights, a window showing stars and the orbited planet. Fixed camera, 50° down, 40° field of view. The finisher swings low, freezes the winning monster in speed lines, then bursts the moon in its color.
+**Café floor:** guests stand about 1 unit tall, with big heads, hoodies and one clear hat. 40° down, following your guest, with a teal ring under it. What you can use gets a lamp-colored ring.
+
+**Light and camera (match):** Warm lamp overhead, pink and teal rim lights, a window showing stars and the orbited planet. Fixed camera, 50° down, 40° field of view. The finisher swings low, freezes the winning monster in speed lines, then bursts the moon in its color.
 
 **Assets:** Everything is made in code: meshes from primitives (`src/client/models.ts`), card art from layered shapes, gradients and photos of those same models (`src/client/cardArt.ts`). Commons are framed, uncommons get metallic trim, rares full art with holo shine. Super rares later add animated edge-to-edge art and fine gold lines.

@@ -6,6 +6,7 @@ import { Application, Point } from "pixi.js";
 import { CARDS, PLANETS } from "../shared/cards.js";
 import { MOONS, PLANET_PILE } from "../shared/constants.js";
 import { DOCK, at, other, type Match, type Monster } from "../shared/rules.js";
+import { createLobby } from "./lobby.js";
 import { build, buildModel, paint } from "./models.js";
 import { COLORS, sideColor } from "./theme.js";
 
@@ -75,7 +76,8 @@ export async function createScene() {
     environment: { skyColor: 0x8f86c8, groundColor: 0x4a2a44, intensity: 0.62 },
   });
   app.stage.addChild(view);
-  const world = new Container3D({ parent: view.root });
+  const world = new Container3D({ parent: view.root, visible: false });
+  const lobby = createLobby(view);
 
   // Warm lamp overhead, pink rim from their side and teal from yours
   const lamp = new SpotLight({ color: COLORS.lamp, intensity: 62, range: 12, coneAngle: 42, penumbra: 0.6, castShadow: true });
@@ -89,7 +91,8 @@ export async function createScene() {
     new PointLight({ color: COLORS.teal, intensity: 5, range: 5, position: { x: 2.3, y: 1, z: 1.7 } }),
   );
 
-  const room = buildRoom(world);
+  const mugs = buildRoom(world);
+  const planet = buildSky(view.root);
 
   // --- table pieces that change ---
   const moons = MOON_X.map((x) => {
@@ -132,9 +135,11 @@ export async function createScene() {
   const sparks: Spark[] = [];
   const ripples: Ripple[] = [];
   let mySeat = 0;
-  let mode: "menu" | "match" | "finisher" = "menu";
+  let mode: "lobby" | "match" | "finisher" = "lobby";
   let finisher: { focus: Vector3; moon: number; color: number; time: number; burst: boolean } | null = null;
   let time = 0;
+  /** The next frame puts the camera in place at once. */
+  let cut = true;
   let shake = 0;
   /** Seconds left of a hit stop: everything but the shaking nearly freezes. */
   let stop = 0;
@@ -150,7 +155,6 @@ export async function createScene() {
   view.camera.fov = 40;
   view.camera.near = 0.2;
   view.camera.far = 40;
-  view.camera.position.set(0, 1.35, 4.4);
 
   /** Far enough back that the whole table fits, whatever the window's shape. */
   function matchCamera() {
@@ -251,9 +255,18 @@ export async function createScene() {
     app,
     view,
     pieces,
+    lobby,
 
-    setMode(next: "menu" | "match") {
+    setMode(next: "lobby" | "match") {
+      if (next === "match" && mode === "lobby") {
+        // starts low by the window, then rises over the table
+        view.camera.position.set(0, 1.35, 4.4);
+        look.set(0, 0.6, -2);
+      }
+      if (next === "lobby") { cut = true; }
       mode = next;
+      world.visible = next === "match";
+      lobby.root.visible = lobby.labels.visible = next === "lobby";
       finisher = null;
       for (const { moon } of moons) { moon.visible = true; }
     },
@@ -450,11 +463,12 @@ export async function createScene() {
         ring.scale.set(0.8 + entry.jolt ** 2 * 0.1, 0.5, 0.8 + entry.jolt ** 2 * 0.1);
       });
       rattle = Math.max(0, rattle - dt * 1.6);
-      room.mugs.forEach((mug, i) => {
+      mugs.forEach((mug, i) => {
         mug.position.y = Math.abs(Math.sin(time * 26 + i)) * rattle ** 2 * 0.05 * MOTION;
         mug.rotation.z = Math.sin(time * 41 + i) * rattle ** 2 * 0.1 * MOTION;
       });
-      room.planet.rotation.y = time * 0.03;
+      planet.rotation.y = time * 0.03;
+      if (mode === "lobby") { planet.position.set(-4.5, -1, -14); lobby.update(dt); } else { planet.position.set(-1.9, -1.0, -8); }
 
       if (finisher) {
         finisher.time += dt;
@@ -468,15 +482,16 @@ export async function createScene() {
           shake = 1;
         }
         if (finisher.time > 2.2) { cameraGoal.set(focus.x * 0.4, 1.3, 3.6); lookGoal.set(0, 0.3, -0.4); }
-      } else if (mode === "menu") {
-        cameraGoal.set(Math.sin(time * 0.12) * 0.5, 1.35, 4.4);
-        lookGoal.set(0, 0.62, -2);
+      } else if (mode === "lobby") {
+        lobby.frame(cameraGoal, lookGoal, app.screen.width / app.screen.height, dt);
       } else {
         matchCamera();
       }
       const { camera } = view;
-      camera.position.addScaledVector(cameraGoal.subtract(camera.position, scratch), ease(mode === "menu" ? 2.5 : 4));
-      look.addScaledVector(lookGoal.subtract(look, scratch), ease(4));
+      const follow = cut ? 1 : ease(mode === "lobby" ? 8 : 4);
+      cut = false;
+      camera.position.addScaledVector(cameraGoal.subtract(camera.position, scratch), follow);
+      look.addScaledVector(lookGoal.subtract(look, scratch), follow);
       shake = Math.max(0, shake - dt * 1.8);
       const quake = shake ** 2 * 0.045 * MOTION;
       camera.lookAt(scratch.set(look.x + Math.sin(time * 70) * quake, look.y + Math.cos(time * 57) * quake, look.z));
@@ -488,7 +503,7 @@ export async function createScene() {
   };
 }
 
-/** Everything that never changes: table, café window, stars and the orbited planet. */
+/** What never changes around the match table, and the mugs, which rattle. */
 function buildRoom(world: Container3D) {
   const { width, depth } = TABLE;
   world.addChild(build([
@@ -528,11 +543,15 @@ function buildRoom(world: Container3D) {
     world.addChild(mug);
     return mug;
   });
+  return mugs;
+}
 
+/** Stars and the orbited planet, outside the window of both rooms. */
+function buildSky(sky: Container3D) {
   const starGeometry = new CubeGeometry({ width: 1, height: 1, depth: 1 });
   const starMaterials = [0xfff3e0, 0xbcd0ff, 0xffc8dc].map((baseColor) => new FlatMaterial({ baseColor }));
   for (let i = 0; i < 170; i++) {
-    const star = new Mesh3D({ geometry: starGeometry, material: starMaterials[i % 3], castShadow: false, parent: world });
+    const star = new Mesh3D({ geometry: starGeometry, material: starMaterials[i % 3], castShadow: false, parent: sky });
     // golden-ratio steps spread them evenly without looking like a grid
     star.position.set((((i * 0.618) % 1) - 0.5) * 26, (((i * 0.7548) % 1) - 0.5) * 16 - 1, -10 - (i % 5));
     star.scale = 0.02 + (i % 4) * 0.012;
@@ -544,6 +563,7 @@ function buildRoom(world: Container3D) {
     ["hoop", COLORS.pink, [0, 0, 0], [7.4, 1, 7.4], [0.3, 0, 0.25], 0.5],
   ]);
   planet.position.set(-1.9, -1.0, -8);
-  world.addChild(planet);
-  return { planet, mugs };
+  for (const mesh of planet.children as Mesh3D[]) { mesh.castShadow = false; }
+  sky.addChild(planet);
+  return planet;
 }

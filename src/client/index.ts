@@ -2,7 +2,8 @@ import { ColyseusSDK, type Room } from "@colyseus/sdk";
 import { Container, Graphics, Point, Rectangle, Sprite, type Text } from "pixi.js";
 import type { default as server } from "../app.config.js";
 import type { CafeState } from "../rooms/schema/CafeState.js";
-import { CARDS, KEYWORDS, TRIGGERS, ruleText, type PlanetId } from "../shared/cards.js";
+import type { LobbyState } from "../rooms/schema/LobbyState.js";
+import { CARDS, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, ruleText, type PlanetId } from "../shared/cards.js";
 import { MOONS } from "../shared/constants.js";
 import {
   DOCK, at, hasKeyword, movesLeft, powerOf, totalPower, activeSeat, whyNot, whyNotCard,
@@ -12,6 +13,7 @@ import { CARD_HEIGHT, CARD_WIDTH, createCardArt } from "./cardArt.js";
 import { createChoice } from "./choice.js";
 import { endpoint, markConnected } from "./endpoint.js";
 import { createHud } from "./hud.js";
+import type { Target } from "./lobby.js";
 import { createMenu } from "./menu.js";
 import { createScene } from "./scene.js";
 import { createShowdownPanel } from "./showdown.js";
@@ -35,6 +37,16 @@ function remember(token: string | null) {
 }
 function recall(): string | null {
   try { return sessionStorage.getItem(TOKEN); } catch { return null; }
+}
+
+/** What a returning guest keeps: their name in the café and their deck. */
+interface Regular { name?: string; planets?: PlanetId[]; }
+const REGULAR = "moonhold-regular";
+function loadRegular(): Regular {
+  try { return JSON.parse(localStorage.getItem(REGULAR)) ?? {}; } catch { return {}; }
+}
+function saveRegular(regular: Regular) {
+  try { localStorage.setItem(REGULAR, JSON.stringify(regular)); } catch { /* blocked */ }
 }
 
 /** The shared rules work on plain data: this is the match as this player may see it. */
@@ -94,9 +106,24 @@ async function main() {
   let looking: HandCard[] = [];
   let match: Match | null = null;
   let connecting = false;
+  /** The café floor. It stays connected during a match, so others see who sits where. */
+  let floor: Room<any, LobbyState> | null = null;
+  /** Counts requests for a seat, so the answer to a cancelled one is recognized. */
+  let ticket = 0;
+  /** A table, null for whichever is free, while waiting for the floor to be connected. */
+  let wanted: { table: number | null } | null = null;
+  /** What to do on arriving somewhere. */
+  let errand: Target | null = null;
+  /** A pointer held on the floor keeps leading the way. */
+  let leading = false, ledAt = 0;
+  let hasWalked = false;
+  /** Just ordered at the cashier: what's next is playing, until you walk off. */
+  let ordered = false;
+  const keys = new Set<string>();
+  const regular = loadRegular();
   let drag: Drag | null = null;
   let hovered: { card?: HandSprite; monster?: number } = {};
-  let touch = false;
+  let touch = matchMedia("(pointer: coarse)").matches;
   /** A finger that is down but not dragging yet, and where it landed (or slid onto another card). */
   let press: Point | null = null;
   let lastPhase = "", lastTurn = -1;
@@ -134,13 +161,25 @@ async function main() {
     leave: () => { const old = room; backToMenu(); old?.leave(); },
     rematch: () => room?.send("rematch"),
   });
-  const menu = createMenu(tooltip, play, () => { const old = room; backToMenu(); old?.leave(); });
+  const saved = Array.isArray(regular.planets) ? regular.planets.filter((id) => PLANET_IDS.includes(id)).slice(0, 2) : [];
+  const menu = createMenu(tooltip, saved, {
+    act: () => use(usable()),
+    deck: () => goTo({ kind: "cashier" }),
+    order: (planets) => {
+      regular.planets = planets;
+      saveRegular(regular);
+      ordered = true;
+      menu.showFloor();
+      scene.lobby.remark(planets.length ? `${planets.map((id) => PLANETS[id].name).join(" and ")}, coming up!` : "One surprise, coming up!");
+    },
+    cancel: () => { const old = room; backToMenu(); old?.leave(); },
+  });
   const choice = createChoice(art.card, (card) => {
     send({ type: "pick", card });
   });
   const showdownPanel = createShowdownPanel(tooltip, art.card);
   hud.root.addChildAt(showdownPanel.root, 0);
-  ui.addChild(labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, over);
+  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, over);
   app.stage.addChild(lines, ui, aim);
 
   function layout() {
@@ -158,18 +197,68 @@ async function main() {
 
   // ---------------------------------------------------------------- connection
 
-  async function play(planets: PlanetId[]) {
+  /** Joins the café floor, and again whenever the connection is lost for good. */
+  async function joinFloor(matchId?: string) {
+    for (;;) {
+      try {
+        const joined = await client.joinOrCreate("lobby", { name: regular.name, match: matchId }) as Room<any, any>;
+        floor = joined;
+        joined.reconnection.minUptime = 0;
+        joined.onStateChange((state: LobbyState) => {
+          scene.lobby.sync(state, joined.sessionId);
+          const { name } = state.guests.get(joined.sessionId) ?? {};
+          if (name && name !== regular.name) { regular.name = name; saveRegular(regular); }
+        });
+        joined.onMessage("seat", async (seat: { ticket: number; reservation: any }) => {
+          try {
+            const match = await client.consumeSeatReservation<CafeState>(seat.reservation);
+            if (seat.ticket !== ticket || !connecting) { match.leave(); return; }
+            connecting = false;
+            enter(match);
+          } catch (e) {
+            console.warn(e);
+            if (seat.ticket === ticket && connecting) { turnedAway("Couldn't sit down. Try again"); }
+          }
+        });
+        joined.onMessage("refused", (refusal: { ticket: number; reason: string }) => {
+          if (refusal.ticket === ticket && connecting) { turnedAway(refusal.reason); }
+        });
+        joined.onReconnect(() => { sendSteering(); });
+        joined.onLeave(() => {
+          floor = null;
+          scene.lobby.sync(null, "");
+          if (connecting) { turnedAway("Connection lost"); }
+          joinFloor(room?.roomId);
+        });
+        sendSteering();
+        if (wanted) { requestSeat(); }
+        return;
+      } catch (e) {
+        console.warn(e);
+        if (!room) { say("The café is closed. Trying again…", COLORS.danger); }
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+    }
+  }
+
+  /** Sits down at a table, or at whichever is free. */
+  function play(table: number | null) {
     if (connecting || room) { return; }
     connecting = true;
+    errand = null;
+    leading = false;
+    ticket++;
+    wanted = { table };
     menu.showWaiting("Finding a table…", "");
-    try {
-      enter(await client.joinOrCreate("cafe", { planets }));
-    } catch (e) {
-      console.warn(e);
-      menu.showPicker();
-      say("The café is closed. Try again in a moment", COLORS.danger);
-    }
-    connecting = false;
+    if (floor) { requestSeat(); }
+  }
+  function requestSeat() {
+    floor.send("sit", { ...wanted, ticket, planets: menu.picked() });
+    wanted = null;
+  }
+  function turnedAway(reason: string) {
+    backToMenu();
+    say(reason, COLORS.danger);
   }
 
   function enter(joined: Room<any, any>) {
@@ -205,7 +294,10 @@ async function main() {
   }
 
   function backToMenu() {
+    if (room || connecting) { floor?.send("stand"); }
     room = null;
+    connecting = false;
+    wanted = null;
     match = null;
     hand = [];
     looking = [];
@@ -217,7 +309,7 @@ async function main() {
     lastTurn = -1;
     remember(null);
     scene.clear();
-    scene.setMode("menu");
+    scene.setMode("lobby");
     for (const { root } of powers.values()) { root.destroy({ children: true }); }
     powers.clear();
     for (const { root } of moonLabels) { root.visible = false; }
@@ -230,9 +322,99 @@ async function main() {
     shown.visible = false;
     hud.root.visible = false;
     menu.root.visible = true;
-    menu.showPicker();
+    menu.showFloor();
+    halt();
     tooltip.hide();
   }
+
+  // ---------------------------------------------------------------- the café floor
+
+  const walking = () => menu.walking() && !room && !connecting;
+
+  /** What the primary button is about. */
+  function usable(): Target | null {
+    const near = scene.lobby.near();
+    if (near?.kind !== "cashier") { ordered = false; }
+    return ordered ? null : near;
+  }
+
+  /** Does what the primary button says: sit down here, order here, or find any table. */
+  function use(target: Target | null) {
+    errand = null;
+    if (target?.kind === "cashier") {
+      halt();
+      return menu.showPicker();
+    }
+    play(target?.table ?? null);
+  }
+
+  function walkTo(spot: { x: number; z: number }) {
+    hasWalked = true;
+    floor?.send("walk", scene.lobby.walkTo(spot));
+  }
+  function goTo(target: Target) {
+    walkTo(scene.lobby.approach(target));
+    errand = target;
+  }
+  const direction = () => ({
+    dx: (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0),
+    dz: (keys.has("down") ? 1 : 0) - (keys.has("up") ? 1 : 0),
+  });
+  function sendSteering() {
+    const { dx, dz } = direction();
+    scene.lobby.steer(dx, dz);
+    floor?.send("walk", { dx, dz });
+  }
+  function halt() {
+    keys.clear();
+    leading = false;
+    sendSteering();
+  }
+
+  function lead() {
+    const found = scene.lobby.under(pointer);
+    if (found) { errand = null; ledAt = time; walkTo(found.spot); }
+  }
+
+  function updateFloor() {
+    if (!walking()) { return; }
+    const { lobby } = scene;
+    if (leading && time - ledAt > 0.15) { lead(); }
+    if (errand) { ordered = false; }
+    const near = usable();
+    if (errand && lobby.arrived()) {
+      const target = errand;
+      errand = null;
+      if (near?.kind === target.kind && (near.kind !== "table" || near.table === (target as typeof near).table)) { return use(near); }
+    }
+    const sitter = near?.kind === "table" && lobby.sitter(near.table);
+    menu.advise(
+      near?.kind === "cashier" ? "Order a deck" : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
+      !hasWalked ? (touch ? "Tap where you want to go" : "Walk with WASD, the arrow keys or a click")
+        : near?.kind === "cashier" ? "The cashier makes your deck from two planets"
+        : near ? (sitter ? `${sitter} is waiting for an opponent` : "Sit down and someone can join you")
+        : "Sit at a table to play, or see the cashier for a deck",
+    );
+  }
+
+  const KEYS: Record<string, string> = {
+    KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
+  };
+  addEventListener("keydown", (e) => {
+    const key = KEYS[e.code];
+    if (!key || e.ctrlKey || e.metaKey || e.altKey) { return; }
+    e.preventDefault();
+    if (e.repeat) { return; }
+    if (menu.ordering()) { menu.showFloor(); }
+    if (!walking()) { return; }
+    hasWalked = true;
+    errand = null;
+    leading = false;
+    keys.add(key);
+    sendSteering();
+  });
+  addEventListener("keyup", (e) => { if (keys.delete(KEYS[e.code])) { sendSteering(); } });
+  addEventListener("blur", () => { if (keys.size) { halt(); } });
 
   // ---------------------------------------------------------------- state
 
@@ -515,6 +697,7 @@ async function main() {
   app.stage.on("globalpointermove", (e) => {
     if (!e.isPrimary) { return; }
     pointer.copyFrom(e.global);
+    if (!match) { return; }
     if (e.pointerType === "touch") { return slide(); }
     touch = false;
     if (!drag && match) { hovered = pick(); }
@@ -538,9 +721,15 @@ async function main() {
     return card ? { card } : choosing() ? {} : { monster: monsterUnder(pointer) };
   };
   app.stage.on("pointerdown", (e) => {
-    if (e.button !== 0 || !e.isPrimary || !match) { return; }
+    if (e.button !== 0 || !e.isPrimary) { return; }
     pointer.copyFrom(e.global);
     touch = e.pointerType === "touch";
+    if (!match) {
+      if (!walking()) { return; }
+      const target = scene.lobby.under(pointer)?.target;
+      if (target) { goTo(target); } else { leading = true; lead(); }
+      return;
+    }
     hovered = pick();
     if (touch && (hovered.card || hovered.monster !== undefined)) { press = pointer.clone(); return; }
     startDrag();
@@ -588,6 +777,7 @@ async function main() {
   };
   const letGo = () => {
     press = null;
+    leading = false;
     if (touch) { hovered = {}; }
   };
   app.stage.on("pointerup", release);
@@ -809,6 +999,7 @@ async function main() {
     for (const [id, until] of pendingCards) { if (time > until) { pendingCards.delete(id); dirty = true; } }
     for (const move of pendingMoves.values()) { if (time > move.until) { dirty = true; } }
     if (dirty && room) { dirty = false; refresh(); }
+    updateFloor();
 
     const held = drag?.kind === "monster" ? drag.id : null;
     if (held !== null) { scene.hold(held, pointer); }
@@ -862,9 +1053,9 @@ async function main() {
   if (token) {
     connecting = true;
     menu.showWaiting("Finding your seat…", "");
-    try { enter(await client.reconnect(token)); } catch { backToMenu(); }
-    connecting = false;
+    try { enter(await client.reconnect(token)); connecting = false; } catch { backToMenu(); }
   }
+  joinFloor(room?.roomId);
   document.documentElement.dataset.ready = "true";
 }
 

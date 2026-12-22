@@ -3,12 +3,12 @@ import { CafeState, ChainState, MonsterState, MoonState, SideState, type Phase }
 import { nextAction } from "../shared/bot.js";
 import { PLANET_IDS, buildDeck, type PlanetId } from "../shared/cards.js";
 import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, SHOWDOWN_SECONDS, TURN_SECONDS } from "../shared/constants.js";
+import { GUEST_NAMES } from "../shared/lobby.js";
 import {
   act, activeSeat, clash, createMatch, finishTurn, mayRespond, startTurn, whyNot,
   type Action, type ChainItem, type GameEvent, type Match,
 } from "../shared/rules.js";
 
-const GUESTS = ["Mochi", "Espresso", "Crumpet", "Biscotti", "Matcha", "Churro", "Truffle", "Cocoa", "Waffle", "Chai"];
 const BOT_NAME = "Barista Bot";
 /** A showdown never leaves less than this to finish the turn. */
 const MIN_SECONDS_AFTER = 10;
@@ -99,7 +99,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     this.seats[seat] = client.sessionId;
     const side = this.state.sides[seat];
     const taken = this.state.sides[1 - seat].name;
-    side.name = shuffle(GUESTS.filter((name) => name !== taken))[0];
+    const names = GUEST_NAMES.filter((name) => name !== taken);
+    side.name = names.includes(options?.name) ? options.name : shuffle(names)[0];
     side.bot = false;
     side.connected = true;
     side.planets.clear();

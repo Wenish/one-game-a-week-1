@@ -1,5 +1,6 @@
 import { defineServer, defineRoom, monitor, playground } from "colyseus";
 import { CafeRoom } from "./rooms/CafeRoom.js";
+import { LobbyRoom } from "./rooms/LobbyRoom.js";
 
 /**
  * Goes to the default WebSocket transport, which pings every 3 seconds and drops who misses this many in a row.
@@ -10,6 +11,7 @@ const transportOptions = { pingMaxRetries: 10 };
 const server = defineServer({
   ...transportOptions,
   rooms: {
+    lobby: defineRoom(LobbyRoom),
     cafe: defineRoom(CafeRoom),
   },
 

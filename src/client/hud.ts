@@ -113,7 +113,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   }
   const rematch = new Button("Rematch", 260, 64, "primary", actions.rematch);
   rematch.position.set(100, 142);
-  const change = new Button("Change planets", 180, 44, "quiet", actions.leave);
+  const change = new Button("Back to the café", 180, 44, "quiet", actions.leave);
   change.position.set(140, 222);
   result.addChild(panel(460, 290), verdict, reason, rematch, change);
 

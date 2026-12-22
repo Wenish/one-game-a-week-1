@@ -1,0 +1,37 @@
+import { schema, t, type SchemaType } from "@colyseus/schema";
+import { TABLES } from "../../shared/lobby.js";
+
+export const GuestState = schema({
+  name: t.string(),
+  x: t.float32(),
+  z: t.float32(),
+  /** The table they sit at, or -1, and on which of its two chairs. */
+  table: t.int8().default(-1),
+  chair: t.uint8().default(0),
+  /** In a match that isn't at one of these tables, because all were taken. */
+  away: t.boolean().default(false),
+}, "GuestState");
+export type GuestState = SchemaType<typeof GuestState>;
+
+export type TableStatus = "free" | "waiting" | "playing";
+
+export const TableState = schema({
+  status: t.string<TableStatus>().default("free"),
+  /** A bot sits on the chair no guest is on. */
+  bot: t.boolean().default(false),
+  /** What to write above it: who waits, or the score. */
+  text: t.string().default(""),
+}, "TableState");
+export type TableState = SchemaType<typeof TableState>;
+
+export const LobbyState = schema({
+  guests: t.map(GuestState),
+  tables: t.array(TableState),
+}, "LobbyState");
+export type LobbyState = SchemaType<typeof LobbyState>;
+
+export function createLobbyState() {
+  const state = new LobbyState();
+  for (const _ of TABLES) { state.tables.push(new TableState()); }
+  return state;
+}

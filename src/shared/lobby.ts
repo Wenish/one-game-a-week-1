@@ -1,0 +1,73 @@
+/** The walkable café: its layout, and how guests move in it. One unit is about one guest's height. */
+export const GUEST_NAMES = [
+  "Mochi", "Espresso", "Crumpet", "Biscotti", "Matcha", "Churro", "Truffle", "Cocoa", "Waffle", "Chai",
+  "Latte", "Scone", "Macaron", "Nougat", "Pretzel", "Brioche", "Cannoli", "Tiramisu", "Muffin", "Praline",
+  "Strudel", "Beignet", "Caramel", "Hazelnut", "Cinnamon", "Vanilla", "Marzipan", "Toffee", "Ginger", "Mocha",
+];
+export const LOBBY_CLIENTS = 24;
+
+/** Where a guest can stand. The counter is just past the far side. */
+export const FLOOR = { x: 6.7, back: -2.2, front: 4 };
+export const TABLES = [-0.4, 2.4].flatMap((z) => [-2, 2, -5, 5].map((x) => ({ x, z })));
+/** Where you order. */
+export const CASHIER = { x: 0, z: FLOOR.back };
+/** From a table's middle to a chair, and to where guests walk around it. */
+export const CHAIR = 0.78;
+export const TABLE_RADIUS = 1.15;
+/** How close you are to a table, or the cashier, to use it. */
+export const REACH = 1.6;
+export const WALK_SPEED = 3.2;
+
+export interface Spot { x: number; z: number; }
+/** `dx` and `dz` are the direction held on the keyboard. Otherwise it walks to its goal, if it has one. */
+export interface Walker extends Spot { dx: number; dz: number; goal: Spot | null; }
+
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+export const distance = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** The nearest place someone can stand. */
+export function clearSpot({ x, z }: Spot): Spot {
+  x = clamp(x, -FLOOR.x, FLOOR.x);
+  z = clamp(z, FLOOR.back, FLOOR.front);
+  const table = TABLES.find((t) => distance(t, { x, z }) < TABLE_RADIUS);
+  if (!table) { return { x, z }; }
+  const d = distance(table, { x, z });
+  const [nx, nz] = d > 0.01 ? [(x - table.x) / d, (z - table.z) / d] : [0, 1];
+  return { x: table.x + nx * TABLE_RADIUS, z: table.z + nz * TABLE_RADIUS };
+}
+
+export const chairSpot = (table: number, chair: number): Spot =>
+  ({ x: TABLES[table].x + (chair ? CHAIR : -CHAIR), z: TABLES[table].z });
+
+/** Walks for `dt` seconds, around tables rather than into them. */
+export function step(w: Walker, dt: number) {
+  const length = WALK_SPEED * dt;
+  let { dx, dz } = w;
+  if (dx || dz) {
+    w.goal = null;
+    const size = Math.hypot(dx, dz);
+    dx /= size;
+    dz /= size;
+  } else if (w.goal) {
+    const left = distance(w, w.goal);
+    if (left <= length + 0.02) {
+      w.x = w.goal.x;
+      w.z = w.goal.z;
+      w.goal = null;
+      return;
+    }
+    dx = (w.goal.x - w.x) / left;
+    dz = (w.goal.z - w.z) / left;
+  } else {
+    return;
+  }
+  let next = { x: w.x + dx * length, z: w.z + dz * length };
+  const table = TABLES.find((t) => distance(t, next) < TABLE_RADIUS);
+  if (table) {
+    const d = Math.max(0.01, distance(table, w));
+    const tx = -(w.z - table.z) / d, tz = (w.x - table.x) / d;
+    const way = dx * tx + dz * tz < -0.001 ? -1 : 1;
+    next = { x: w.x + tx * way * length, z: w.z + tz * way * length };
+  }
+  Object.assign(w, clearSpot(next));
+}

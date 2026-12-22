@@ -5,7 +5,7 @@ import {
 /** Every model is a list of unit primitives, so one batch draws them all. Models face +Z and are about 1 unit tall. */
 type Shape = "box" | "ball" | "gem" | "tube" | "cone" | "ring" | "hoop";
 /** shape, color, position, scale, rotation in radians, glow strength */
-type Part = [Shape, number, [number, number, number], [number, number, number], [number, number, number]?, number?];
+export type Part = [Shape, number, [number, number, number], [number, number, number], [number, number, number]?, number?];
 
 const GEOMETRY = {
   box: new CubeGeometry({ width: 1, height: 1, depth: 1 }),
@@ -47,11 +47,11 @@ const INK = 0x1a1326;
 const CREAM = 0xfff3e0;
 
 /** Two dark eyes with a small light in each. */
-const eyes = (y: number, z: number, gap: number, size = 0.1): Part[] => [-1, 1].flatMap((side): Part[] => [
+export const eyes = (y: number, z: number, gap: number, size = 0.1): Part[] => [-1, 1].flatMap((side): Part[] => [
   ["ball", INK, [side * gap, y, z], [size, size * 1.25, size * 0.6]],
   ["ball", CREAM, [side * gap + size * 0.18, y + size * 0.3, z + size * 0.26], [size * 0.35, size * 0.35, size * 0.2], undefined, 1],
 ]);
-const pair = (make: (side: number) => Part): Part[] => [make(-1), make(1)];
+export const pair = (make: (side: number) => Part): Part[] => [make(-1), make(1)];
 
 const MODELS: Record<string, Part[]> = {
   // Cindra: roasted reds with ember glow

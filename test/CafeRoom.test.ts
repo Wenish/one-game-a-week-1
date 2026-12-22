@@ -1,23 +1,10 @@
 import assert from "assert";
-import { ColyseusTestServer, boot } from "@colyseus/testing";
 
-import appConfig from "../src/app.config.js";
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import type { HandCard } from "../src/shared/rules.js";
-
-async function until(what: string, check: () => unknown) {
-  for (let i = 0; i < 1000; i++) {
-    if (check()) { return; }
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  assert.fail(`timed out waiting until ${what}`);
-}
+import { colyseus, until } from "./server.js";
 
 describe("CafeRoom", () => {
-  let colyseus: ColyseusTestServer<typeof appConfig>;
-
-  before(async () => colyseus = await boot(appConfig));
-  after(async () => colyseus.shutdown());
   beforeEach(async () => { await colyseus.cleanup(); });
 
   /** Two players at a table, each with the last hand they were sent. */
