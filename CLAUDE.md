@@ -18,9 +18,13 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
 - Read `.claude/skills/colyseus` before writing room, schema or SDK code: the APIs changed in 0.18.
 - Asset URLs must be relative (`assets/x.glb`, not `/assets/x.glb`), or they 404 on itch.io.
 - Call `markConnected()` once the first state has arrived. The smoke test waits for it.
-- The server runs in a sandbox: 300 MB of memory, no network, no writable disk, one process. Keep the
-  default WebSocket transport and port. State that must survive a restart has nowhere to go yet, and every
-  push restarts the server.
+- The server runs in a sandbox: 300 MB of memory, no network, one process. Keep the default WebSocket
+  transport and port. Every push restarts it, which ends the matches being played.
+- Save what has to last (scores, coins, unlocks) with `src/storage.ts`, a SQLite file that survives deploys.
+  Nothing else on disk is writable. Save when it changes, not on shutdown.
+  - Real players' data is in there: new code has to read what older versions saved. Never drop or reset it.
+  - There are no accounts. Have the client keep a random id in `localStorage` and send it when joining. It works
+    like a password, so never put it in the room state or show it to other players.
 - Don't commit secrets, and don't make the server call other services or run what players send it.
 - Files in `.github/workflows` can't be changed from here; a push that touches them is rejected.
 
