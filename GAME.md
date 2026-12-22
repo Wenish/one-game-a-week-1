@@ -16,6 +16,10 @@ The first version is built. "Later" lists what isn't yet.
 - **From across the room** a table shows its match in miniature, redrawn every 2 seconds: cards for each hand, a pawn per monster in its planet's color, and a ring around held moons in the color of the holder's mug. Whoever's move it is leans in, with a hop as it starts. A robot sits there for a bot.
 - **Cashier:** makes your deck from two planets. Your order is remembered; without one you get a random pair. "Change planets" in the deck browser walks you there.
 - The main button says what it does where you stand: Play, Sit here, Play (name) or Order a deck.
+- **Chat** (asked for by wenish): press T or the Chat button, write up to 80 characters and press Enter. Everyone on the floor sees it in a speech bubble over your head. It also works at a table until the match starts, not in a match.
+  - Bubbles pop up, follow whoever spoke and have their hoodie's color (yours is teal). A guest's last 3 stack (2 on phones), and bubbles make room for each other instead of overlapping. They go after 5 to 10 seconds, longer for longer texts.
+  - Three dots show who is writing. One to three emoji alone are drawn large. You can walk by clicking while you write.
+  - Nothing said is kept. A guest can say 4 things at once, then one every 1.5 seconds.
 - Guests get a random dessert or coffee name, remembered in the browser. Every name has its own look (hoodie, skin and hat).
 
 **Deck browser** (asked for by endel): the Deck button in the café and in a match, or Browse cards at the cashier.

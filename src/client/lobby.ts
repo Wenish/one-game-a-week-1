@@ -1,5 +1,5 @@
 import { Box, Container3D, DirectionalLight, FlatMaterial, Mesh3D, PointLight, Vector3, type View3D } from "@pixi/3d";
-import { Container, Point, type Text } from "pixi.js";
+import { Container, Graphics, Point, type Text } from "pixi.js";
 import type { LobbyState } from "../rooms/schema/LobbyState.js";
 import {
   CASHIER, GUEST_NAMES, REACH, TABLES, TABLE_RADIUS, chairSpot, clearSpot, distance, readPreview, step, type Preview, type Spot, type Walker,
@@ -37,9 +37,11 @@ const HATS: ((color: number, skin: number) => Part[])[] = [
 ];
 
 /** Every name has its own look, so a guest is recognized from match to match. */
+const lookOf = (name: string) => Math.max(0, GUEST_NAMES.indexOf(name));
+const hoodieOf = (name: string) => HOODIES[lookOf(name) % HOODIES.length];
 function guestParts(name: string): Part[] {
-  const i = Math.max(0, GUEST_NAMES.indexOf(name));
-  const hoodie = HOODIES[i % HOODIES.length], skin = SKINS[(i + Math.floor(i / 5)) % SKINS.length];
+  const i = lookOf(name);
+  const hoodie = hoodieOf(name), skin = SKINS[(i + Math.floor(i / 5)) % SKINS.length];
   return [
     ["tube", hoodie, [0, 0.26, 0], [0.34, 0.3, 0.3]],
     ["ball", hoodie, [0, 0.4, 0], [0.36, 0.2, 0.32]],
@@ -184,7 +186,30 @@ const INTERIOR: Part[] = [
 interface Mood { lean: number; hop: number; active: boolean; }
 const calm = (): Mood => ({ lean: 0, hop: 0, active: false });
 
+/** Something said, or the dots of someone writing. Its origin is the middle of its lower edge. */
+interface Bubble {
+  node: Container;
+  width: number;
+  height: number;
+  /** When it's gone, in `performance.now()` time: it also passes while the café isn't drawn. */
+  until: number;
+  /** 0 to 1, how far it has popped up. */
+  grown: number;
+}
+/** How many things one guest said stay up (2 on phones), and the space between them. */
+const MAX_BUBBLES = 3, BUBBLE_GAP = 5;
+const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}[\u200d\ufe0f\p{Emoji_Modifier}]*){1,3}$/u;
+
 interface Guest {
+  /** What they said, oldest first, and the tail that points at them. */
+  speech: Container;
+  tail: Graphics;
+  bubbles: Bubble[];
+  dots: Bubble | null;
+  /** How far the bubbles moved up to make room for others'. */
+  lift: number;
+  /** 1 just after saying something: they hop. */
+  talk: number;
   mood: Mood;
   node: Container3D;
   body: Container3D;
@@ -202,6 +227,11 @@ export function createLobby(view: View3D) {
   const root = new Container3D({ parent: view.root });
   /** Names and notes, drawn in the interface's units. */
   const labels = new Container({ eventMode: "none" });
+  /** Tails go behind all bubbles, so they never cross what someone else said. */
+  const tails = new Container({ zIndex: 1 }), speeches = new Container({ zIndex: 2 });
+  labels.sortableChildren = true;
+  labels.addChild(tails, speeches);
+  let size = { width: 1280, height: 720 }, zoom = 1;
   const interior = build(INTERIOR);
   for (const mesh of interior.children as Mesh3D[]) { mesh.castShadow &&= mesh.scale.y > 0.03; }
   root.addChild(interior);
@@ -320,13 +350,97 @@ export function createLobby(view: View3D) {
     const feet = [-1, 1].map((side) => build(FEET(side)));
     node.addChild(body, ...feet);
     node.position.set(at.x, 0, at.z);
-    return { node, body, feet, mood: calm(), name: note(16), look: name, turn: 0, gait: 0, stride: 0 };
+    const speech = new Container(), tail = new Graphics();
+    tails.addChild(tail);
+    speeches.addChild(speech);
+    return { speech, tail, bubbles: [], dots: null, lift: 0, talk: 0, node, body, feet, mood: calm(), name: note(16), look: name, turn: 0, gait: 0, stride: 0 };
   }
   function removeGuest(id: string) {
     const guest = guests.get(id);
     guest.node.destroy({ children: true });
     guest.name.destroy();
+    guest.speech.destroy({ children: true });
+    guest.tail.destroy();
     guests.delete(id);
+  }
+
+  const speechColor = (id: string, guest: Guest) => (id === myId ? COLORS.teal : hoodieOf(guest.look));
+
+  function addBubble(guest: Guest, content: Container, color: number, until: number): Bubble {
+    const width = Math.max(44, content.width + 28), height = content.height + 16;
+    const node = new Container({ scale: 0 });
+    node.addChild(new Graphics().roundRect(-width / 2, -height, width, height, Math.min(18, height / 2)).fill(CREAM).stroke({ width: 3, color }));
+    content.position.set(0, -height / 2);
+    node.addChild(content);
+    guest.speech.addChild(node);
+    return { node, width, height, until, grown: 0 };
+  }
+
+  function addDots(guest: Guest, color: number): Bubble {
+    const dots = new Container();
+    for (const x of [-11, 0, 11]) { dots.addChild(new Graphics({ x }).circle(0, 0, 3.5).fill(0x6e5a78)); }
+    return addBubble(guest, dots, color, Infinity);
+  }
+
+  /** Puts everyone's bubbles over their heads. Where they'd cover each other, those of who stands further back move up. */
+  function updateSpeech(dt: number) {
+    const now = performance.now();
+    const placed: { left: number; right: number; top: number; bottom: number }[] = [];
+    const speakers: [string, Guest][] = [];
+    for (const [id, guest] of guests) {
+      const { bubbles } = guest;
+      while (bubbles.length && (bubbles[0].until <= now || bubbles.length > (zoom > 1.2 ? 2 : MAX_BUBBLES))) { bubbles.shift().node.destroy({ children: true }); }
+      const typing = id !== myId && !!state?.guests.get(id)?.typing;
+      if (typing && !guest.dots) { guest.dots = addDots(guest, speechColor(id, guest)); }
+      if (!typing && guest.dots) { guest.dots.node.destroy({ children: true }); guest.dots = null; }
+      guest.speech.visible = guest.tail.visible = guest.name.visible && (bubbles.length > 0 || guest.dots !== null);
+      if (guest.speech.visible) { speakers.push([id, guest]); } else { guest.lift = 0; }
+    }
+    speakers.sort(([a, { name: one }], [b, { name: other }]) => Number(b === myId) - Number(a === myId) || other.y - one.y);
+    for (const [id, guest] of speakers) {
+      const { name, tail, dots } = guest;
+      const column = dots ? [...guest.bubbles, dots] : [...guest.bubbles];
+      const width = Math.max(...column.map((b) => b.width));
+      let height = column.reduce((sum, b) => sum + b.height + BUBBLE_GAP, 0);
+      const tip = { x: name.x, y: name.y - name.height - 1 };
+      const x = Math.max(width / 2 + 10, Math.min(size.width - width / 2 - 10, tip.x));
+      const start = Math.min(tip.y - 11, size.height - 180);
+      const box = { left: x - width / 2 - 4, right: x + width / 2 + 4, top: 0, bottom: start };
+      for (;;) {
+        box.top = box.bottom - height;
+        const other = placed.find((o) => o.left < box.right && o.right > box.left && o.top < box.bottom && o.bottom > box.top);
+        if (!other) { break; }
+        box.bottom = other.top - 4;
+      }
+      // no room up there: the oldest go early
+      while (box.bottom - height < 10 && column.length > 1) {
+        height -= column.shift().height + BUBBLE_GAP;
+        const old = guest.bubbles.shift();
+        old.node.destroy({ children: true });
+      }
+      box.bottom = Math.max(box.bottom, height + 10);
+      box.top = box.bottom - height;
+      placed.push(box);
+      guest.lift += (start - box.bottom - guest.lift) * (1 - Math.exp(-12 * dt));
+      const bottom = start - guest.lift;
+
+      let above = 0;
+      for (const b of [...column].reverse()) {
+        const fresh = b.grown === 0;
+        b.grown = Math.min(1, b.grown + dt * 5);
+        const y = bottom - above;
+        // a new one appears in place, and pushes the older ones up
+        b.node.position.set(x, fresh ? y : y + (b.node.y - y) * Math.exp(-14 * dt));
+        b.node.scale.set(b.grown + Math.sin(b.grown * Math.PI) * 0.22);
+        b.node.alpha = Math.min(1, (b.until - now) / 400);
+        above += b.height + BUBBLE_GAP;
+      }
+      dots?.node.children[1].children.forEach((dot, i) => { dot.y = Math.min(0, Math.sin(time * 7 - i * 0.9)) * 5; });
+      const last = column[column.length - 1];
+      const base = Math.max(x - last.width / 2 + 18, Math.min(x + last.width / 2 - 18, tip.x));
+      tail.clear().poly([base - 8, bottom - 1, base + 8, bottom - 1, tip.x, tip.y]).fill(speechColor(id, guest));
+      tail.alpha = last.node.alpha * last.grown;
+    }
   }
 
   function moveMe(dt: number) {
@@ -364,6 +478,8 @@ export function createLobby(view: View3D) {
     body.position.y = Math.abs(Math.cos(guest.stride)) * guest.gait * 0.06 + 0.04;
     body.rotation.z = swing * 0.07;
     if (sitting) { sit(body, guest.mood, state.tables[s.table]?.turn === s.chair, 0.04, dt); } else { body.rotation.x = 0; }
+    guest.talk = Math.max(0, guest.talk - dt * 3);
+    body.position.y += Math.sin(guest.talk * Math.PI) * 0.12;
     body.scale.y = 1 + Math.sin(time * 2.4 + guest.look.length) * 0.015;
     feet.forEach((foot, i) => {
       const side = i ? 1 : -1;
@@ -435,6 +551,22 @@ export function createLobby(view: View3D) {
       return { target: top.z < -2.5 && Math.abs(top.x) < 2.7 ? { kind: "cashier" } : null, spot };
     },
 
+    /** `scale` is how large an interface unit is on screen: on phones bubbles are written larger to stay readable. */
+    layout(width: number, height: number, scale: number) { size = { width, height }; zoom = Math.max(1, 0.8 / scale); },
+
+    /** Puts what a guest said in a bubble over their head. */
+    say(id: string, text: string) {
+      const guest = guests.get(id);
+      if (!guest || !labels.visible) { return; }
+      const emoji = ONLY_EMOJI.test(text);
+      const content = label(text, (emoji ? 40 : 18) * zoom, {
+        fontWeight: "700", fill: 0x2a1a20, align: "center", wordWrap: true, wordWrapWidth: 240 * zoom, breakWords: true, lineHeight: (emoji ? 48 : 23) * zoom,
+      });
+      content.anchor.set(0.5);
+      guest.bubbles.push(addBubble(guest, content, speechColor(id, guest), performance.now() + 5000 + text.length * 60));
+      guest.talk = 1;
+    },
+
     /** The cashier says something. */
     remark(text: string) { remark = text; remarkTime = 4; },
 
@@ -442,6 +574,7 @@ export function createLobby(view: View3D) {
       time += dt;
       moveMe(dt);
       if (state) { for (const [id, guest] of guests) { animate(id, guest, dt); } }
+      updateSpeech(dt);
       const s = self();
       mine.visible = glow.visible = !!s && !seated();
       mine.position.set(me.x, 0.03, me.z);

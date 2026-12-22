@@ -10,6 +10,7 @@ import {
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
 import { CARD_HEIGHT, CARD_WIDTH, createCardArt } from "./cardArt.js";
+import { createChat } from "./chat.js";
 import { createChoice } from "./choice.js";
 import { endpoint, markConnected } from "./endpoint.js";
 import { createDeckView } from "./deckView.js";
@@ -181,7 +182,20 @@ async function main() {
       scene.lobby.remark(planets.length ? `${planets.map((id) => PLANETS[id].name).join(" and ")}, coming up!` : "One surprise, coming up!");
     },
     cancel: leaveTable,
+    chat: openChat,
   });
+  const chat = createChat(app.canvas, {
+    say: (text) => { floor?.send("chat", text); return floor !== null; },
+    typing: (on) => floor?.send("typing", on),
+  });
+  /** On the floor, and at a table until the match starts. */
+  const canChat = () => menu.root.visible && !menu.ordering() && !deckView.isOpen();
+  function openChat() {
+    if (!canChat()) { return; }
+    if (keys.size) { halt(); }
+    tooltip.hide();
+    chat.open();
+  }
   function leaveTable() { const old = room; backToMenu(); old?.leave(); }
   const choice = createChoice(art.card, (card) => {
     send({ type: "pick", card });
@@ -212,6 +226,7 @@ async function main() {
     size = { width: width / scale, height: height / scale };
     app.stage.hitArea = new Rectangle(0, 0, width, height);
     menu.layout(size.width, size.height);
+    scene.lobby.layout(size.width, size.height, scale);
     hud.layout(size.width, size.height);
     deckView.layout(size.width, size.height);
     showdownPanel.root.position.set(16, 112);
@@ -247,6 +262,8 @@ async function main() {
         joined.onMessage("refused", (refusal: { ticket: number; reason: string }) => {
           if (refusal.ticket === ticket && connecting) { turnedAway(refusal.reason); }
         });
+        joined.onMessage("chat", ({ id, text }: { id: string; text: string }) => scene.lobby.say(id, text));
+        joined.onMessage("chatRefused", (reason: string) => { if (menu.root.visible) { say(reason, COLORS.danger); } });
         joined.onReconnect(() => { sendSteering(); });
         joined.onLeave(() => {
           floor = null;
@@ -442,6 +459,10 @@ async function main() {
     KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   };
   addEventListener("keydown", (e) => {
+    if (e.code === "KeyT" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && canChat()) {
+      e.preventDefault(); // or the field starts with a "t"
+      return openChat();
+    }
     const key = KEYS[e.code];
     if (!key || e.ctrlKey || e.metaKey || e.altKey) { return; }
     e.preventDefault();
@@ -1057,6 +1078,9 @@ async function main() {
     for (const move of pendingMoves.values()) { if (time > move.until) { dirty = true; } }
     if (dirty && room) { dirty = false; refresh(); }
     updateFloor();
+    if (chat.isOpen()) {
+      if (canChat()) { chat.place(touch ? null : menu.chatBottom() * ui.scale.y); } else { chat.close(); }
+    }
 
     const held = drag?.kind === "monster" ? drag.id : null;
     if (held !== null) { scene.hold(held, pointer); }

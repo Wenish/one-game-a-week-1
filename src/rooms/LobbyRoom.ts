@@ -2,13 +2,15 @@ import { Room, matchMaker, type Client } from "colyseus";
 import type { CafeRoom } from "./CafeRoom.js";
 import { GuestState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
 import { activeSeat } from "../shared/rules.js";
-import { GUEST_NAMES, LOBBY_CLIENTS, TABLES, chairSpot, clearSpot, step, writePreview, type Walker } from "../shared/lobby.js";
+import { GUEST_NAMES, LOBBY_CLIENTS, TABLES, chairSpot, cleanChat, clearSpot, step, writePreview, type Walker } from "../shared/lobby.js";
 
 /** The browser closed or reloaded the page: that guest isn't coming back under the same session. */
 const PAGE_GONE = 1001;
 const RECONNECT_SECONDS = 20;
 /** How often the miniature matches on the tables are redrawn. */
 const PREVIEW_MS = 2000;
+/** A guest can say one thing this often, and a few at once after a pause. */
+const CHAT_MS = 1500, CHAT_BURST = 4;
 
 const isNumber = (value: unknown): value is number => Number.isFinite(value);
 const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
@@ -21,6 +23,8 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   state = createLobbyState();
 
   private walkers = new Map<string, Walker>();
+  /** Until when each guest has used up what they may say. */
+  private chatted = new Map<string, number>();
   /** The CafeRoom at each table, "" when free. */
   private matches = TABLES.map(() => "");
   /** Sitting down waits for the matchmaker, so guests are served one at a time. */
@@ -65,6 +69,22 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         }
       });
     },
+    /** Says something to everyone on the floor. It isn't kept anywhere. */
+    chat: (client: Client, data: any) => {
+      const guest = this.state.guests.get(client.sessionId);
+      const text = cleanChat(data);
+      if (!guest || !text) { return; }
+      const now = Date.now();
+      const until = Math.max(now, this.chatted.get(client.sessionId) ?? 0) + CHAT_MS;
+      if (until - now > CHAT_MS * CHAT_BURST) { client.send("chatRefused", "One sip at a time! Wait a moment"); return; }
+      this.chatted.set(client.sessionId, until);
+      guest.typing = false;
+      this.broadcast("chat", { id: client.sessionId, text });
+    },
+    typing: (client: Client, on: any) => {
+      const guest = this.state.guests.get(client.sessionId);
+      if (guest) { guest.typing = on === true; }
+    },
     stand: (client: Client) => this.enqueue(() => this.stand(client.sessionId)),
   };
 
@@ -88,11 +108,14 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   onDrop(client: Client, code?: number) {
     const walker = this.walkers.get(client.sessionId);
     if (walker) { Object.assign(walker, { dx: 0, dz: 0, goal: null }); }
+    const guest = this.state.guests.get(client.sessionId);
+    if (guest) { guest.typing = false; }
     if (code !== PAGE_GONE) { this.allowReconnection(client, RECONNECT_SECONDS).catch(() => {}); }
   }
 
   onLeave(client: Client) {
     this.walkers.delete(client.sessionId);
+    this.chatted.delete(client.sessionId);
     this.state.guests.delete(client.sessionId);
   }
 

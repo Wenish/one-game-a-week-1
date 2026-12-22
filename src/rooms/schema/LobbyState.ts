@@ -10,6 +10,8 @@ export const GuestState = schema({
   chair: t.uint8().default(0),
   /** In a match that isn't at one of these tables, because all were taken. */
   away: t.boolean().default(false),
+  /** Writing something to say. */
+  typing: t.boolean().default(false),
 }, "GuestState");
 export type GuestState = SchemaType<typeof GuestState>;
 

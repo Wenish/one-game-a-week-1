@@ -24,6 +24,7 @@ export interface MenuActions {
   /** The cashier takes the order. */
   order(planets: PlanetId[]): void;
   cancel(): void;
+  chat(): void;
 }
 
 /** What lies over the café: the floor's buttons, the cashier's planet picker, and the short wait for an opponent. */
@@ -41,6 +42,10 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   const deck = new Button("Deck", 250, 46, "quiet", () => actions.browse(picked));
   tooltip.attach(deck, () => ({ title: "Your deck", text: "Look through its cards and those of every planet. The cashier makes it from two planets: without an order you get a random pair." }));
   floor.addChild(act, deck);
+
+  // also there while waiting at a table
+  const chat = new Button("Chat", 150, 46, "quiet", actions.chat);
+  tooltip.attach(chat, () => ({ title: "Chat", text: "Say something to everyone in the café. The T key does it too." }));
 
   // --- picking planets ---
   let picked = saved;
@@ -105,11 +110,21 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   const cancel = new Button("Cancel", 150, 48, "quiet", actions.cancel);
   cancel.position.set(155, 134);
   waiting.addChild(panel(460, 210), status, detail, cancel);
-  root.addChild(floor, picker, waiting);
+  root.addChild(floor, picker, waiting, chat);
+  let size = { width: 1280, height: 720 };
+  const roomy = () => size.width > 860;
+  function placeChat() {
+    const { width, height } = size;
+    if (roomy()) { chat.position.set(24, height - 72); }
+    else if (waiting.visible) { chat.position.set(width / 2 - 75, height - 292); }
+    else { chat.position.set(width / 2 + 55, height - 148); }
+  }
 
   function show(screen: Container) {
     for (const each of [floor, picker, waiting]) { each.visible = each === screen; }
     title.visible = hint.visible = screen === floor;
+    chat.visible = screen !== picker;
+    placeChat();
     tooltip.hide();
   }
 
@@ -120,6 +135,8 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     picked: () => picked,
     walking: () => root.visible && floor.visible,
     ordering: () => root.visible && picker.visible,
+    /** Where the chat's text field goes: this far from the bottom, clear of the buttons. */
+    chatBottom: () => waiting.visible ? 246 : 100,
     showFloor: () => show(floor),
     showPicker: () => show(picker),
     showWaiting(heading: string, text: string) {
@@ -133,11 +150,12 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       if (hint.text !== text) { hint.text = text; }
     },
     layout(w: number, h: number) {
-      const roomy = w > 860;
-      title.position.set(roomy ? 24 + title.width / 2 : w / 2, 44);
+      size = { width: w, height: h };
+      placeChat();
+      title.position.set(roomy() ? 24 + title.width / 2 : w / 2, 44);
       act.position.set(w / 2 - 150, h - 90);
-      deck.position.set(roomy ? w - 270 : w / 2 - 125, roomy ? h - 72 : h - 148);
-      hint.position.set(w / 2, roomy ? h - 112 : h - 172);
+      deck.position.set(roomy() ? w - 270 : w / 2 - 205, roomy() ? h - 72 : h - 148);
+      hint.position.set(w / 2, roomy() ? h - 112 : h - 172);
       const fit = Math.min(1, (w - 24) / width);
       picker.scale.set(fit);
       picker.position.set((w - width * fit) / 2, h - 366 * fit - 24);

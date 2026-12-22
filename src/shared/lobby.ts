@@ -9,6 +9,19 @@ export const GUEST_NAMES = [
 ];
 export const LOBBY_CLIENTS = 24;
 
+/** The longest thing a guest can say at once. */
+export const CHAT_LENGTH = 80;
+/** What a guest said as one tidy line, or "" when there's nothing to show. */
+export function cleanChat(text: unknown): string {
+  if (typeof text !== "string") { return ""; }
+  const line = text.slice(0, CHAT_LENGTH * 4)
+    .replace(/\s+/gu, " ")
+    .replace(/[^\P{C}\u200d]/gu, "") // invisible and direction-changing characters, but not the joiner in emoji
+    .replace(/(\p{M}{2})\p{M}+/gu, "$1") // piles of accents
+    .trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(line) ? [...line].slice(0, CHAT_LENGTH).join("").trim() : "";
+}
+
 /** Where a guest can stand. The counter is just past the far side. */
 export const FLOOR = { x: 6.7, back: -2.2, front: 4 };
 export const TABLES = [-0.4, 2.4].flatMap((z) => [-2, 2, -5, 5].map((x) => ({ x, z })));

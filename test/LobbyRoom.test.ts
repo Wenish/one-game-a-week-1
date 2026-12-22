@@ -2,7 +2,7 @@ import assert from "assert";
 
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import type { LobbyRoom } from "../src/rooms/LobbyRoom.js";
-import { TABLES, TABLE_RADIUS, clearSpot, distance, readPreview, step, type Walker } from "../src/shared/lobby.js";
+import { CHAT_LENGTH, TABLES, TABLE_RADIUS, cleanChat, clearSpot, distance, readPreview, step, type Walker } from "../src/shared/lobby.js";
 import { colyseus, until } from "./server.js";
 
 describe("walking", () => {
@@ -18,6 +18,17 @@ describe("walking", () => {
         assert.strictEqual(w.goal, null, `stuck going from ${JSON.stringify(from)} to ${JSON.stringify(goal)}`);
       }
     }
+  });
+});
+
+describe("cleanChat", () => {
+  it("keeps what people write and drops what would break a bubble", () => {
+    assert.strictEqual(cleanChat("  hi\n\tthere  "), "hi there");
+    assert.strictEqual(cleanChat("Привет, 你好 ☕ 👩‍🚀"), "Привет, 你好 ☕ 👩‍🚀");
+    assert.strictEqual(cleanChat("a\u202eb\u200b\u0007c"), "abc");
+    assert.strictEqual(cleanChat("e" + "\u0301".repeat(50)), "e\u0301\u0301");
+    assert.strictEqual([...cleanChat("🌙".repeat(500))].length, CHAT_LENGTH);
+    for (const nothing of ["", " \n ", "\u200d", null, 7, { text: "x" }]) { assert.strictEqual(cleanChat(nothing), ""); }
   });
 });
 
@@ -54,6 +65,26 @@ describe("LobbyRoom", () => {
     await until("b sees a arrive", () => Math.abs(b.lobby.state.guests.get(a.id).z + 2) < 0.01);
     await a.lobby.leave();
     await until("a is gone", () => b.lobby.state.guests.size === 1);
+  });
+
+  it("lets guests talk to everyone on the floor, but not flood it", async () => {
+    const room = await create();
+    const [a, b] = [await enter(room), await enter(room)];
+    const heard: any[] = [];
+    let refused = 0;
+    a.lobby.onMessage("chat", () => {});
+    b.lobby.onMessage("chat", (said: any) => heard.push(said));
+    a.lobby.onMessage("chatRefused", () => { refused++; });
+    a.lobby.send("typing", true);
+    await until("b sees a typing", () => b.lobby.state.guests.get(a.id)?.typing);
+    a.lobby.send("chat", { text: "not a line" });
+    a.lobby.send("chat", "  hello   there ");
+    await until("b hears a", () => heard.length === 1);
+    assert.deepStrictEqual(heard[0], { id: a.id, text: "hello there" });
+    await until("a stopped typing", () => !b.lobby.state.guests.get(a.id).typing);
+    for (let i = 0; i < 10; i++) { a.lobby.send("chat", `${i}`); }
+    await until("a is slowed down", () => refused > 0 && refused + heard.length === 11);
+    assert.ok(heard.length < 7);
   });
 
   it("starts a match between two guests who sit at the same table, and turns a third away", async () => {
