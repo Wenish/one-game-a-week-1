@@ -96,7 +96,7 @@ export function createGrading(art: CardArt) {
       root.visible = true;
       layout(size.width, size.height);
     },
-    /** What Enter, Space and Escape do: straight to the grade, then close. */
+    /** What Space and Escape do: straight to the grade, then close. */
     press() { if (settled) { hide(); } else { finish(); } },
     layout,
     tick(dt: number) {

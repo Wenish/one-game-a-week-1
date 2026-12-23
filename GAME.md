@@ -18,10 +18,12 @@ The first version is built. "Later" lists what isn't yet.
 - **Cashier:** gives you your free starter deck, sells boosters, and buys and sells single cards (see Collecting).
 - **The shelf** behind the counter (asked for by wenish) shows what the cashier has: boosters of each planet on top, and every single card in stock below, in the condition it's in, the most expensive first, with a glowing stand for rares. The three best stand on the counter. Cards graded 8 or more come before all others, on a stand with a halo: teal, and gold with circling sparks for a 10 (asked for by wenish). Up to 3 copies show as a small stack, and pointing at a card tells its name, grade, how many are left and the price. There's room for 25 different cards; the shop screen lists all.
 - The main button says what it does where you stand: Play, Sit here, Play (name), Get my starter deck, Shop or Grade my cards.
-- **Chat** (asked for by wenish): press T or the Chat button, write up to 80 characters and press Enter. Everyone on the floor sees it in a speech bubble over your head. It also works at a table until the match starts, not in a match.
+- **Chat** (asked for by wenish): press Enter or T, or click the line at the bottom left, write up to 80 characters and press Enter again. Everyone on the floor sees it in a speech bubble over your head and in the log.
+  - **The log** (asked for by endel) is always at the bottom left, in the café and in matches: the last 200 lines since you opened the page, with a name in the color of its bubbles. It scrolls, and stays where you scrolled to when new lines come. Only screens that cover everything hide it, like the deck browser, and a card shown large over it.
+  - **Enter always opens the chat** (asked for by endel), in a match and over other screens too. It never plays, sits down, buys or asks for a rematch; Space and the buttons do.
   - Bubbles pop up, follow whoever spoke and have their hoodie's color (yours is teal). A guest's last 3 stack (2 on phones), and bubbles make room for each other instead of overlapping. They go after 5 to 10 seconds, longer for longer texts.
   - Three dots show who is writing. One to three emoji alone are drawn large. You can walk by clicking while you write.
-  - Nothing said is kept. A guest can say 4 things at once, then one every 1.5 seconds.
+  - Nothing said is kept on the server, so the log starts empty after a reload. A guest can say 4 things at once, then one every 1.5 seconds.
 - Guests get a random dessert or coffee name, remembered in the browser. Whoever signed in with Discord goes by their name there, up to 20 letters, with a number after it if it's taken. Every name has its own look (hoodie, skin and hat).
 
 **Loading** (asked for by endel): the game's name over a mug that a moon rises out of, as far as loading is, with a line saying what's happening. It stays until you've joined and the café, or your match after a reload, is drawn with everything in it. Then the camera moves in. If the server is away it says so and keeps trying; if the game can't start there's a Try again button.
@@ -59,7 +61,7 @@ The first version is built. "Later" lists what isn't yet.
 - Tabs: your deck, each planet and the café cards. Cards are sorted by cost, up to 18 on a page (12 on phones), with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean. **Keywords** opens the glossary (see Cards); on phones its triggers are a page of their own.
 - **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's two sets of 40 are the 2nd and 3rd.
 - In a match it shows how many cards are left to draw (never which) and whose move it is, with the clock. It closes when you have to pick a card or the match ends.
-- Left and Right change tabs. Enter, Space or Escape close it.
+- Left and Right change tabs. Space or Escape close it.
 
 **Decks:** 20 to 25 cards you own, at most 2 copies of each and at most 2 planet colors. Shuffled once; no deck searching. Three card types:
 - **Monster:** has a cost and one number, Power.
@@ -91,7 +93,7 @@ The first version is built. "Later" lists what isn't yet.
 
 **Last point:** Holding can't take you past 7. The eighth must be a capture, even if you step off a moon and retake it on a later turn. After round 15 the leader wins. A tie goes to more total Power on the moons, then to the next capture. (The Power tiebreak was added because 7-7 with a moon each is safe for both to sit on forever: about 30% of bot matches never ended.)
 
-**Controls:** Drag cards and monsters with the mouse. Hover to enlarge. On a touchscreen (asked for by endel), hold a finger on a card or monster to read it, enlarged as far as fits next to the finger, never under it. Slide sideways to read the next card in the hand, up to pick it up; a monster is picked up by moving the finger. Letting go without that does nothing. Click End turn (Pass in a showdown) or press Space. Enter presses the main button on the menu and result screens.
+**Controls:** Drag cards and monsters with the mouse. Hover to enlarge. On a touchscreen (asked for by endel), hold a finger on a card or monster to read it, enlarged as far as fits next to the finger, never under it. Slide sideways to read the next card in the hand, up to pick it up; a monster is picked up by moving the finger. Letting go without that does nothing. Click End turn (Pass in a showdown) or press Space. Space also presses the main button in the café. Enter opens the chat, everywhere. A rematch is only a click, so a late Space doesn't ask for one.
 
 The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only to their owner.
 

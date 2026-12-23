@@ -247,6 +247,11 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       banner.style.fill = color;
       bannerTime = 1.5;
     },
+    /** How far from the bottom the chat goes: above the energy, or beside or above the result. */
+    chatBottom(h: number) {
+      if (energy.visible) { return 178; }
+      return result.visible && result.x < 400 && h < 1000 ? h - result.y + 12 : 24;
+    },
     refuse(text: string) { refusal.text = text; refusalTime = 2.4; },
     tick(dt: number) {
       // one beat per second, as the number changes

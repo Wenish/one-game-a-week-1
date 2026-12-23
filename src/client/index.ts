@@ -205,21 +205,36 @@ async function main() {
     booster: openBooster,
     account: () => { halt(); tooltip.hide(); account.open(); },
     cancel: leaveTable,
-    chat: openChat,
   });
   const chat = createChat(app.canvas, {
     say: (text) => { floor?.send("chat", text); return floor !== null; },
     typing: (on) => floor?.send("typing", on),
+    opened: () => { if (keys.size) { halt(); } tooltip.hide(); },
+    stay: () => menu.root.visible,
   });
-  /** On the floor, and at a table until the match starts. */
-  const canChat = () => menu.root.visible && !menu.ordering() && !covered();
   /** Something else is open over the café or the match. */
   const covered = () => deckView.isOpen() || booster.isOpen() || grading.isOpen() || account.isOpen();
-  function openChat() {
-    if (!canChat()) { return; }
-    if (keys.size) { halt(); }
-    tooltip.hide();
-    chat.open();
+  /** Always there, but under the screens that cover everything it only shows while you write. */
+  function placeChat() {
+    if (chat.isOpen() && account.isOpen()) { chat.close(); }
+    const scale = ui.scale.x, playing = hud.root.visible;
+    const left = 16 * scale, width = Math.min(app.screen.width - left * 2, playing ? Math.max(170, 212 * scale) : Math.max(240, 320 * scale));
+    const bottom = playing ? hud.chatBottom(size.height) : menu.chatBottom((left + width) / scale);
+    chat.place({
+      left, width,
+      bottom: touch && chat.isOpen() ? null : bottom * scale,
+      logHeight: playing ? Math.max(52, 104 * scale) : Math.max(100, 170 * scale),
+      font: playing ? Math.max(13, 15 * scale) : Math.max(14, 16 * scale),
+      faint: playing, // your planets lie behind it
+    });
+    // a card shown large goes before it
+    const box = chat.bounds();
+    const behind = playing && [preview, terms, shown].some((card) => {
+      if (!card.visible) { return false; }
+      const { left, right, top, bottom } = card.getBounds();
+      return left < box.right && right > box.left && top < box.bottom && bottom > box.top;
+    });
+    chat.show(chat.isOpen() || (!covered() && !behind));
   }
   function leaveTable() { const old = room; backToMenu(); old?.leave(); }
   const choice = createChoice(art, (card) => {
@@ -377,8 +392,12 @@ async function main() {
         joined.onMessage("refused", (refusal: { ticket: number; reason: string }) => {
           if (refusal.ticket === ticket && connecting) { turnedAway(refusal.reason); }
         });
-        joined.onMessage("chat", ({ id, text }: { id: string; text: string }) => scene.lobby.say(id, text));
-        joined.onMessage("chatRefused", (reason: string) => { if (menu.root.visible) { say(reason, COLORS.danger); } });
+        joined.onMessage("chat", ({ id, text }: { id: string; text: string }) => {
+          const speaker = scene.lobby.speaker(id);
+          if (speaker) { chat.add(speaker.name, speaker.color, text); }
+          scene.lobby.say(id, text);
+        });
+        joined.onMessage("chatRefused", (reason: string) => say(reason, COLORS.danger));
         joined.onReconnect(() => {
           sendSteering();
           // an answer may have been lost
@@ -600,9 +619,9 @@ async function main() {
   };
   addEventListener("keydown", (e) => {
     if (loading.isOpen()) { return; }
-    if (e.code === "KeyT" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && canChat()) {
+    if ((e.key === "Enter" || e.code === "KeyT") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !account.isOpen()) {
       e.preventDefault(); // or the field starts with a "t"
-      return openChat();
+      return chat.open();
     }
     const key = KEYS[e.code];
     if (!key || e.ctrlKey || e.metaKey || e.altKey) { return; }
@@ -1036,15 +1055,14 @@ async function main() {
   addEventListener("keydown", (e) => {
     if (loading.isOpen()) { return; }
     if (e.code === "Escape") { if (watching) { return leaveTable(); } if (grading.isOpen()) { return grading.press(); } account.close(); deckView.hide(); }
-    if (e.repeat || (e.code !== "Space" && e.code !== "Enter")) { return; }
+    if (e.repeat || e.code !== "Space") { return; }
     e.preventDefault();
     if (account.isOpen()) { return; }
     if (grading.isOpen()) { grading.press(); }
     else if (booster.isOpen()) { booster.press(); }
     else if (deckView.isOpen()) { deckView.hide(); }
     else if (menu.root.visible) { menu.press(); }
-    else if (lastPhase === "over") { if (e.code === "Enter") { if (watching) { leaveTable(); } else { room?.send("rematch"); } } }
-    else if (e.code === "Space") { endTurn(); }
+    else if (lastPhase !== "over") { endTurn(); }
   });
 
   // ---------------------------------------------------------------- every frame
@@ -1250,9 +1268,6 @@ async function main() {
     if (signInDue && floor && !room && !connecting) { signInAlone(); }
     showUnopened();
     updateFloor();
-    if (chat.isOpen()) {
-      if (canChat()) { chat.place(touch ? null : menu.chatBottom() * ui.scale.y); } else { chat.close(); }
-    }
 
     const held = drag?.kind === "monster" ? drag.id : null;
     if (held !== null) { scene.hold(held, pointer); }
@@ -1303,6 +1318,7 @@ async function main() {
     notice.position.set(size.width / 2, size.height * 0.34);
     if (verdict && (verdict.wait -= dt) <= 0) { hud.say(verdict.text, verdict.color); verdict = null; }
     hud.tick(dt);
+    placeChat();
   });
 
   // Back to the same seat after a page reload

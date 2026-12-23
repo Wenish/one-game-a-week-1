@@ -8,9 +8,16 @@
     <style>
       body { margin: 0; overflow: hidden; background: #0b1026; color: #fff3e0; font: 600 20px/1.5 "Trebuchet MS", system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
       #game canvas { display: block; touch-action: none; }
-      #chat { position: fixed; left: 50%; transform: translateX(-50%); box-sizing: border-box; width: min(480px, calc(100vw - 24px)); padding: 10px 20px; border: 2px solid #ffb866; border-radius: 18px; outline: none; background: #1c1530; color: #fff3e0; font: 700 18px/1.4 Nunito, ui-rounded, Quicksand, "Trebuchet MS", "Segoe UI", system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
-      #chat::placeholder { color: #c4b3bf; opacity: 1; }
-      #chat[hidden] { display: none; }
+      #chat { position: fixed; display: flex; flex-direction: column; gap: 6px; pointer-events: none; font: 700 16px/1.35 Nunito, ui-rounded, Quicksand, "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+      #chat .log { box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; padding: 8px 12px; border-radius: 16px; background: #1c1530a6; scrollbar-width: thin; scrollbar-color: #5b4866 transparent; }
+      #chat .log[hidden] { display: none; }
+      #chat p { margin: 0 0 3px; overflow-wrap: anywhere; }
+      #chat b { font-weight: 900; }
+      #chat input { box-sizing: border-box; width: 100%; padding: 0.4em 14px; border: 2px solid #5b4866; border-radius: 16px; outline: none; background: #1c1530d9; color: #fff3e0; font: inherit; font-size: max(16px, 1em); cursor: pointer; pointer-events: auto; -webkit-user-select: text; user-select: text; }
+      #chat.faint .log, #chat.faint input { background: #1c153066; text-shadow: 0 0 4px #0b1026, 0 0 4px #0b1026; }
+      #chat.faint .log:hover, #chat.open .log, #chat.open input { background: #1c1530f2; }
+      #chat.open input { border-color: #ffb866; cursor: text; }
+      #chat input::placeholder { color: #c4b3bf; opacity: 1; }
       #account { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; background: #0b1026c7; font: 700 17px/1.4 Nunito, ui-rounded, Quicksand, "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
       #account[hidden], #account [hidden] { display: none; }
       #account form { box-sizing: border-box; width: min(420px, calc(100vw - 24px)); margin: 12px; padding: 24px 28px; border: 2px solid #5b4866; border-radius: 24px; background: #1c1530; }

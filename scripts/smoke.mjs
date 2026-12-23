@@ -70,7 +70,7 @@ try {
     await page.waitForSelector("html[data-ready=true]", { state: "attached", timeout: 180_000 });
     pages.push(page);
   }
-  for (const page of pages) await page.keyboard.press("Enter"); // the menu's Play button
+  for (const page of pages) await page.keyboard.press("Space"); // the menu's Play button
   // Without a GPU each frame takes a second or so, and joining needs several: 15 to 50 seconds, by CPU.
   for (const [i, page] of pages.entries()) {
     await page.waitForSelector("html[data-connected=true]", { state: "attached", timeout: 120_000 }).catch(() => {

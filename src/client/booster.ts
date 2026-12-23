@@ -159,7 +159,7 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
       layout(size.width, size.height);
     },
     hide,
-    /** What Enter and Space do: open it, turn the next card, then the main button. */
+    /** What Space does: open it, turn the next card, then the main button. */
     press() {
       if (sealed) { return open(); }
       const next = slots.find((s) => !s.turned);

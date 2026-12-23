@@ -741,6 +741,12 @@ export function createLobby(view: View3D) {
     /** `scale` is how large an interface unit is on screen: on phones bubbles are written larger to stay readable. */
     layout(width: number, height: number, scale: number) { size = { width, height }; zoom = Math.max(1, 0.8 / scale); },
 
+    /** Who said something, for the chat's log. */
+    speaker(id: string): { name: string; color: number } | null {
+      const guest = guests.get(id);
+      return guest ? { name: guest.look, color: speechColor(id, guest) } : null;
+    },
+
     /** Puts what a guest said in a bubble over their head. */
     say(id: string, text: string) {
       const guest = guests.get(id);
