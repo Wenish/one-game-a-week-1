@@ -25,6 +25,7 @@ import { createHud } from "./hud.js";
 import { createLoading } from "./loading.js";
 import type { Target } from "./lobby.js";
 import { createMenu } from "./menu.js";
+import { createPlayedCards, type Spot } from "./played.js";
 import { createScene } from "./scene.js";
 import { createShowdownPanel } from "./showdown.js";
 import { ALARM_SECONDS, COLORS, label, sideColor, explainText, termTags } from "./theme.js";
@@ -111,8 +112,7 @@ async function main() {
   const termsText = label("", 16, { fontWeight: "600", wordWrap: true, wordWrapWidth: 220, lineHeight: 21, tagStyles: termTags(COLORS.lamp) });
   termsText.position.set(14, 11);
   terms.addChild(termsBack, termsText);
-  const shown = art.view();
-  shown.visible = false;
+  const played = createPlayedCards(art);
   const over = new Container();
   let size = { width: 1280, height: 720 };
   const tooltip = createTooltip(over, () => size);
@@ -154,7 +154,6 @@ async function main() {
   /** A finger that is down but not dragging yet, and where it landed (or slid onto another card). */
   let press: Point | null = null;
   let lastPhase = "", lastTurn = -1;
-  let shownTime = 0;
   let time = 0;
   let dirty = false;
   /** Sent a pick, and waiting for the hand it brings. */
@@ -229,13 +228,18 @@ async function main() {
     });
     // a card shown large goes before it
     const box = chat.bounds();
-    const behind = playing && [preview, terms, shown].some((card) => {
+    const behind = playing && [preview, terms, played.root].some((card) => {
       if (!card.visible) { return false; }
       const { left, right, top, bottom } = card.getBounds();
       return left < box.right && right > box.left && top < box.bottom && bottom > box.top;
     });
     chat.show(chat.isOpen() || (!covered() && !behind));
   }
+  /** In the units of the interface. */
+  const chatArea = () => {
+    const { top, right } = chat.bounds();
+    return { top: top / ui.scale.y, right: right / ui.scale.x, writes: chat.isOpen() };
+  };
   function leaveTable() { const old = room; backToMenu(); old?.leave(); }
   const choice = createChoice(art, (card) => {
     send({ type: "pick", card });
@@ -328,7 +332,7 @@ async function main() {
   scene.lobby.furnish(art);
   const showdownPanel = createShowdownPanel(tooltip, art);
   hud.root.addChildAt(showdownPanel.root, 0);
-  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, deckView.root, grading.root, booster.root, over);
+  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, played.root, preview, terms, menu.root, deckView.root, grading.root, booster.root, over);
   app.stage.addChild(lines, ui, aim);
 
   function layout() {
@@ -474,7 +478,7 @@ async function main() {
       const { coins, firstWin, stamps, booster } = reward;
       hud.setReward(`+${coins + firstWin} coins${firstWin ? `, ${firstWin} of them for today's first win` : ""}\n${booster ? "Stamp card full: a free booster!" : `Stamp ${stamps} of ${STAMPS} for a free booster`}`);
     });
-    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { events.forEach(showEvent); showClashResult(events); } });
+    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { events.forEach(showEvent); showCauses(events); showClashResult(events); } });
     joined.onMessage("refused", (reason: string) => {
       pendingCards.clear();
       pendingMoves.clear();
@@ -525,7 +529,7 @@ async function main() {
     pendingMoves.clear();
     hovered = {};
     press = null;
-    shown.visible = false;
+    played.clear();
     hud.root.visible = false;
     menu.root.visible = true;
     menu.showFloor();
@@ -828,10 +832,34 @@ async function main() {
       float("Captured +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat));
     } else if (event.type === "hold") {
       float("Held +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat), 28);
-    } else if (event.type === "play" && (event.seat !== seat || watching) && !match.showdown) {
-      shown.show(event.card);
-      shown.visible = true;
-      shownTime = 1.7;
+    }
+  }
+
+  /** Shows the enemy's cards behind these events: what they played, and monsters whose effect went off. */
+  function showCauses(events: GameEvent[]) {
+    if (!match) { return; }
+    const theirs = (who: number) => who !== seat || watching;
+    const show = (event: { seat: number; card: string; monster?: number; moon?: number }, caption: string) => {
+      const { monster, moon } = event;
+      const spot: Spot | null = monster === undefined && moon === undefined ? null
+        : { monster, moon, last: (monster !== undefined ? scene.pieceOnScreen(monster, 0.3) : scene.moonOnScreen(moon))?.clone() ?? null };
+      played.show({ card: event.card, caption, color: sideColor(event.seat === seat), spot });
+    };
+    const reacted = new Set<string>();
+    for (const event of events) {
+      // keywords only change the monster itself, and "On Play" comes with the card that was played
+      if (event.type !== "trigger" || event.ability || event.trigger === "played" || !theirs(event.seat)) { continue; }
+      const key = `${event.seat}/${event.card}/${event.trigger}`;
+      if (!reacted.has(key)) { show(event, TRIGGERS[event.trigger].name); }
+      reacted.add(key);
+    }
+    // last, so it's in front of the monsters that reacted to it
+    for (const event of events) {
+      if (event.type === "resolve" && theirs(event.seat)) {
+        show(event, event.fizzled ? "Lost its target" : `${nameOf(event.seat)}'s Trick`);
+      } else if (event.type === "play" && theirs(event.seat) && !match.showdown) { // the chain shows the others
+        show(event, `${nameOf(event.seat)} plays`);
+      }
     }
   }
 
@@ -1080,9 +1108,27 @@ async function main() {
     }
   }
 
+  /** Leads from the enemy's card to what it's about. */
+  function drawCause() {
+    const front = played.front();
+    if (!front?.spot || deckView.isOpen()) { return; }
+    const { monster, moon, last } = front.spot;
+    const to = (monster !== undefined ? scene.pieceOnScreen(monster, 0.3) : scene.moonOnScreen(moon)) ?? last;
+    if (!to) { return; }
+    const scale = ui.scale.x;
+    const from = ui.toGlobal({ x: front.x, y: front.y });
+    const radius = (monster !== undefined ? 46 : 112) * scale;
+    const bend = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 50 * scale };
+    const length = Math.hypot(to.x - bend.x, (to.y - bend.y) / 0.66);
+    const end = { x: to.x + ((bend.x - to.x) / length) * radius, y: to.y + ((bend.y - to.y) / length) * radius };
+    aim.moveTo(from.x, from.y).quadraticCurveTo(bend.x, bend.y, end.x, end.y).stroke({ width: 5 * scale, color: front.color, alpha: 0.8 * front.alpha, cap: "round" });
+    aim.ellipse(to.x, to.y, radius, radius * 0.66).stroke({ width: 4 * scale, color: front.color, alpha: front.alpha });
+  }
+
   function drawAim() {
     aim.clear();
     drawShowdown();
+    drawCause();
     if (!drag || !match) { return; }
     const scale = ui.scale.x;
     const mark = (p: Point | null, radius: number, on: boolean) => {
@@ -1290,6 +1336,8 @@ async function main() {
         jump(entry, dt);
       });
       placeHand(dt);
+      if (quiet) { played.clear(); }
+      played.tick(dt, size, showdownPanel.bottom(), match.showdown?.moon ?? -1, chatArea());
       choice.tick(dt, size);
       drawAim();
     }
@@ -1308,11 +1356,6 @@ async function main() {
       f.text.alpha = Math.min(1, f.life * 2);
       if (f.life <= 0) { f.text.destroy(); floaters.splice(i, 1); }
     }
-    shownTime = Math.max(0, shownTime - dt);
-    if (shownTime === 0) { shown.visible = false; }
-    shown.position.set(150, size.height * 0.46);
-    shown.scale.set(0.7);
-    shown.alpha = Math.min(1, shownTime * 4);
     noticeTime = Math.max(0, noticeTime - dt);
     notice.alpha = Math.min(1, noticeTime * 2);
     notice.position.set(size.width / 2, size.height * 0.34);

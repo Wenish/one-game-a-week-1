@@ -190,7 +190,7 @@ describe("rules", () => {
     assert.strictEqual(movesLeft(find(match, dewdrop)), 0);
     const events = act(match, 0, { type: "play", card: give(match, 0, "cindra-g"), monster: dewdrop });
     assert.strictEqual(movesLeft(find(match, dewdrop)), 1);
-    assert.deepStrictEqual(events.at(-1), { type: "trigger", monster: dewdrop, trigger: "played", ability: "ambush" });
+    assert.deepStrictEqual(events.at(-1), { type: "trigger", monster: dewdrop, seat: 0, card: "vitrix-m1", trigger: "played", ability: "ambush" });
   });
 
   it("pins a monster until its owner's turn is over, and Ready doesn't undo it", () => {
@@ -216,7 +216,7 @@ describe("rules", () => {
     assert.ok(match.showdown);
     assert.strictEqual(find(match, first), undefined);
     assert.strictEqual(find(match, golem).damage, 0);
-    assert.deepStrictEqual(events.filter((e) => e.type === "trigger"), [{ type: "trigger", monster: golem, trigger: "attacking" }]);
+    assert.deepStrictEqual(events.filter((e) => e.type === "trigger"), [{ type: "trigger", monster: golem, seat: 0, card: "cindra-m4", trigger: "attacking" }]);
   });
 
   it("starts a showdown on attack, then gives the turn back", () => {
@@ -307,7 +307,7 @@ describe("rules", () => {
     const hand = match.sides[0].hand;
     const unicorn = put(match, 0, "mosshara-m4b", DOCK, { gear: "vitrix-g" }); // Drift: two moves
     const events = act(match, 0, { type: "move", monster: unicorn, to: 0 });
-    assert.deepStrictEqual(events, [{ type: "trigger", monster: unicorn, trigger: "moving" }]);
+    assert.deepStrictEqual(events, [{ type: "trigger", monster: unicorn, seat: 0, card: "mosshara-m4b", trigger: "moving" }]);
     assert.strictEqual(hand.length, 1);
     act(match, 0, { type: "move", monster: unicorn, to: DOCK });
     assert.strictEqual(hand.length, 2);

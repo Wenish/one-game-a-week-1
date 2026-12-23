@@ -108,7 +108,7 @@ export type Action =
 export type GameEvent =
   | { type: "play"; seat: number; card: string; monster?: number; moon?: number }
   /** `ability` when it was a keyword's doing, not the card's own effect. */
-  | { type: "trigger"; monster: number; trigger: Trigger; ability?: Ability }
+  | { type: "trigger"; monster: number; seat: number; card: string; trigger: Trigger; ability?: Ability }
   | { type: "damage"; monster: number; amount: number }
   /** A Shield took the damage. */
   | { type: "block"; monster: number }
@@ -609,7 +609,7 @@ function fire(match: Match, trigger: Trigger, self: Monster, events: GameEvent[]
 
 function fireOwn(match: Match, trigger: Trigger, self: Monster, events: GameEvent[]) {
   if (CARDS[self.card].trigger === trigger && MONSTER_EFFECTS[self.card]?.(match, self, events)) {
-    events.push({ type: "trigger", monster: self.id, trigger });
+    events.push({ type: "trigger", monster: self.id, seat: self.owner, card: self.card, trigger });
   }
 }
 
@@ -617,7 +617,7 @@ function fireOwn(match: Match, trigger: Trigger, self: Monster, events: GameEven
 function fireAbilities(trigger: Trigger, self: Monster, events: GameEvent[], from = "") {
   for (const { ability, trigger: when, run } of ABILITY_EFFECTS) {
     const value = from ? CARDS[from].abilities?.[ability] ?? 0 : abilityOf(self, ability);
-    if (when === trigger && value > 0 && run(self, value)) { events.push({ type: "trigger", monster: self.id, trigger, ability }); }
+    if (when === trigger && value > 0 && run(self, value)) { events.push({ type: "trigger", monster: self.id, seat: self.owner, card: self.card, trigger, ability }); }
   }
 }
 

@@ -93,6 +93,11 @@ The first version is built. "Later" lists what isn't yet.
 
 **Last point:** Holding can't take you past 7. The eighth must be a capture, even if you step off a moon and retake it on a later turn. After round 15 the leader wins. A tie goes to more total Power on the moons, then to the next capture. (The Power tiebreak was added because 7-7 with a moon each is safe for both to sit on forever: about 30% of bot matches never ended.)
 
+**What the enemy did** (asked for by endel): every card of theirs that does something appears large beside the table for 3.5 seconds, with a line to the monster or moon it's about, so nothing happens without its cause on screen.
+- That's each card they play, a Showdown Trick as it resolves (until then it's on the chain), and a monster whose effect goes off, with its trigger as the caption, like "On Attack". Keywords alone, like Grow, only show their name over the monster.
+- Up to 3 stack, the latest in front. In a showdown they never cover the moon being fought for. Spectators see both players' cards.
+- The chat stays visible if there's room below the cards, and hides behind them if not. While you write, they move beside it.
+
 **Controls:** Drag cards and monsters with the mouse. Hover to enlarge. On a touchscreen (asked for by endel), hold a finger on a card or monster to read it, enlarged as far as fits next to the finger, never under it. Slide sideways to read the next card in the hand, up to pick it up; a monster is picked up by moving the finger. Letting go without that does nothing. Click End turn (Pass in a showdown) or press Space. Space also presses the main button in the café. Enter opens the chat, everywhere. A rematch is only a click, so a late Space doesn't ask for one.
 
 The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only to their owner.
