@@ -232,7 +232,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   const momentsChip = createChip("Triggers", COLORS.lamp, () => { moments = true; open("words"); });
   const centuries = [null, ...CENTURIES].map((id) => ({
     id,
-    chip: createChip(id === null ? "All" : id.name, COLORS.lamp, () => { century = id?.id ?? null; sheet = 0; fill(); }),
+    chip: createChip(id === null ? "All centuries" : id.name.split(" ")[0], COLORS.lamp, () => { century = id?.id ?? null; sheet = 0; fill(); }),
   }));
   /** Which page of the open tab, when it has more cards than fit on one. */
   let sheet = 0;
@@ -482,7 +482,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     if (narrow) { y += 72; }
     let x = EDGE + area;
     for (const { id, chip } of [...centuries].reverse()) {
-      const chipWidth = id === null ? 56 : narrow ? Math.min(116, (area - 56 - 110 - 8 * (CENTURIES.length + 1)) / CENTURIES.length) : 104;
+      const chipWidth = id === null ? 126 : 54;
       x -= chipWidth;
       chip.place(x, y + (narrow ? 0 : 10), chipWidth);
       x -= 8;

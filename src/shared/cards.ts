@@ -2,12 +2,12 @@ export type PlanetId = "cindra" | "vitrix" | "mosshara" | "nocthra";
 /** Keywords a monster has, by itself or from its Gear. */
 export type Ability = "ambush" | "drift" | "grow" | "shell" | "formation" | "shield" | "warp";
 /** With the ones that are done to monsters. */
-export type Keyword = Ability | "boost" | "surge" | "weaken" | "pin" | "ready";
+export type Keyword = Ability | "boost" | "surge" | "weaken" | "pin" | "ready" | "action" | "exhaust" | "sacrifice";
 /** Energy cards make up a deck of their own, see "collection.ts". They're never in a hand. */
 export type CardType = "monster" | "trick" | "gear" | "energy";
 export type Rarity = "common" | "uncommon" | "rare" | "super";
-/** What a card is dropped on. "table" needs no aim. */
-export type Aim = "table" | "ally" | "enemy" | "enemyOnMoon" | "moon";
+/** What a card is dropped on. "table" needs no aim. "other" is only for Actions: another of your monsters. */
+export type Aim = "table" | "ally" | "other" | "enemy" | "enemyOnMoon" | "moon";
 
 export interface Planet {
   id: PlanetId; name: string; color: number;
@@ -16,20 +16,39 @@ export interface Planet {
 }
 
 /** When a card came to the café: the game's editions. A new set of cards gets the next one. */
-export const CENTURIES = [{ id: 1, name: "1st century" }, { id: 2, name: "2nd century" }, { id: 3, name: "3rd century" }] as const;
+export const CENTURIES = [{ id: 1, name: "1st century" }, { id: 2, name: "2nd century" }, { id: 3, name: "3rd century" }, { id: 4, name: "4th century" }] as const;
 export type Century = (typeof CENTURIES)[number]["id"];
 
-export interface Card {
+/** Energy, and Power by color: what a card costs to play, or an Action to use. */
+export interface Cost {
+  /** Energy, from planets of any color. */
+  cost: number;
+  /** Its Power cost: how many of its player's energy cards of which color it recycles, dark or not, besides its energy. */
+  recycle?: Partial<Record<PlanetId, number>>;
+}
+
+/** What a monster, or who wears a Gear, can do again and again, for a price of its own. `rules.ts` has the effects. */
+export interface CardAction extends Cost {
+  /** It can't move any more this turn, so it has to be able to. */
+  exhaust?: true;
+  /** What's destroyed to pay for it: the monster itself, or another one, which is then what it's aimed at. */
+  sacrifice?: "self" | "other";
+  /** How often it can be used each turn. Once if left out. */
+  times?: number;
+  aim: Exclude<Aim, "moon">;
+  /** Can also be used in a showdown, by either player. It waits on the chain, like a Trick. */
+  showdown?: true;
+  /** Written like the effects of cards. */
+  effect: string;
+}
+
+export interface Card extends Cost {
   id: string;
   name: string;
   century: Century;
   /** None for café cards, which go with every planet. */
   planet?: PlanetId;
   type: CardType;
-  /** Energy, from planets of any color. */
-  cost: number;
-  /** Its Power cost: how many of its player's energy cards of which color it recycles, dark or not, besides its energy. */
-  recycle?: Partial<Record<PlanetId, number>>;
   rarity: Rarity;
   aim: Aim;
   /** When the effect happens. None for cards without one. */
@@ -44,6 +63,8 @@ export interface Card {
   showdown?: boolean;
   /** With `aim: "moon"`: for a moon where you have monsters, instead of enemies. */
   friendly?: boolean;
+  /** Only on monsters and Gear. */
+  action?: CardAction;
 }
 
 export const PLANET_IDS: PlanetId[] = ["cindra", "vitrix", "mosshara", "nocthra"];
@@ -66,7 +87,7 @@ export const TRIGGERS = {
   attacking: { name: "On Attack", meaning: "As it moves onto a moon with enemies, before anyone can respond." },
   capturing: { name: "On Capture", meaning: "When it's on a moon as you capture it. Keeping a moon you already hold doesn't count." },
   casting: { name: "On Trick", meaning: "Each time you play a Trick, on either player's turn, before the Trick does anything." },
-  recycling: { name: "On Recycle", meaning: "Each time you play another card with a Power cost, on either player's turn, before that card does anything." },
+  recycling: { name: "On Recycle", meaning: "Each time you pay Power for another card or its Action, on either player's turn, before that does anything." },
   killing: { name: "On Kill", meaning: "When it's still standing after a clash that destroyed an enemy, on either player's turn." },
   destroyed: { name: "On Death", meaning: "When it's destroyed or its Power is used up, on either player's turn." },
   mourning: { name: "On Loss", meaning: "Each time another of your monsters is destroyed, on either player's turn." },
@@ -93,6 +114,9 @@ export const KEYWORDS: Record<Keyword, { name: string; numbered?: true; meaning:
   weaken: { name: "Weaken", numbered: true, meaning: "-X Power for as long as the monster lives. It adds up, and a monster with no Power left is destroyed." },
   pin: { name: "Pin", meaning: "A pinned monster can't move until its owner's next turn is over." },
   ready: { name: "Ready", meaning: "It can move again this turn, even if it just arrived. Doesn't undo Pin." },
+  action: { name: "Action", meaning: "Click the monster, or who wears the Gear, to pay this price and use it. Once per turn, from the turn it's played." },
+  exhaust: { name: "Exhaust", meaning: "Part of a price: it can't move any more this turn. Only a monster that can still move can pay it." },
+  sacrifice: { name: "Sacrifice", meaning: "Part of a price: the monster is destroyed first. On Death and On Loss work." },
 };
 
 /** As printed: "Drift", "Shell 2". */
@@ -112,15 +136,26 @@ export const effectText = (effect: string, mark = (name: string) => name) =>
 
 export const abilitiesOf = (card: Card) => Object.entries(card.abilities ?? {}) as [Ability, number][];
 
-/** Every keyword on a card with its number: its abilities, then those its text names. */
+/** Every keyword on a card with its number: its abilities, then those its texts name, and what its Action costs. */
 export const keywordsOn = (card: Card): [Keyword, number][] => [
   ...abilitiesOf(card),
-  ...[...card.effect.matchAll(IN_TEXT)].map(([, keyword, value]): [Keyword, number] => [keyword as Keyword, Number(value ?? 1)])
+  ...(card.action ? [["action", 1]] as [Keyword, number][] : []),
+  ...(card.action?.exhaust ? [["exhaust", 1]] as [Keyword, number][] : []),
+  ...(card.action?.sacrifice ? [["sacrifice", 1]] as [Keyword, number][] : []),
+  ...[...`${card.effect} ${card.action?.effect ?? ""}`.matchAll(IN_TEXT)].map(([, keyword, value]): [Keyword, number] => [keyword as Keyword, Number(value ?? 1)])
     .filter(([keyword]) => !(keyword in (card.abilities ?? {}))),
 ];
 
-/** A card's Power cost, color by color. */
-export const recycled = (card: Card) => Object.entries(card.recycle ?? {}) as [PlanetId, number][];
+/** What an Action costs, in words: "2 energy + 1 Cindra Power + exhaust". */
+export const actionPrice = (action: CardAction) => [
+  ...(action.cost ? [`${action.cost} energy`] : []),
+  ...recycled(action).map(([planet, count]) => `${count} ${PLANETS[planet].name} Power`),
+  ...(action.exhaust ? ["exhaust"] : []),
+  ...(action.sacrifice ? [`sacrifice ${action.sacrifice === "self" ? "itself" : "another"}`] : []),
+].join(" + ");
+
+/** A Power cost, color by color. */
+export const recycled = (card: Cost) => Object.entries(card.recycle ?? {}) as [PlanetId, number][];
 /** How big a card is: its energy and its Power cost together. */
 export const totalCost = (card: Card) => recycled(card).reduce((sum, [, count]) => sum + count, card.cost);
 
@@ -138,6 +173,7 @@ export const explain = (card: Card): Term[] => card.type === "energy" ? ENERGY_T
   })),
   ...keywordsOn(card).map(([keyword, value]) => keywordTerm(keyword, value)),
   ...(card.trigger ? [TRIGGERS[card.trigger]] : []),
+  ...(card.type === "gear" && !card.trigger ? [{ name: "Gear", meaning: `Gives +${card.power} Power to the monster wearing it.` }] : []),
 ];
 
 const list: Card[] = [];
@@ -332,6 +368,63 @@ third("nocthra", "pact", "trick", "uncommon", 1, 1, 0, "Eclipse Pact", { trigger
 third("nocthra", "moose", "monster", "uncommon", 5, 2, 5, "Mourning Moose", { trigger: "mourning", effect: "Give the strongest enemy {weaken:2}." });
 third("nocthra", "empress", "monster", "rare", 7, 2, 6, "Midnight Empress", { trigger: "mourning", effect: "Put 1 Inkling in your dock." });
 third("nocthra", "eclipse", "trick", "rare", 5, 3, 0, "Total Eclipse", { trigger: "played", effect: "Destroy all monsters but the strongest one of each player." });
+
+/** The 4th century: ten more for each planet and two of the café's. Every monster and Gear has an Action. */
+function fourth(planet: PlanetId | undefined, id: string, type: CardType, rarity: Rarity, cost: number, recycle: number, power: number, name: string, rest: Partial<Card>) {
+  list.push({ id: `${planet ?? "cafe"}-${id}`, name, century: 4, planet, type, cost, ...(recycle ? { recycle: { [planet]: recycle } } : {}), power, rarity, aim: type === "gear" ? "ally" : "table", effect: "", ...rest });
+}
+
+// Red burns what it has: damage on demand, and strength for the one turn that counts
+fourth("cindra", "gecko", "monster", "common", 2, 1, 2, "Griddle Gecko", { action: { cost: 1, aim: "enemy", effect: "Deal 1 damage to 1 enemy." } });
+fourth("cindra", "wombat", "monster", "common", 4, 1, 3, "Bellows Wombat", { action: { cost: 2, aim: "table", showdown: true, effect: "Give this monster {surge:2}." } });
+fourth("cindra", "crab", "monster", "common", 3, 1, 3, "Firecracker Crab", { action: { cost: 0, sacrifice: "self", aim: "enemy", showdown: true, effect: "Deal 4 damage to 1 enemy." } });
+fourth("cindra", "goat", "monster", "common", 4, 1, 4, "Kindling Goat", { action: { cost: 0, recycle: { cindra: 1 }, aim: "table", effect: "{ready} this monster." } });
+fourth("cindra", "grinder", "gear", "common", 2, 1, 1, "Pepper Grinder", { action: { cost: 2, aim: "table", showdown: true, effect: "Deal 1 damage to all enemies there." } });
+fourth("cindra", "stoat", "monster", "uncommon", 4, 2, 4, "Slingshot Stoat", { action: { cost: 0, exhaust: true, aim: "enemyOnMoon", effect: "Deal 2 damage to 1 enemy on a moon." } });
+fourth("cindra", "buffalo", "monster", "uncommon", 6, 2, 5, "Bonfire Buffalo", { action: { cost: 3, aim: "table", showdown: true, effect: "Give all your monsters {surge:1}." } });
+fourth("cindra", "double", "trick", "uncommon", 1, 1, 0, "Double Shot", { trigger: "played", aim: "ally", showdown: true, effect: "Give 1 of your monsters {surge:2}. It can use its {action} again this turn." });
+fourth("cindra", "hydra", "monster", "rare", 7, 2, 6, "Magma Hydra", { action: { cost: 1, recycle: { cindra: 1 }, times: 3, aim: "enemy", effect: "Deal 2 damage to 1 enemy. Works 3 times each turn." } });
+fourth("cindra", "skillet", "gear", "rare", 3, 2, 2, "Comet Skillet", { action: { cost: 3, recycle: { cindra: 1 }, aim: "enemyOnMoon", showdown: true, effect: "Deal damage equal to this monster's Power to 1 enemy there." } });
+
+// Blue plans ahead: monsters where they're needed, Shields in time, and answers it can give again
+fourth("vitrix", "penguin", "monster", "common", 3, 1, 3, "Paddle Penguin", { action: { cost: 2, aim: "ally", effect: "Move 1 of your monsters from its moon to the other one." } });
+fourth("vitrix", "walrus", "monster", "common", 5, 1, 4, "Buoy Walrus", { action: { cost: 2, aim: "other", showdown: true, effect: "Give 1 of your other monsters {shield}." } });
+fourth("vitrix", "dolphin", "monster", "common", 4, 1, 3, "Sonar Dolphin", { action: { cost: 1, exhaust: true, aim: "table", effect: "Look at your top 2 cards. Keep 1, the other goes to the bottom." } });
+fourth("vitrix", "puffin", "monster", "common", 4, 1, 4, "Puff Puffin", { action: { cost: 2, exhaust: true, aim: "enemyOnMoon", effect: "Send 1 enemy with 3 Power or less from its moon to its dock." } });
+fourth("vitrix", "skates", "gear", "common", 2, 1, 1, "Ice Skates", { action: { cost: 2, aim: "table", effect: "Send this monster from its moon to your dock and {ready} it." } });
+fourth("vitrix", "hermit", "monster", "uncommon", 5, 2, 4, "Lighthouse Hermit", { action: { cost: 2, recycle: { vitrix: 1 }, aim: "enemyOnMoon", showdown: true, effect: "Send 1 enemy there to its dock." } });
+fourth("vitrix", "umbrella", "gear", "uncommon", 3, 1, 1, "Force Umbrella", { abilities: { shield: 1 }, action: { cost: 0, recycle: { vitrix: 1 }, aim: "table", showdown: true, effect: "Give this monster {shield}." } });
+fourth("vitrix", "prints", "trick", "uncommon", 2, 1, 0, "Blueprints", { trigger: "played", effect: "Draw 1 card for each of your monsters with an {action}, up to 3." });
+fourth("vitrix", "octopus", "monster", "rare", 6, 2, 5, "Chrono Octopus", { action: { cost: 0, recycle: { vitrix: 1 }, exhaust: true, aim: "table", effect: "{ready} all your other monsters." } });
+fourth("vitrix", "narwhal", "monster", "rare", 6, 2, 6, "Echo Narwhal", { action: { cost: 2, recycle: { vitrix: 1 }, aim: "table", showdown: true, effect: "Stop the enemy Trick or {action} it answers." } });
+
+// Green tends its garden: a little more every turn, for who waits for it
+fourth("mosshara", "wren", "monster", "common", 2, 1, 2, "Watering Wren", { action: { cost: 1, exhaust: true, aim: "other", effect: "Give 1 of your other monsters {boost:1}." } });
+fourth("mosshara", "capybara", "monster", "common", 4, 1, 3, "Cocoa Capybara", { action: { cost: 2, aim: "ally", showdown: true, effect: "Heal 1 of your monsters and give it {boost:1}." } });
+fourth("mosshara", "rabbit", "monster", "common", 4, 1, 3, "Radish Rabbit", { action: { cost: 3, aim: "table", effect: "Put 1 Sproutling in your dock." } });
+fourth("mosshara", "goose", "monster", "common", 3, 1, 3, "Garden Goose", { action: { cost: 0, recycle: { mosshara: 1 }, aim: "table", effect: "Give your other monsters on its moon {boost:1}." } });
+fourth("mosshara", "pot", "gear", "common", 1, 1, 1, "Flower Pot", { action: { cost: 1, exhaust: true, aim: "table", effect: "Give this monster {boost:2}." } });
+fourth("mosshara", "hive", "monster", "uncommon", 5, 2, 4, "Beehive Bear", { action: { cost: 3, aim: "table", showdown: true, effect: "Put 1 Sproutling on this monster's moon." } });
+fourth("mosshara", "yak", "monster", "uncommon", 6, 2, 5, "Bramble Yak", { abilities: { grow: 2 }, action: { cost: 2, aim: "table", showdown: true, effect: "Give this monster {surge:1} for each of your other monsters." } });
+fourth("mosshara", "feast", "trick", "uncommon", 3, 2, 0, "Harvest Feast", { trigger: "played", effect: "Give {boost:2} to all your monsters with an {action}." });
+fourth("mosshara", "sloth", "monster", "rare", 7, 2, 5, "Greenhouse Sloth", { action: { cost: 2, recycle: { mosshara: 1 }, exhaust: true, aim: "other", effect: "Put a new copy of 1 of your other monsters in your dock." } });
+fourth("mosshara", "acorn", "gear", "rare", 2, 2, 1, "Golden Acorn", { action: { cost: 2, recycle: { mosshara: 1 }, aim: "table", effect: "Double this monster's Boosts." } });
+
+// Violet pays with what others wouldn't: its planets, its own monsters, even the one that made the deal
+fourth("nocthra", "rat", "monster", "common", 2, 1, 2, "Candle Rat", { action: { cost: 0, sacrifice: "other", aim: "other", effect: "Draw 1 card." } });
+fourth("nocthra", "possum", "monster", "common", 3, 1, 3, "Pawnshop Possum", { action: { cost: 0, recycle: { nocthra: 1 }, aim: "table", effect: "Gain 3 energy." } });
+fourth("nocthra", "hen", "monster", "common", 4, 1, 3, "Jinx Hen", { action: { cost: 1, exhaust: true, aim: "enemy", effect: "Give 1 enemy {weaken:1}." } });
+fourth("nocthra", "gopher", "monster", "common", 4, 1, 3, "Grave Gopher", { action: { cost: 2, exhaust: true, aim: "table", effect: "Return the last monster you lost to your hand." } });
+fourth("nocthra", "lantern", "gear", "common", 2, 1, 1, "Leech Lantern", { action: { cost: 2, aim: "table", showdown: true, effect: "Give the strongest enemy there {weaken:1} and this monster {boost:1}." } });
+fourth("nocthra", "sheep", "monster", "uncommon", 5, 2, 5, "Sandman Sheep", { action: { cost: 2, exhaust: true, aim: "enemy", effect: "{pin} 1 enemy." } });
+fourth("nocthra", "vole", "monster", "uncommon", 5, 2, 4, "Velvet Vole", { action: { cost: 1, sacrifice: "other", aim: "other", effect: "Give this monster Boosts equal to the other one's Power." } });
+fourth("nocthra", "seance", "trick", "uncommon", 4, 2, 0, "Moonlight Séance", { trigger: "played", effect: "Put the last monster you lost into your dock and {ready} it." });
+fourth("nocthra", "magpie", "monster", "rare", 6, 2, 5, "Magpie Baron", { action: { cost: 3, recycle: { nocthra: 2 }, aim: "enemy", effect: "Trade this monster for 1 enemy. Both go to their new owner's dock." } });
+fourth("nocthra", "mask", "gear", "rare", 3, 2, 2, "Eclipse Mask", { action: { cost: 0, sacrifice: "other", aim: "other", showdown: true, effect: "Give all enemies there {weaken:2}." } });
+
+// The café's: for any deck, without Power
+fourth(undefined, "mug", "gear", "uncommon", 3, 0, 1, "Travel Mug", { action: { cost: 2, exhaust: true, aim: "table", effect: "Draw 1 card." } });
+fourth(undefined, "barista", "monster", "rare", 7, 0, 5, "Red Panda Barista", { action: { cost: 2, exhaust: true, aim: "other", effect: "{ready} 1 of your other monsters. It can use its {action} again this turn." } });
 
 /**
  * Energy cards, four per planet: a common, an uncommon, a rare and a super rare. As in Riftbound they all do the same,

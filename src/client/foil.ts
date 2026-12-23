@@ -1303,6 +1303,12 @@ ${GOLD}vec3 front() {
 `,
 };
 
+// The 4th century's rares look into worlds that exist already, until they get their own
+for (const [id, like] of [
+  ["cindra-hydra", "cindra-wyvern"], ["cindra-skillet", "cindra-m6"], ["vitrix-octopus", "vitrix-swap"], ["vitrix-narwhal", "vitrix-m6"], ["mosshara-sloth", "mosshara-m6"],
+  ["mosshara-acorn", "mosshara-oak"], ["nocthra-magpie", "nocthra-invite"], ["nocthra-mask", "nocthra-eclipse"], ["cafe-barista", "cafe-t1"],
+]) { WORLDS[id] = WORLDS[like]; }
+
 const programs = new Map<string, GlProgram>();
 
 /** The shader of a rare card. "front" is its text and badges, "wear" what happened to this copy. "thick" is for pictures that are flat. */

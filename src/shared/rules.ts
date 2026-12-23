@@ -1,4 +1,4 @@
-import { CARDS, CHEAPEST_RESPONSE, PLANETS, recycled, type Ability, type Card, type PlanetId, type Trigger } from "./cards.js";
+import { CARDS, CHEAPEST_RESPONSE, PLANETS, recycled, type Ability, type Aim, type CardAction, type Cost, type PlanetId, type Trigger } from "./cards.js";
 import { CHANNEL, HOLD_CAP, LAST_ROUND, LOOK_CARDS, MOONS, MOON_SLOTS, OPENING_HAND, PLANET_PILE, WIN_SCORE } from "./constants.js";
 
 export type Seat = 0 | 1;
@@ -23,12 +23,15 @@ export interface Monster {
   shielded: boolean;
   gear: string;
   damage: number;
-  /** Just played, so it can't move yet. */
+  /** Just played or exhausted, so it can't move before its owner's next turn. */
   tired: boolean;
   /** Moves made this turn. */
   used: number;
   /** Can't move until its owner's turn ends. */
   pinned: boolean;
+  /** How often its Action was used this turn, and that of its Gear. */
+  acts: number;
+  gearActs: number;
 }
 
 export interface Side {
@@ -57,13 +60,15 @@ export interface Moon {
   shadow: number;
 }
 
-/** A Trick waiting on the chain. The last one added resolves first. */
+/** A Trick or an Action waiting on the chain. The last one added resolves first. */
 export interface ChainItem {
   id: number;
   seat: number;
   card: string;
   monster?: number;
   moon?: number;
+  /** For an Action, the monster that uses it, or that wears the Gear. -1 for Tricks. */
+  source: number;
 }
 
 /**
@@ -104,6 +109,8 @@ export type Action =
   | { type: "play"; card: number; monster?: number; moon?: number }
   | { type: "move"; monster: number; to: number }
   | { type: "pick"; card: number }
+  /** Uses the Action of a monster, or of the Gear it wears. `target` is what that's aimed at. */
+  | { type: "activate"; monster: number; gear?: boolean; target?: number }
   | { type: "pass" };
 
 /** Things that happened, for the client to show. The state already has the results. */
@@ -115,8 +122,10 @@ export type GameEvent =
   /** A Shield took the damage. */
   | { type: "block"; monster: number }
   | { type: "showdown"; moon: number }
-  /** A Trick left the chain. `fizzled` when its target was gone. */
-  | { type: "resolve"; seat: number; card: string; fizzled: boolean; monster?: number; moon?: number }
+  /** `monster` uses its Action, or that of its Gear, the `card`. In a showdown it only goes on the chain. */
+  | { type: "activate"; seat: number; card: string; monster: number; target?: number; waits: boolean }
+  /** A Trick or an Action (then with its `source`) left the chain. `fizzled` when its target was gone. */
+  | { type: "resolve"; seat: number; card: string; fizzled: boolean; monster?: number; moon?: number; source: number }
   | { type: "clash"; moon: number }
   /** Both sides survived the clash, so the attackers went back to their dock. */
   | { type: "standoff"; moon: number }
@@ -210,7 +219,7 @@ function flip(side: Side, count: number): number {
 }
 
 /** Why this side can't pay for a card, or null. Energy and Power are paid apart: the same planet can give both. */
-export function whyNotPay(side: Side, card: Card): string | null {
+export function whyNotPay(side: Side, card: Cost): string | null {
   for (const [planet, count] of recycled(card)) {
     if (flippedOf(side, planet).length < count) { return `It recycles ${count} ${PLANETS[planet].name} energy card${count > 1 ? "s" : ""}: you don't have enough`; }
   }
@@ -218,7 +227,7 @@ export function whyNotPay(side: Side, card: Card): string | null {
 }
 
 /** Pays for a card: its energy, then its Power, which puts planets of that color at the bottom of the energy deck. They cost no energy. */
-function pay(side: Side, card: Card) {
+function pay(side: Side, card: Cost) {
   side.energy -= card.cost;
   for (const [planet, count] of recycled(card)) { side.pile = [...side.pile, ...flippedOf(side, planet).slice(-count)]; }
 }
@@ -228,6 +237,45 @@ export function whyNotCard(match: Match, seat: number, id: string): string | nul
   const card = CARDS[id];
   if (match.showdown && !card.showdown) { return "Only Showdown Tricks can be played now"; }
   return whyNotPay(match.sides[seat], card);
+}
+
+/** The Action of a monster, or of its Gear, with the card it's printed on. */
+export const actionOf = (m: Monster, gear = false): { id: string; action: CardAction } | null => {
+  const id = gear ? m.gear : m.card;
+  return id && CARDS[id].action ? { id, action: CARDS[id].action } : null;
+};
+const hasAction = (m: Monster) => actionOf(m) !== null || actionOf(m, true) !== null;
+
+/** Why this Action can't be used at all right now, whatever it's aimed at. */
+export function whyNotUse(match: Match, seat: number, m: Monster, gear = false): string | null {
+  const found = actionOf(m, gear);
+  if (!found) { return "It has no Action"; }
+  const { action } = found;
+  if (match.showdown && !action.showdown) { return "Only Showdown Actions can be used now"; }
+  if ((gear ? m.gearActs : m.acts) >= (action.times ?? 1)) { return "Already used this turn"; }
+  const poor = whyNotPay(match.sides[seat], action);
+  if (poor) { return poor; }
+  if (action.exhaust && movesLeft(m) === 0) { return "It has to be able to move, to be exhausted"; }
+  if (action.sacrifice === "other" && allOf(match, seat).length < 2) { return "You have no other monster to sacrifice"; }
+  return null;
+}
+
+/** Why a card or an Action can't be aimed at this monster, or null when it can. `self` is who uses the Action. */
+function whyNotAim(seat: number, aim: Aim, target: Monster | undefined, self?: Monster): string | null {
+  if (aim === "table") { return null; }
+  const mine = aim === "ally" || aim === "other";
+  if (!target || (target.owner === seat) !== mine) { return mine ? "Pick one of your monsters" : "Pick an enemy monster"; }
+  if (aim === "enemyOnMoon" && target.zone === DOCK) { return "Pick an enemy on a moon"; }
+  if (aim === "other" && target === self) { return "Pick another of your monsters"; }
+  return null;
+}
+
+/** Every way to use this Action right now. */
+export function usesOf(match: Match, seat: number, m: Monster, gear = false): Extract<Action, { type: "activate" }>[] {
+  const found = actionOf(m, gear);
+  if (!found || m.owner !== seat || whyNotUse(match, seat, m, gear)) { return []; }
+  const use = { type: "activate" as const, monster: m.id, gear };
+  return (found.action.aim === "table" ? [use] : match.monsters.map(({ id }) => ({ ...use, target: id }))).filter((action) => whyNot(match, seat, action) === null);
 }
 
 /** Why this action isn't allowed, in words for the player, or null when it is. */
@@ -252,12 +300,22 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
     if (showdown && !showdown.opening) { return "It's too late to join this showdown"; }
     if (showdown && action.to !== showdown.moon) { return "Finish the showdown first"; }
     if (m.pinned) { return "Pinned: it can't move this turn"; }
-    if (m.tired) { return "It just arrived. It can move next turn"; }
+    if (m.tired) { return "It's resting. It can move next turn"; }
     if (movesLeft(m) === 0) { return "It already moved this turn"; }
     if (m.zone === action.to) { return "It's already there"; }
     if (m.zone !== DOCK && action.to !== DOCK && !abilityOf(m, "warp")) { return "Monsters go back to the dock before changing moons"; }
     if (action.to !== DOCK && at(match, action.to, seat).length >= MOON_SLOTS) { return "That moon is full"; }
     return null;
+  }
+
+  if (action.type === "activate") {
+    const m = match.monsters.find((m) => m.id === action.monster);
+    if (!m || m.owner !== seat) { return "That isn't your monster"; }
+    const target = match.monsters.find((m) => m.id === action.target);
+    const reason = whyNotUse(match, seat, m, action.gear);
+    if (reason) { return reason; }
+    const { id, action: { aim } } = actionOf(m, action.gear);
+    return whyNotAim(seat, aim, target, m) ?? ACTION_NEEDS[id]?.(match, seat, m, target) ?? null;
   }
 
   const held = side.hand.find((c) => c.id === action.card);
@@ -274,9 +332,8 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
     }
   } else if (card.aim !== "table") {
     const m = match.monsters.find((m) => m.id === action.monster);
-    const mine = card.aim === "ally";
-    if (!m || (m.owner === seat) !== mine) { return mine ? "Drop it on one of your monsters" : "Drop it on an enemy monster"; }
-    if (card.aim === "enemyOnMoon" && m.zone === DOCK) { return "Pick an enemy on a moon"; }
+    const reason = whyNotAim(seat, card.aim, m);
+    if (reason) { return reason; }
     if (card.type === "gear" && m.gear) { return "It already wears Gear"; }
     return NEEDS[card.id]?.(match, seat, m) ?? null;
   }
@@ -300,14 +357,56 @@ const NEEDS: Record<string, (match: Match, seat: number, target: Monster) => str
   "mosshara-party": (match, seat) => match.monsters.some((m) => m.owner === seat) ? null : "You have no monsters",
   "mosshara-path": (match, seat) => match.monsters.some((m) => m.owner === seat && m.zone !== DOCK) ? null : "You have no monsters on a moon",
   "vitrix-check": (match) => match.showdown ? null : "It only works in a showdown",
-  "vitrix-null": (match, seat) => match.showdown?.chain.at(-1)?.seat === other(seat) ? null : "It has to answer an enemy Trick",
+  "vitrix-null": (match, seat) => {
+    const top = match.showdown?.chain.at(-1);
+    return top?.seat === other(seat) && top.source === -1 ? null : "It has to answer an enemy Trick";
+  },
+  "vitrix-prints": (match, seat) => allOf(match, seat).some(hasAction) ? null : "None of your monsters has an Action",
+  "mosshara-feast": (match, seat) => allOf(match, seat).some(hasAction) ? null : "None of your monsters has an Action",
+  "nocthra-seance": (match, seat) => match.sides[seat].lost ? null : "You haven't lost a monster yet",
   "nocthra-bargain": (match, seat) => match.monsters.some((m) => m.owner !== seat) ? null : "There are no enemies",
   "nocthra-eclipse": (match) => [0, 1].some((s) => allOf(match, s).length > 1) ? null : "Nobody has more than one monster",
   "nocthra-echo": (match, seat) => match.sides[seat].lost ? null : "You haven't lost a monster yet",
   "nocthra-invite": (match, _seat, target) => powerOf(match, target) - target.damage <= INVITED ? null : `It has more than ${INVITED} Power`,
 };
+type Need = (match: Match, seat: number, self: Monster, target: Monster) => string | null;
+const enemiesThere: Need = (match, seat, self) => self.zone !== DOCK && at(match, self.zone, other(seat)).length > 0 ? null : "There are no enemies with it on a moon";
+const somethingToDraw: Need = (match, seat) => match.sides[seat].deck.length > 0 ? null : "Your deck is empty";
+const unshielded: Need = (_match, _seat, self, target) => (target ?? self).shielded ? "It already has a Shield" : null;
+/** The same for Actions: why not, or null. Checked again as they leave the chain. */
+const ACTION_NEEDS: Record<string, Need> = {
+  "cindra-goat": (_match, _seat, self) => self.pinned ? "It's pinned" : movesLeft(self) > 0 ? "It can move already" : null,
+  "cindra-grinder": enemiesThere,
+  "cindra-skillet": (_match, _seat, self, target) => target.zone === self.zone ? null : "Pick an enemy on its moon",
+  "vitrix-penguin": (match, seat, _self, target) => target.zone === DOCK ? "Pick one on a moon" : target.pinned ? "It's pinned"
+    : at(match, 1 - target.zone, seat).length >= MOON_SLOTS ? "The other moon is full" : null,
+  "vitrix-walrus": unshielded,
+  "vitrix-umbrella": unshielded,
+  "vitrix-dolphin": somethingToDraw,
+  "vitrix-puffin": (match, _seat, _self, target) => powerOf(match, target) - target.damage <= PUFFED ? null : `It has more than ${PUFFED} Power`,
+  "vitrix-skates": (_match, _seat, self) => self.zone === DOCK ? "It's in your dock already" : null,
+  "vitrix-hermit": (_match, _seat, self, target) => target.zone === self.zone ? null : "Pick an enemy on its moon",
+  "vitrix-octopus": (match, seat, self) => allOf(match, seat).some((m) => m !== self && !m.pinned && movesLeft(m) === 0) ? null : "All your others can move already",
+  "vitrix-narwhal": (match, seat) => match.showdown?.chain.at(-1)?.seat === other(seat) ? null : "It has to answer an enemy Trick or Action",
+  "mosshara-rabbit": (match, seat) => at(match, DOCK, seat).length < DOCK_CROWD ? null : "Your dock is full",
+  "mosshara-goose": (match, seat, self) => self.zone !== DOCK && at(match, self.zone, seat).length > 1 ? null : "None of your others is with it on a moon",
+  "mosshara-hive": (match, seat, self) => self.zone === DOCK ? "It has to be on a moon" : at(match, self.zone, seat).length < MOON_SLOTS ? null : "That moon is full",
+  "mosshara-yak": (match, seat) => allOf(match, seat).length > 1 ? null : "You have no other monsters",
+  "mosshara-sloth": (match, seat) => at(match, DOCK, seat).length < DOCK_CROWD ? null : "Your dock is full",
+  "mosshara-acorn": (_match, _seat, self) => self.bonus > 0 ? null : "It has no Boosts yet",
+  "nocthra-rat": somethingToDraw,
+  "nocthra-gopher": (match, seat) => match.sides[seat].lost ? null : "You haven't lost a monster yet",
+  "nocthra-lantern": enemiesThere,
+  "nocthra-sheep": (_match, _seat, _self, target) => target.pinned ? "It's already pinned" : null,
+  "nocthra-mask": enemiesThere,
+  "cafe-mug": somethingToDraw,
+};
+/** The most Power a monster can have to be sent home by Puff Puffin. */
+const PUFFED = 3;
 /** The most Power a monster can have to be taken by Moonlit Invitation. */
 const INVITED = 4;
+/** Doubling again and again has to end somewhere: the state sends Boosts in one byte. */
+const MOST_BOOSTS = 99;
 /** No more new monsters are put into a dock this full. */
 const DOCK_CROWD = 8;
 
@@ -315,11 +414,12 @@ const DOCK_CROWD = 8;
 type MonsterEffect = (match: Match, self: Monster, events: GameEvent[]) => boolean;
 
 // What the keywords in card texts do
-const boost = (m: Monster, amount: number) => { m.bonus += amount; };
+const boost = (m: Monster, amount: number) => { m.bonus = Math.min(MOST_BOOSTS, m.bonus + amount); };
 const pin = (m: Monster) => { m.pinned = true; };
 const ready = (m: Monster) => { m.tired = false; m.used = 0; };
 const surge = (m: Monster, amount: number) => { m.surge += amount; };
 const weaken = (m: Monster, amount: number) => { m.bonus -= amount; };
+const actAgain = (m: Monster) => { m.acts = m.gearActs = 0; };
 
 const byPower = (match: Match, monsters: Monster[]) => [...monsters].sort((a, b) => powerOf(match, b) - powerOf(match, a) || a.order - b.order);
 const allOf = (match: Match, seat: number) => match.monsters.filter((m) => m.owner === seat);
@@ -329,7 +429,7 @@ function summon(match: Match, owner: number, card: string, events: GameEvent[]):
   const id = match.nextId++;
   const monster: Monster = {
     id, owner, card, zone: DOCK, order: id, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "",
-    damage: 0, tired: true, used: 0, pinned: false,
+    damage: 0, tired: true, used: 0, pinned: false, acts: 0, gearActs: 0,
   };
   match.monsters.push(monster);
   fireAbilities("played", monster, events);
@@ -763,6 +863,17 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
     destroy(match, target, events);
     hit(byPower(match, allOf(match, other(seat)))[0], power, events);
   },
+  "cindra-double": (_match, _seat, target) => {
+    surge(target, 2);
+    actAgain(target);
+  },
+  "vitrix-prints": (match, seat) => { for (const _ of allOf(match, seat).filter(hasAction).slice(0, 3)) { draw(match, seat); } },
+  "mosshara-feast": (match, seat) => { for (const m of allOf(match, seat).filter(hasAction)) { boost(m, 2); } },
+  "nocthra-seance": (match, seat, _target, _moon, events) => {
+    const side = match.sides[seat];
+    ready(summon(match, seat, side.lost, events));
+    side.lost = "";
+  },
   "nocthra-creep": (match, seat, _target, moon) => { for (const m of at(match, moon, other(seat))) { weaken(m, 2); } },
   "nocthra-pact": (match, seat, target, _moon, events) => {
     const power = powerOf(match, target);
@@ -775,22 +886,144 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
   },
 };
 
+/**
+ * What Actions do once they're paid for. `self` is the monster that uses it, or wears the Gear, gone if it was
+ * sacrificed itself. `worth` is the Power that a sacrificed one had.
+ */
+const ACTIONS: Record<string, (match: Match, self: Monster, target: Monster, events: GameEvent[], worth: number) => void> = {
+  "cindra-gecko": (_match, _self, target, events) => hit(target, 1, events),
+  "cindra-wombat": (_match, self) => surge(self, 2),
+  "cindra-crab": (_match, _self, target, events) => hit(target, 4, events),
+  "cindra-goat": (_match, self) => ready(self),
+  "cindra-grinder": (match, self, _target, events) => { for (const m of at(match, self.zone, other(self.owner))) { hit(m, 1, events); } },
+  "cindra-stoat": (_match, _self, target, events) => hit(target, 2, events),
+  "cindra-buffalo": (match, self) => { for (const m of allOf(match, self.owner)) { surge(m, 1); } },
+  "cindra-hydra": (_match, _self, target, events) => hit(target, 2, events),
+  "cindra-skillet": (match, self, target, events) => hit(target, powerOf(match, self), events),
+
+  "vitrix-penguin": (match, _self, target, events) => travel(match, target, 1 - target.zone, events),
+  "vitrix-walrus": (_match, _self, target) => { target.shielded = true; },
+  "vitrix-dolphin": (match, self) => { look(match, self.owner, 2); },
+  "vitrix-puffin": (match, _self, target) => sendTo(match, target, DOCK),
+  "vitrix-skates": (match, self) => {
+    sendTo(match, self, DOCK);
+    ready(self);
+  },
+  "vitrix-hermit": (match, _self, target) => sendTo(match, target, DOCK),
+  "vitrix-umbrella": (_match, self) => { self.shielded = true; },
+  "vitrix-octopus": (match, self) => { for (const m of allOf(match, self.owner)) { if (m !== self) { ready(m); } } },
+  "vitrix-narwhal": (match) => { match.showdown.chain.pop(); },
+
+  "mosshara-wren": (_match, _self, target) => boost(target, 1),
+  "mosshara-capybara": (_match, _self, target) => {
+    target.damage = 0;
+    boost(target, 1);
+  },
+  "mosshara-rabbit": (match, self, _target, events) => { sprout(match, self.owner, events); },
+  "mosshara-goose": (match, self) => { for (const m of at(match, self.zone, self.owner)) { if (m !== self) { boost(m, 1); } } },
+  "mosshara-pot": (_match, self) => boost(self, 2),
+  "mosshara-hive": (match, self, _target, events) => { sprout(match, self.owner, events, undefined, self.zone); },
+  "mosshara-yak": (match, self) => surge(self, allOf(match, self.owner).length - 1),
+  "mosshara-sloth": (match, self, target, events) => { sprout(match, self.owner, events, target.card); },
+  "mosshara-acorn": (_match, self) => boost(self, self.bonus),
+
+  "nocthra-rat": (match, self) => { draw(match, self.owner); },
+  "nocthra-possum": (match, self) => { match.sides[self.owner].energy += 3; },
+  "nocthra-hen": (_match, _self, target) => weaken(target, 1),
+  "nocthra-gopher": (match, self) => {
+    const side = match.sides[self.owner];
+    side.hand.push({ id: match.nextId++, card: side.lost });
+    side.lost = "";
+  },
+  "nocthra-lantern": (match, self) => {
+    weaken(byPower(match, at(match, self.zone, other(self.owner)))[0], 1);
+    boost(self, 1);
+  },
+  "nocthra-sheep": (_match, _self, target) => pin(target),
+  "nocthra-vole": (_match, self, _target, _events, worth) => boost(self, worth),
+  "nocthra-magpie": (match, self, target) => {
+    const seat = self.owner;
+    take(match, target, seat);
+    take(match, self, other(seat));
+  },
+  "nocthra-mask": (match, self) => { for (const m of at(match, self.zone, other(self.owner))) { weaken(m, 2); } },
+
+  "cafe-mug": (match, self) => { draw(match, self.owner); },
+  "cafe-barista": (_match, _self, target) => {
+    ready(target);
+    actAgain(target);
+  },
+};
+
+/** Pays for an Action and uses it, or puts it on the chain of a showdown. The price is gone even if it then does nothing. */
+function activate(match: Match, seat: number, self: Monster, gear: boolean, target: Monster | undefined, events: GameEvent[]) {
+  const { id, action } = actionOf(self, gear);
+  const { showdown } = match;
+  events.push({ type: "activate", seat, card: id, monster: self.id, target: target?.id, waits: showdown !== null });
+  if (gear) { self.gearActs++; } else { self.acts++; }
+  pay(match.sides[seat], action);
+  if (action.exhaust) { self.tired = true; }
+  if (action.recycle) { for (const m of allOf(match, seat)) { if (m !== self) { fire(match, "recycling", m, events); } } }
+  const victim = action.sacrifice && (action.sacrifice === "self" ? self : target);
+  const worth = victim ? powerOf(match, victim) : 0;
+  if (victim) {
+    destroy(match, victim, events);
+    cleanup(match, events);
+  }
+  if (showdown) {
+    showdown.chain.push({ id: match.nextId++, seat, card: id, monster: victim === target ? undefined : target?.id, source: self.id });
+    respond(match, seat);
+  } else if (action.sacrifice === "self" || match.monsters.includes(self)) {
+    ACTIONS[id](match, self, target, events, worth);
+  }
+}
+
+/** Something new is on the chain: the other player may answer it. */
+function respond({ showdown }: Match, seat: number) {
+  showdown.opening = false;
+  showdown.priority = other(seat);
+  showdown.passes = 1; // playing it counts as being fine with it resolving
+}
+
+/** Its owner, or their Action, moves a monster. Onto enemies that's an attack. */
+function travel(match: Match, m: Monster, to: number, events: GameEvent[]) {
+  sendTo(match, m, to);
+  fire(match, "moving", m, events);
+  if (to === DOCK || !isContested(match, to)) { return; }
+  if (!match.showdown) {
+    match.showdown = { moon: to, focus: m.owner, priority: m.owner, passes: 0, opening: true, done: false, chain: [] };
+    events.push({ type: "showdown", moon: to });
+  }
+  fire(match, "attacking", m, events);
+}
+
 /** Whether the active player could do more than pass in this showdown, as far as anyone at the table can tell. */
 export function mayRespond(match: Match): boolean {
   const { opening, moon } = match.showdown;
   const seat = activeSeat(match);
   const { hand, energy } = match.sides[seat];
   if (hand.length > 0 && energy >= CHEAPEST_RESPONSE) { return true; }
+  if (match.monsters.some((m) => [false, true].some((gear) => usesOf(match, seat, m, gear).length > 0))) { return true; }
   return opening && match.monsters.some((m) => whyNot(match, seat, { type: "move", monster: m.id, to: moon }) === null);
 }
 
 function resolveTop(match: Match, events: GameEvent[]) {
-  const { seat, card, monster, moon } = match.showdown.chain.pop();
+  const { seat, card, monster, moon, source } = match.showdown.chain.pop();
   const target = match.monsters.find((m) => m.id === monster);
+  if (source !== -1) {
+    const { action } = CARDS[card];
+    const self = match.monsters.find((m) => m.id === source);
+    // what was sacrificed is gone already
+    const fizzled = (!self && action.sacrifice !== "self") || (action.sacrifice !== "other" && whyNotAim(seat, action.aim, target, self) !== null)
+      || !!ACTION_NEEDS[card]?.(match, seat, self, target);
+    events.push({ type: "resolve", seat, card, fizzled, monster, moon, source });
+    if (!fizzled) { ACTIONS[card](match, self, target, events, 0); }
+    return;
+  }
   const { aim } = CARDS[card];
   const gone = aim !== "moon" && aim !== "table" && (!target || (aim === "enemyOnMoon" && target.zone === DOCK));
   const fizzled = gone || !!NEEDS[card]?.(match, seat, target);
-  events.push({ type: "resolve", seat, card, fizzled, monster, moon });
+  events.push({ type: "resolve", seat, card, fizzled, monster, moon, source });
   if (!fizzled) { TRICKS[card](match, seat, target, moon, events); }
 }
 
@@ -828,15 +1061,9 @@ export function act(match: Match, seat: number, action: Action): GameEvent[] {
   const target = match.monsters.find((m) => m.id === action.monster);
   if (action.type === "move") {
     target.used++;
-    sendTo(match, target, action.to);
-    fire(match, "moving", target, events);
-    if (action.to !== DOCK && isContested(match, action.to)) {
-      if (!match.showdown) {
-        match.showdown = { moon: action.to, focus: seat, priority: seat, passes: 0, opening: true, done: false, chain: [] };
-        events.push({ type: "showdown", moon: action.to });
-      }
-      fire(match, "attacking", target, events);
-    }
+    travel(match, target, action.to, events);
+  } else if (action.type === "activate") {
+    activate(match, seat, target, action.gear === true, match.monsters.find((m) => m.id === action.target), events);
   } else {
     const side = match.sides[seat];
     const index = side.hand.findIndex((c) => c.id === action.card);
@@ -859,10 +1086,8 @@ export function act(match: Match, seat: number, action: Action): GameEvent[] {
         for (const m of allOf(match, seat)) { fire(match, "casting", m, events); }
         const { showdown } = match;
         if (showdown) {
-          showdown.chain.push({ id: action.card, seat, card: id, monster: target?.id, moon: card.aim === "moon" ? action.moon : undefined });
-          showdown.opening = false;
-          showdown.priority = other(seat);
-          showdown.passes = 1; // playing it counts as being fine with it resolving
+          showdown.chain.push({ id: action.card, seat, card: id, monster: target?.id, moon: card.aim === "moon" ? action.moon : undefined, source: -1 });
+          respond(match, seat);
         } else {
           TRICKS[id](match, seat, target, action.moon, events);
         }
@@ -974,6 +1199,7 @@ export function startTurn(match: Match): GameEvent[] {
   flip(side, CHANNEL);
   side.energy = flippedOf(side).length;
   for (const m of match.monsters) {
+    actAgain(m); // on either player's turn, so a showdown Action works once in each
     if (m.owner !== seat) { continue; }
     m.tired = false;
     m.used = 0;

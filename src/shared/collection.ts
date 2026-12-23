@@ -149,7 +149,7 @@ function energySplit(deck: string[]): Map<PlanetId, number> {
   const planets = planetsOf(deck);
   if (planets.length < 2) { return new Map(planets.map((planet) => [planet, PLANET_PILE])); }
   // one more for each, so a deck with little Power stays near half and half
-  const [a, b] = planets.map((planet) => deck.reduce((sum, id) => sum + (CARDS[id].recycle?.[planet] ?? 0), 2));
+  const [a, b] = planets.map((planet) => deck.reduce((sum, id) => sum + (CARDS[id].recycle?.[planet] ?? 0) + (CARDS[id].action?.recycle?.[planet] ?? 0), 2));
   const first = Math.max(4, Math.min(PLANET_PILE - 4, Math.round((PLANET_PILE * a) / (a + b))));
   return new Map([[planets[0], first], [planets[1], PLANET_PILE - first]]);
 }

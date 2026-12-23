@@ -62,7 +62,7 @@ The first version is built. "Later" lists what isn't yet.
 **Deck browser** (asked for by endel): the Deck button in the café and in a match. The cashier's single cards use the same screen.
 - **Building:** click a card, then − and + change how many are in the deck. It's saved whenever it can be played; until then you play with the last one. "Build it for me" makes a good deck of your planets from what you own: the rarest cards first, on a curve of costs, with about 7 Tricks and Gear (`pickDeck` in `src/shared/collection.ts`). Clear it first to switch planets. In a match it's only for reading.
 - Tabs: your deck, the energy deck, each planet and the café cards. Cards are sorted by cost, up to 18 on a page (12 on phones), with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean. **Keywords** opens the glossary (see Cards); on phones its triggers are a page of their own.
-- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's two sets of 40 are the 2nd and 3rd.
+- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's sets are the 2nd, 3rd and 4th.
 - In a match it shows how many cards are left to draw (never which) and whose move it is, with the clock. It closes when you have to pick a card or the match ends.
 - Left and Right change tabs. Space or Escape close it.
 
@@ -101,7 +101,7 @@ The first version is built. "Later" lists what isn't yet.
 - Up to 3 stack, the latest in front. In a showdown they never cover the moon being fought for. Spectators see both players' cards.
 - The chat stays visible if there's room below the cards, and hides behind them if not. While you write, they move beside it.
 
-**Controls:** Drag cards and monsters with the mouse. Hover to enlarge. On a touchscreen (asked for by endel), hold a finger on a card or monster to read it, enlarged as far as fits next to the finger, never under it. Slide sideways to read the next card in the hand, up to pick it up; a monster is picked up by moving the finger. Letting go without that does nothing. Click End turn (Pass in a showdown) or press Space. Space also presses the main button in the café. Enter opens the chat, everywhere. A rematch is only a click, so a late Space doesn't ask for one.
+**Controls:** Drag cards and monsters with the mouse. Click a monster of yours to use its Action. Hover to enlarge. On a touchscreen (asked for by endel), hold a finger on a card or monster to read it, enlarged as far as fits next to the finger, never under it. Slide sideways to read the next card in the hand, up to pick it up; a monster is picked up by moving the finger. Letting go without that does nothing. Click End turn (Pass in a showdown) or press Space. Space also presses the main button in the café. Enter opens the chat, everywhere. A rematch is only a click, so a late Space doesn't ask for one.
 
 The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only to their owner.
 
@@ -139,6 +139,90 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 - **In planet boosters** an energy card can take any place of its rarity, half as likely as another card there, and at most 1 per booster. Energy boosters have nothing else.
 - **What cards cost** is energy, plus Power on the 3rd century, older rares and the 1st century's biggest common. Prices were set by simulation (`scripts/balance.ts <games> tune`), so there's no fixed curve.
 - Costs of two colors work in the rules, but no card has one: it would only fit one of the six pairs of planets.
+
+**Actions** (asked for by wenish): a monster or Gear can have an Action, used again and again for a price of its own, apart from what the card cost.
+- **Using one:** click or tap your monster. A panel beside it shows its Action and that of its Gear, each with its price, and says why when it can't be used. Then pick a target if it needs one. A spark by a monster's Power means it has an Action, and is lit while that can be used. On the card the price is in a lamp-colored label.
+- **Price:** energy, Power of its color (which recycles planets, as always), **Exhaust** (it can't move any more this turn, so it has to be able to) and **Sacrifice** (itself or another of yours is destroyed first), or several of them. It's paid at once and in full, also if the Action then does nothing.
+- **When:** on your own turn, from the turn it's played, in the dock or on a moon. Exhaust needs a monster that could still move, so not one that just arrived. Once per turn unless the card says more; it counts again from each turn's start, the enemy's too.
+- **In a showdown** only Showdown Actions work, for both players. They wait on the chain like a Trick and can be answered. If who used it or its target is gone by then, nothing happens.
+- An Action isn't a Trick: On Trick doesn't fire and Null Signal can't stop it. Paying Power for one does fire On Recycle on your other monsters. Using one doesn't exhaust anybody unless its price says so.
+- In code: `action` on a card in `cards.ts`, its effect in `ACTIONS` and what else it needs in `ACTION_NEEDS` in `rules.ts`. `usesOf()` lists every way to use one, for the client, the bot and automatic passes.
+
+**The 4th century** (asked for by wenish as the third set) adds 42 cards: 10 per planet (5 commons, 3 uncommons, 2 rares) and 2 for the café, an uncommon and a rare. Every monster and Gear has an Action.
+
+*Cindra*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Griddle Gecko, common | Monster | 2 | 1 | 2 | Action, 1 energy: Deal 1 damage to 1 enemy. |
+| Bellows Wombat, common | Monster | 4 | 1 | 3 | Showdown Action, 2 energy: Give this monster Surge 2. |
+| Firecracker Crab, common | Monster | 3 | 1 | 3 | Showdown Action, sacrifice itself: Deal 4 damage to 1 enemy. |
+| Kindling Goat, common | Monster | 4 | 1 | 4 | Action, 1 Cindra Power: Ready this monster. |
+| Pepper Grinder, common | Gear | 2 | 1 | +1 | Showdown Action, 2 energy: Deal 1 damage to all enemies there. |
+| Slingshot Stoat, uncommon | Monster | 4 | 2 | 4 | Action, exhaust: Deal 2 damage to 1 enemy on a moon. |
+| Bonfire Buffalo, uncommon | Monster | 6 | 2 | 5 | Showdown Action, 3 energy: Give all your monsters Surge 1. |
+| Double Shot, uncommon | Showdown Trick | 1 | 1 |  | Give 1 of your monsters Surge 2. It can use its Action again this turn. |
+| Magma Hydra, rare | Monster | 7 | 2 | 6 | Action, 1 energy + 1 Cindra Power: Deal 2 damage to 1 enemy. Works 3 times each turn. |
+| Comet Skillet, rare | Gear | 3 | 2 | +2 | Showdown Action, 3 energy + 1 Cindra Power: Deal damage equal to this monster's Power to 1 enemy there. |
+
+*Vitrix*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Paddle Penguin, common | Monster | 3 | 1 | 3 | Action, 2 energy: Move 1 of your monsters from its moon to the other one. |
+| Buoy Walrus, common | Monster | 5 | 1 | 4 | Showdown Action, 2 energy: Give 1 of your other monsters Shield. |
+| Sonar Dolphin, common | Monster | 4 | 1 | 3 | Action, 1 energy + exhaust: Look at your top 2 cards. Keep 1, the other goes to the bottom. |
+| Puff Puffin, common | Monster | 4 | 1 | 4 | Action, 2 energy + exhaust: Send 1 enemy with 3 Power or less from its moon to its dock. |
+| Ice Skates, common | Gear | 2 | 1 | +1 | Action, 2 energy: Send this monster from its moon to your dock and Ready it. |
+| Lighthouse Hermit, uncommon | Monster | 5 | 2 | 4 | Showdown Action, 2 energy + 1 Vitrix Power: Send 1 enemy there to its dock. |
+| Force Umbrella, uncommon | Gear | 3 | 1 | +1 | Shield. Showdown Action, 1 Vitrix Power: Give this monster Shield. |
+| Blueprints, uncommon | Trick | 2 | 1 |  | Draw 1 card for each of your monsters with an Action, up to 3. |
+| Chrono Octopus, rare | Monster | 6 | 2 | 5 | Action, 1 Vitrix Power + exhaust: Ready all your other monsters. |
+| Echo Narwhal, rare | Monster | 6 | 2 | 6 | Showdown Action, 2 energy + 1 Vitrix Power: Stop the enemy Trick or Action it answers. |
+
+*Mosshara*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Watering Wren, common | Monster | 2 | 1 | 2 | Action, 1 energy + exhaust: Give 1 of your other monsters Boost 1. |
+| Cocoa Capybara, common | Monster | 4 | 1 | 3 | Showdown Action, 2 energy: Heal 1 of your monsters and give it Boost 1. |
+| Radish Rabbit, common | Monster | 4 | 1 | 3 | Action, 3 energy: Put 1 Sproutling in your dock. |
+| Garden Goose, common | Monster | 3 | 1 | 3 | Action, 1 Mosshara Power: Give your other monsters on its moon Boost 1. |
+| Flower Pot, common | Gear | 1 | 1 | +1 | Action, 1 energy + exhaust: Give this monster Boost 2. |
+| Beehive Bear, uncommon | Monster | 5 | 2 | 4 | Showdown Action, 3 energy: Put 1 Sproutling on this monster's moon. |
+| Bramble Yak, uncommon | Monster | 6 | 2 | 5 | Grow 2. Showdown Action, 2 energy: Give this monster Surge 1 for each of your other monsters. |
+| Harvest Feast, uncommon | Trick | 3 | 2 |  | Give Boost 2 to all your monsters with an Action. |
+| Greenhouse Sloth, rare | Monster | 7 | 2 | 5 | Action, 2 energy + 1 Mosshara Power + exhaust: Put a new copy of 1 of your other monsters in your dock. |
+| Golden Acorn, rare | Gear | 2 | 2 | +1 | Action, 2 energy + 1 Mosshara Power: Double this monster's Boosts. |
+
+*Nocthra*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Candle Rat, common | Monster | 2 | 1 | 2 | Action, sacrifice another: Draw 1 card. |
+| Pawnshop Possum, common | Monster | 3 | 1 | 3 | Action, 1 Nocthra Power: Gain 3 energy. |
+| Jinx Hen, common | Monster | 4 | 1 | 3 | Action, 1 energy + exhaust: Give 1 enemy Weaken 1. |
+| Grave Gopher, common | Monster | 4 | 1 | 3 | Action, 2 energy + exhaust: Return the last monster you lost to your hand. |
+| Leech Lantern, common | Gear | 2 | 1 | +1 | Showdown Action, 2 energy: Give the strongest enemy there Weaken 1 and this monster Boost 1. |
+| Sandman Sheep, uncommon | Monster | 5 | 2 | 5 | Action, 2 energy + exhaust: Pin 1 enemy. |
+| Velvet Vole, uncommon | Monster | 5 | 2 | 4 | Action, 1 energy + sacrifice another: Give this monster Boosts equal to the other one's Power. |
+| Moonlight Séance, uncommon | Trick | 4 | 2 |  | Put the last monster you lost into your dock and Ready it. |
+| Magpie Baron, rare | Monster | 6 | 2 | 5 | Action, 3 energy + 2 Nocthra Power: Trade this monster for 1 enemy. Both go to their new owner's dock. |
+| Eclipse Mask, rare | Gear | 3 | 2 | +2 | Showdown Action, sacrifice another: Give all enemies there Weaken 2. |
+
+*Café*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Travel Mug, uncommon | Gear | 3 |  | +1 | Action, 2 energy + exhaust: Draw 1 card. |
+| Red Panda Barista, rare | Monster | 7 |  | 5 | Action, 2 energy + exhaust: Ready 1 of your other monsters. It can use its Action again this turn. |
+
+- **Colors:** Cindra pays for damage and one big turn, Vitrix for where monsters are and for Shields and answers, Mosshara for growth that takes several turns, Nocthra with its planets and its own monsters. The café's two go with anything and need no Power.
+- **Checked by what they do:** no card changed its color. Firecracker Crab sacrifices, but only itself and for damage, so it's red. Kindling Goat gets Ready to attack, not to reposition. Pawnshop Possum makes energy, but out of a planet, so it's violet.
+- **Together:** Exhaust Actions cost nothing extra for whoever stays on a moon. Red Panda Barista and Double Shot let an Action work twice, Chrono Octopus readies everyone who was exhausted. Watering Wren and Flower Pot make the Boosts that Golden Acorn doubles. Harvest Feast and Blueprints count Actions, from Gear too.
+- **With older cards:** On Recycle monsters (Magma Mole, Hex Hedgehog, Orchard Otter) feed on Actions that cost Power. Sproutlings and Inklings are what Velvet Vole, Candle Rat and Eclipse Mask eat, with Umbra Cat and Midnight Empress watching. Greenhouse Sloth copies a Mushroom Queen.
+- **Balance**, bot against bot with all four centuries: Cindra 51%, Vitrix 49%, Mosshara 49%, Nocthra 51%, the first player wins 56%, 9 rounds. All 42 are within 3.3 points per copy: best Firecracker Crab, Double Shot (+2.4) and Moonlight Séance (+2.2), weakest Harvest Feast (-3.2) and Grave Gopher (-2.8). Bots rarely play Gear with an Action, so those numbers say little.
+- **Not there yet:** flavor text, which no card supports, and own worlds for the 9 rares, which borrow those of older ones.
 
 **The 3rd century** (asked for by wenish) adds 10 more to each planet, 5 commons, 3 uncommons and 2 rares, and all of them have a Power cost. They're stronger for the energy they show, and pay for it with planets. No monster is plain.
 
@@ -289,6 +373,9 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 | Weaken X | -X Power for as long as the monster lives; without Power left it's destroyed | Siphon Bat, Dim the Lights |
 | Pin | Can't move until its owner's next turn is over | Hush |
 | Ready | Can move again this turn; doesn't undo Pin | Second Wind |
+| Action | Click the monster, or who wears the Gear, to pay the price and use it, once per turn | Griddle Gecko, Travel Mug |
+| Exhaust | Part of a price: can't move any more this turn | Slingshot Stoat |
+| Sacrifice | Part of a price: the monster is destroyed first | Candle Rat |
 
 - Ambush, Drift, Warp, Grow, Shell, Formation and Shield are abilities: a monster has them itself or from its Gear. The same one twice doesn't add up, the higher number counts.
 - A new keyword needs a mechanic that at least two cards share, or will. One card's own effect stays text.
@@ -304,7 +391,7 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 | On Attack | as it moves onto a moon with enemies, before anyone can respond | Toaster Golem: 2 damage to the enemy that arrived first. Croissant Ram: Surge 2 |
 | On Capture | it's on a moon as its owner captures it | Storm Jelly: draw 1 card. Fern Stag: Boost 1 |
 | On Trick | each time its owner plays a Trick, before that does anything | Dewdrop, Static Shrimp, Library Kraken |
-| On Recycle | each time its owner plays another card with a Power cost, before that card does anything | Magma Mole, Ember Hyena, Lens Turtle, Orchard Otter, Hex Hedgehog |
+| On Recycle | each time its owner pays Power for another card or its Action, before that does anything | Magma Mole, Ember Hyena, Lens Turtle, Orchard Otter, Hex Hedgehog |
 | On Kill | it's still standing after a clash that destroyed an enemy, once per clash, on either turn | Cinder Boar, Caldera Bull, Solar Rhino |
 | On Death | it's destroyed or its Power is used up, on either turn | Night Owl: draw 1 card. Sproutling, Inkling, Cake Colossus |
 | On Loss | another of its owner's monsters is destroyed | Umbra Cat, Midnight Raccoon |

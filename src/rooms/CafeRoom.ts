@@ -37,6 +37,9 @@ function readAction(data: any): Action | null {
   }
   if (data?.type === "pass") { return { type: "pass" }; }
   if (data?.type === "pick" && isId(data.card)) { return { type: "pick", card: data.card }; }
+  if (data?.type === "activate" && isId(data.monster)) {
+    return { type: "activate", monster: data.monster, gear: data.gear === true, target: isId(data.target) ? data.target : undefined };
+  }
   if (data?.type === "play" && isId(data.card)) {
     return {
       type: "play", card: data.card,
@@ -364,10 +367,10 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     }
     const { chain, ...showdown } = match.showdown ?? { moon: -1, opening: false, done: false, chain: [] as ChainItem[] };
     Object.assign(state.showdown, showdown);
-    // Tricks are only ever added to and taken from the end
+    // Tricks and Actions are only ever added to and taken from the end
     while (state.showdown.chain.length > chain.length) { state.showdown.chain.pop(); }
-    for (const { id, seat, card, monster = -1, moon = -1 } of chain.slice(state.showdown.chain.length)) {
-      state.showdown.chain.push(new ChainState({ id, seat, card, monster, moon }));
+    for (const { id, seat, card, monster = -1, moon = -1, source } of chain.slice(state.showdown.chain.length)) {
+      state.showdown.chain.push(new ChainState({ id, seat, card, monster, moon, source }));
     }
     if (events.length > 0) { this.broadcast("events", events); }
     for (const client of this.clients) { this.sendHand(client); }

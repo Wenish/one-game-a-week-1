@@ -284,6 +284,32 @@ const TRICK_ART: Record<string, (g: Graphics) => void> = {
   },
 };
 
+// 4th century
+Object.assign(TRICK_ART, {
+  "cindra-double": (g) => { // two small cups of espresso, both on fire
+    for (const x of [-40, 40]) {
+      g.moveTo(x, -78).bezierCurveTo(x + 30, -40, x + 26, -12, x, -8).bezierCurveTo(x - 26, -12, x - 30, -36, x, -78).fill(0xff5a3c).ellipse(x, -24, 10, 17).fill(0xffd166);
+      g.roundRect(x + 16, 12, 28, 28, 13).stroke({ width: 7, color: 0xfff3e0 }).poly([x - 32, -6, x + 32, -6, x + 23, 52, x - 23, 52]).fill(0xfff3e0).ellipse(x, -6, 32, 9).fill(0x4a2a1c).ellipse(x, 60, 40, 9).fill(0xffb866);
+    }
+  },
+  "vitrix-prints": (g) => { // a blueprint of a robot, with a pencil
+    g.roundRect(-80, -66, 160, 132, 8).fill(0x2454b0).roundRect(-80, -66, 160, 132, 8).stroke({ width: 5, color: 0x8fd0ff });
+    for (let i = -48; i < 60; i += 24) { g.moveTo(-76, i).lineTo(76, i).moveTo(i, -62).lineTo(i, 62).stroke({ width: 1.5, color: 0x8fd0ff, alpha: 0.4 }); }
+    g.roundRect(-30, -10, 60, 48, 8).roundRect(-22, -48, 44, 32, 8).circle(-9, -32, 5).circle(9, -32, 5).stroke({ width: 5, color: 0xfff3e0 }).moveTo(-34, 0).lineTo(-54, 20).moveTo(34, 0).lineTo(54, 20).stroke({ width: 5, color: 0xfff3e0 });
+    g.poly([30, 70, 74, 8, 88, 18, 44, 80, 26, 86]).fill(0xffd166).poly([30, 70, 44, 80, 26, 86]).fill(0xfff3e0);
+  },
+  "mosshara-feast": (g) => { // a basket full of the harvest
+    for (const [x, y, r, c] of [[-44, -10, 24, 0xd9432c], [-8, -26, 30, 0xff9a3c], [36, -14, 26, 0x9a2f5f], [12, -50, 18, 0xffd166]]) { g.circle(x, y, r).fill(c).circle(x - r * 0.3, y - r * 0.3, r * 0.25).fill({ color: 0xffffff, alpha: 0.5 }).ellipse(x + 6, y - r, 11, 5).fill(0x5fd068); }
+    g.poly([-78, 4, 78, 4, 58, 76, -58, 76]).fill(0xa8743c).roundRect(-84, -4, 168, 18, 8).fill(0xd8a868);
+    for (let x = -54; x <= 54; x += 18) { g.roundRect(x - 3, 16, 6, 56, 3).fill(0x7a5230); }
+  },
+  "nocthra-seance": (g) => { // a ghost rising from a ring of candles under the moon
+    g.circle(46, -56, 28).fill(0xffe2a0).circle(56, -62, 24).fill(0x2a1d4f).ellipse(0, 62, 84, 20).fill(0x432a85).ellipse(0, 62, 60, 12).stroke({ width: 4, color: 0x3de0d0 });
+    g.moveTo(-34, 56).bezierCurveTo(-46, -90, 46, -90, 34, 56).lineTo(16, 42).lineTo(0, 58).lineTo(-16, 42).fill(0xe8dcff).ellipse(-12, -18, 6, 10).fill(0x1a1326).ellipse(12, -18, 6, 10).fill(0x1a1326).ellipse(0, 2, 6, 8).fill(0x1a1326);
+    for (const x of [-72, -48, 48, 72]) { g.roundRect(x - 6, 32, 12, 32, 3).fill(0xfff3e0).ellipse(x, 22, 6, 11).fill(0xffb866); }
+  },
+} satisfies typeof TRICK_ART);
+
 export type CardArt = ReturnType<typeof createCardArt>;
 
 export function createCardArt(app: Application) {
@@ -393,7 +419,46 @@ export function createCardArt(app: Application) {
     // what's below that shares the room down to the edge: keywords as labels, then the text
     const keyword = mix(color, 0xffffff, 0.5);
     const lines: Container[] = [];
-    if (card.type === "monster" && card.abilities) {
+    /** Labels next to each other, as wide as the card at most. */
+    const addRow = (row: Container) => {
+      row.scale.set(Math.min(1, 262 / row.width));
+      const holder = new Container();
+      holder.addChild(row);
+      lines.push(holder);
+    };
+    /** An Action's own price in a lamp-colored label, so it can't be taken for the card's. */
+    const addPrice = (row: Container, from: number) => {
+      const { action } = card;
+      const parts = new Container();
+      let x = 16;
+      const word = (text: string, fill: number) => {
+        const node = label(text, 25, { fontWeight: "900", fill });
+        node.anchor.set(0, 0.5);
+        node.position.set(x, 22);
+        parts.addChild(node);
+        x += node.width + 9;
+      };
+      word(action.showdown ? "Showdown Action" : "Action", COLORS.lamp);
+      if (action.cost) {
+        const cost = label(String(action.cost), 25, { fontWeight: "900", fill: 0x2a1a20 });
+        cost.anchor.set(0.5);
+        cost.position.set(x + 16, 22);
+        parts.addChild(new Graphics().circle(x + 16, 22, 17).fill(COLORS.lamp), cost);
+        x += 41;
+      }
+      for (const [planet, count] of recycled(action)) {
+        for (let i = 0; i < count; i++) {
+          parts.addChild(new Graphics().circle(x + 14, 22, 14).fill(PLANETS[planet].color).stroke({ width: 2.5, color: mix(PLANETS[planet].color, 0xffffff, 0.6) }).circle(x + 9, 17, 4.5).fill({ color: 0xffffff, alpha: 0.7 }));
+          x += 36;
+        }
+      }
+      if (action.exhaust) { word("Exhaust", COLORS.text); }
+      if (action.sacrifice) { word(action.sacrifice === "self" ? "Sacrifice this" : "Sacrifice another", COLORS.text); }
+      parts.addChildAt(new Graphics().roundRect(0, 0, x + 7, 44, 16).fill(0x3a2a20).stroke({ width: 3, color: COLORS.lamp }), 0);
+      parts.x = from;
+      row.addChild(parts);
+    };
+    if ((card.type === "monster" || card.action) && card.abilities) {
       const row = new Container();
       let x = 0;
       for (const [ability, value] of abilitiesOf(card)) {
@@ -404,10 +469,17 @@ export function createCardArt(app: Application) {
         row.addChild(new Graphics().roundRect(x, 0, width, 44, 16).fill(mix(color, COLORS.panel, 0.55)).stroke({ width: 3, color: keyword }), text);
         x += width + 8;
       }
-      row.scale.set(Math.min(1, 262 / row.width));
-      const holder = new Container();
-      holder.addChild(row);
-      lines.push(holder);
+      if (card.action) { addPrice(row, x); }
+      addRow(row);
+    } else if (card.action) {
+      const row = new Container();
+      addPrice(row, 0);
+      addRow(row);
+    }
+    if (card.action) {
+      lines.push(label(effectText(card.action.effect, (name) => term(name.replace(" ", "\u00a0"))), 22, {
+        fontWeight: "600", padding: 6, align: "center", wordWrap: true, wordWrapWidth: 256, lineHeight: 25, tagStyles: termTags(keyword),
+      }));
     }
     if (card.trigger) {
       // Always the same two parts: when it happens, then what happens

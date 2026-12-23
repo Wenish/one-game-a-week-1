@@ -1,7 +1,7 @@
 import { CARDS, totalCost } from "./cards.js";
 import { CHANNEL, HOLD_CAP, MOONS } from "./constants.js";
 import {
-  DOCK, act, activeSeat, at, clash, finishTurn, flippedOf, movesLeft, other, abilityOf, passThrough, powerOf, whyNot, whyNotCard,
+  DOCK, act, activeSeat, at, clash, finishTurn, flippedOf, movesLeft, other, abilityOf, passThrough, powerOf, usesOf, whyNot, whyNotCard,
   type Action, type HandCard, type Match,
 } from "./rules.js";
 
@@ -77,6 +77,18 @@ function plans(match: Match, seat: number): Action[][] {
     for (const m of ready) { result.push([{ type: "move", monster: m.id, to: moon }]); }
     for (let n = 2; n <= ready.length; n++) {
       result.push(ready.slice(0, n).map((m) => ({ type: "move", monster: m.id, to: moon })));
+    }
+  }
+  for (const m of match.monsters) for (const gear of [false, true]) for (const use of usesOf(match, seat, m, gear)) {
+    result.push([use]);
+    // some only pay off with what comes after them
+    const { effect } = CARDS[gear ? m.gear : m.card].action;
+    if (effect.includes("{ready}")) {
+      for (const friend of match.monsters.filter((o) => o.owner === seat)) {
+        for (let to = 0; to < MOONS; to++) { result.push([use, { type: "move", monster: friend.id, to }]); }
+      }
+    } else if (effect.startsWith("Gain")) {
+      for (const { id, card } of match.sides[seat].hand) { if (CARDS[card].aim === "table") { result.push([use, { type: "play", card: id }]); } }
     }
   }
   const star = match.sides[seat].hand.find(({ card }) => card === "vitrix-star");

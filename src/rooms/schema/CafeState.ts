@@ -15,6 +15,8 @@ export const MonsterState = schema({
   tired: t.boolean(),
   used: t.uint8(),
   pinned: t.boolean(),
+  acts: t.uint8().default(0),
+  gearActs: t.uint8().default(0),
 }, "MonsterState");
 export type MonsterState = SchemaType<typeof MonsterState>;
 
@@ -32,6 +34,8 @@ export const ChainState = schema({
   /** What it's aimed at, or -1. */
   monster: t.int32().default(-1),
   moon: t.int8().default(-1),
+  /** Who uses it, when it's an Action. -1 for Tricks. */
+  source: t.int32().default(-1),
 }, "ChainState");
 export type ChainState = SchemaType<typeof ChainState>;
 

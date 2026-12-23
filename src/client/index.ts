@@ -3,16 +3,17 @@ import { Container, Graphics, Point, Rectangle, Sprite, type Text } from "pixi.j
 import type { default as server } from "../app.config.js";
 import type { CafeState } from "../rooms/schema/CafeState.js";
 import type { LobbyState } from "../rooms/schema/LobbyState.js";
-import { CARDS, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, abilitiesOf, keywordTerm, type PlanetId } from "../shared/cards.js";
+import { CARDS, KEYWORDS, actionPrice, effectText, PLANETS, PLANET_IDS, TRIGGERS, abilitiesOf, keywordTerm, type PlanetId } from "../shared/cards.js";
 import { MOONS } from "../shared/constants.js";
 import {
-  DOCK, at, movesLeft, powerOf, totalPower, activeSeat, whyNot, whyNotCard,
+  DOCK, at, movesLeft, powerOf, totalPower, activeSeat, actionOf, usesOf, whyNot, whyNotCard, whyNotUse,
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
 import { STAMPS, isCard, type BoosterKind, type OwnProfile, type Reward } from "../shared/collection.js";
 import { readWare } from "../shared/grading.js";
 import { GUEST_NAMES } from "../shared/lobby.js";
 import { createAccount } from "./account.js";
+import { createActionPanel } from "./actions.js";
 import { createBooster } from "./booster.js";
 import { CARD_HEIGHT, CARD_WIDTH, createCardArt, type CardView } from "./cardArt.js";
 import { createChat } from "./chat.js";
@@ -155,6 +156,10 @@ async function main() {
   let touch = matchMedia("(pointer: coarse)").matches;
   /** A finger that is down but not dragging yet, and where it landed (or slid onto another card). */
   let press: Point | null = null;
+  /** The monster whose Actions are open beside it, or, once `aiming`, whose target is being picked. */
+  let acting: { monster: number; gear: boolean; aiming: boolean } | null = null;
+  /** The monster a press began on, which is a click if it ends there. */
+  let clicked: { monster: number; x: number; y: number; time: number } | null = null;
   let lastPhase = "", lastTurn = -1;
   let time = 0;
   let dirty = false;
@@ -169,7 +174,7 @@ async function main() {
   const pendingMoves = new Map<number, { to: number; from: number; until: number }>();
   const floaters: Floater[] = [];
   /** `jolt` is 1 just after taking damage: the number jumps. */
-  const powers = new Map<number, { root: Container; text: Text; note: Text; jolt: number }>();
+  const powers = new Map<number, { root: Container; text: Text; note: Text; bolt: Graphics; jolt: number }>();
   const moonLabels = Array.from({ length: MOONS }, () => {
     const root = new Container({ visible: false });
     const back = new Graphics();
@@ -245,6 +250,15 @@ async function main() {
   function leaveTable() { const old = room; backToMenu(); old?.leave(); }
   const choice = createChoice(art, (card) => {
     send({ type: "pick", card });
+  });
+  const actionPanel = createActionPanel((gear) => {
+    const { monster } = acting;
+    const m = match.monsters.find((m) => m.id === monster);
+    acting = null;
+    dirty = true;
+    if (!m) { return; }
+    if (actionOf(m, gear).action.aim === "table") { send({ type: "activate", monster, gear }); } else { acting = { monster, gear, aiming: true }; }
+    hovered = {};
   });
   const deckView = createDeckView(art, {
     save: (cards) => floor?.send("deck", { cards }),
@@ -335,7 +349,7 @@ async function main() {
   scene.lobby.furnish(art);
   const showdownPanel = createShowdownPanel(tooltip, art);
   hud.root.addChildAt(showdownPanel.root, 0);
-  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, played.root, preview, terms, menu.root, deckView.root, grading.root, booster.root, over);
+  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, played.root, preview, terms, actionPanel.root, menu.root, deckView.root, grading.root, booster.root, over);
   app.stage.addChild(lines, ui, aim);
 
   function layout() {
@@ -516,6 +530,7 @@ async function main() {
     deckView.hide();
     hud.setReward("");
     drag = null;
+    acting = null;
     clashing = -1;
     verdict = null;
     lastPhase = "";
@@ -708,7 +723,8 @@ async function main() {
     lastPhase = state.phase;
     lastTurn = state.turn;
 
-    const options = canAct() ? choices() : { cards: false, moves: false };
+    updateActing();
+    const options = canAct() ? choices() : { cards: false, moves: false, uses: false };
     hud.update(match, {
       seat, names: [...state.sides].map((side) => side.name), seconds: state.seconds, phase: state.phase,
       connected: [...state.sides].map((side) => side.connected), hands: [...state.sides].map((side) => side.hand),
@@ -722,22 +738,41 @@ async function main() {
     syncLabels();
   }
 
+  const usesOfBoth = (m: Monster) => [false, true].flatMap((gear) => usesOf(match, seat, m, gear));
+  const acts = (m: Monster) => actionOf(m) !== null || actionOf(m, true) !== null;
+
+  /** Keeps the open Actions up to date, and closes them when they make no sense any more. */
+  function updateActing() {
+    const m = acting && match.monsters.find((m) => m.id === acting.monster);
+    if (!m || m.owner !== seat || choosing() || lastPhase === "finisher" || lastPhase === "over"
+      || (acting.aiming && (!canAct() || usesOf(match, seat, m, acting.gear).length === 0))) { acting = null; return; }
+    actionPanel.show([false, true].filter((gear) => actionOf(m, gear)).map((gear) => {
+      const { id, action } = actionOf(m, gear);
+      const problem = !canAct() ? waitReason() : whyNotUse(match, seat, m, gear) ?? (usesOf(match, seat, m, gear).length > 0 ? null
+        : action.aim === "table" ? whyNot(match, seat, { type: "activate", monster: m.id, gear }) : "There's no target for it right now");
+      return { gear, id, problem };
+    }));
+  }
+
   function choices() {
     const moves = match.monsters.some((m) => m.zone === DOCK && movable(m));
     const cards = hand.some((c) => !pendingCards.has(c.id) && playable(c));
-    return { cards, moves };
+    return { cards, moves, uses: match.monsters.some((m) => usesOfBoth(m).length > 0) };
   }
 
   /** One short line about what to do next. */
-  function advise({ cards, moves }: { cards: boolean; moves: boolean }): string {
+  function advise({ cards, moves, uses }: { cards: boolean; moves: boolean; uses: boolean }): string {
     if (watching) { return room.state.phase === "playing" ? `${nameOf(activeSeat(match))}'s move` : ""; }
     if (!canAct() || choosing()) { return ""; }
+    if (acting?.aiming) { return "Pick a target for the Action"; }
     if (match.showdown) {
       if (moves) { return "Drag in more monsters, or pass"; }
+      if (uses) { return "Click a monster for its Action, or pass"; }
       return cards ? "Play a Showdown Trick, or pass" : "No Trick to play. Pass";
     }
     if (moves) { return "Drag a glowing monster to a moon"; }
     if (cards) { return "Drag a card onto the table"; }
+    if (uses) { return "Click a monster to use its Action"; }
     return "Nothing left to do. End your turn";
   }
 
@@ -827,9 +862,12 @@ async function main() {
     if (event.type === "showdown") {
       hud.say("Showdown!", COLORS.lamp);
     } else if (event.type === "resolve") {
-      const where = event.monster !== undefined ? scene.pieceOnScreen(event.monster, 2) : scene.moonOnScreen(event.moon ?? match.showdown?.moon ?? 0);
+      const about = event.monster ?? (event.source !== -1 ? event.source : undefined);
+      const where = about !== undefined ? scene.pieceOnScreen(about, 2) : scene.moonOnScreen(event.moon ?? match.showdown?.moon ?? 0);
       float(CARDS[event.card].name, where, sideColor(event.seat === seat), 26);
       if (event.fizzled) { hud.refuse(`${CARDS[event.card].name} lost its target`); }
+    } else if (event.type === "activate") {
+      float("Action", scene.pieceOnScreen(event.monster, 1.6), COLORS.lamp, 24);
     } else if (event.type === "clash") {
       clashing = event.moon;
       scene.lunge(match, event.moon);
@@ -870,7 +908,10 @@ async function main() {
     // last, so it's in front of the monsters that reacted to it
     for (const event of events) {
       if (event.type === "resolve" && theirs(event.seat)) {
-        show(event, event.fizzled ? "Lost its target" : `${nameOf(event.seat)}'s Trick`);
+        const action = event.source !== -1;
+        show(action ? { ...event, monster: event.monster ?? event.source } : event, event.fizzled ? "Lost its target" : `${nameOf(event.seat)}'s ${action ? "Action" : "Trick"}`);
+      } else if (event.type === "activate" && theirs(event.seat) && !event.waits) {
+        show({ ...event, monster: event.target ?? event.monster }, `${nameOf(event.seat)}'s Action`);
       } else if (event.type === "play" && theirs(event.seat) && !match.showdown) { // the chain shows the others
         show(event, `${nameOf(event.seat)} plays`);
       }
@@ -914,14 +955,22 @@ async function main() {
         text.anchor.set(0.5);
         note.anchor.set(0.5);
         note.position.y = -24;
-        root.addChild(text, note);
+        const bolt = new Graphics({ x: 30, y: -6 });
+        root.addChild(text, note, bolt);
         labels.addChild(root);
-        entry = { root, text, note, jolt: 0 };
+        entry = { root, text, note, bolt, jolt: 0 };
         powers.set(m.id, entry);
       }
       const power = powerOf(match, m);
       entry.text.text = String(power - m.damage);
       entry.text.style.fill = m.damage > 0 ? COLORS.danger : power > CARDS[m.card].power ? 0xa8f0a0 : power < CARDS[m.card].power ? 0xd3b0ff : COLORS.text;
+      // a spark for who has an Action, lit while it can be used
+      entry.bolt.visible = acts(m);
+      if (entry.bolt.visible) {
+        const lit = m.owner === seat && canAct() && usesOfBoth(m).length > 0;
+        entry.bolt.clear().circle(0, 0, 12).fill(lit ? COLORS.lamp : COLORS.panel).stroke({ width: 2, color: lit ? COLORS.text : COLORS.line })
+          .poly([2, -9, -6, 2, -1, 2, -2, 9, 6, -2, 1, -2]).fill(lit ? 0x2a1a20 : COLORS.muted);
+      }
       entry.note.text = m.pinned ? "pinned" : m.tired ? "zzz" : "";
     }
     match.moons.forEach((moon, i) => {
@@ -942,6 +991,7 @@ async function main() {
   function describe(m: Monster): string {
     const notes: string[] = [];
     if (m.gear) { notes.push(`Wears ${CARDS[m.gear].name}: +${CARDS[m.gear].power} Power`); }
+    if (actionOf(m, true)) { const { action } = actionOf(m, true); notes.push(`Its Action (${actionPrice(action)}): ${effectText(action.effect)}`); }
     if (m.grown) { notes.push(`Grow: +${m.grown} so far`); }
     if (m.bonus) { notes.push(m.bonus > 0 ? `Boost: +${m.bonus}` : `Weaken: ${m.bonus}`); }
     if (m.surge) { notes.push(`Surge: +${m.surge} this turn`); }
@@ -953,7 +1003,7 @@ async function main() {
     }
     if (m.pinned) { notes.push("Pinned: can't move on its next turn"); }
     else if (m.owner === seat && match.turn === seat && !match.showdown) {
-      notes.push(m.tired ? "Just arrived. Ready next turn" : movesLeft(m) > 0 ? "Ready to move" : "Already moved");
+      notes.push(m.tired ? "Resting. Ready next turn" : movesLeft(m) > 0 ? "Ready to move" : "Already moved");
     }
     return notes.join("\n");
   }
@@ -986,7 +1036,7 @@ async function main() {
     if (!match || deckView.isOpen()) { return; }
     if (e.pointerType === "touch") { return slide(); }
     touch = false;
-    if (!drag && match) { hovered = pick(); }
+    if (!drag && match && !(acting && !acting.aiming)) { hovered = pick(); }
   });
   /** A held finger reads cards: sideways goes to the next card, up picks it up. */
   function slide() {
@@ -1018,7 +1068,19 @@ async function main() {
       if (target) { goTo(target); } else { leading = true; lead(); }
       return;
     }
+    if (acting?.aiming) {
+      const user = match.monsters.find((m) => m.id === acting.monster);
+      const uses = user ? usesOf(match, seat, user, acting.gear) : [];
+      const target = monsterUnder(pointer, (id) => uses.some((use) => use.target === id));
+      const use = target !== undefined && uses.find((use) => use.target === target);
+      acting = null;
+      dirty = true;
+      if (use) { send(use); }
+      return;
+    }
+    acting = null;
     hovered = pick();
+    clicked = hovered.monster === undefined ? null : { monster: hovered.monster, x: pointer.x, y: pointer.y, time };
     if (touch && (hovered.card || hovered.monster !== undefined)) { press = pointer.clone(); return; }
     startDrag();
   });
@@ -1035,7 +1097,10 @@ async function main() {
       if (!m || m.owner !== seat) { return; }
       const reason = whyNot(match, seat, { type: "move", monster: m.id, to: match.showdown?.moon ?? (m.zone === DOCK ? 0 : DOCK) });
       // a full left moon is no reason to refuse picking the monster up
-      if (reason && (!canAct() || match.showdown || movesLeft(m) === 0)) { return hud.refuse(reason); }
+      if (reason && (!canAct() || match.showdown || movesLeft(m) === 0)) {
+        if (!acts(m)) { hud.refuse(reason); } // a click opens its Actions, which say what's possible
+        return;
+      }
       drag = { kind: "monster", id: m.id };
     }
   }
@@ -1063,6 +1128,14 @@ async function main() {
     if (!e.isPrimary) { return; }
     drop();
     letGo();
+    const start = clicked;
+    clicked = null;
+    const m = start && match?.monsters.find((m) => m.id === start.monster);
+    // holding a finger on it only reads it
+    if (!m || watching || m.owner !== seat || !acts(m) || Math.hypot(pointer.x - start.x, pointer.y - start.y) > 12 || (touch && time - start.time > 0.6)) { return; }
+    acting = { monster: m.id, gear: false, aiming: false };
+    if (!touch) { hovered = { monster: m.id }; }
+    dirty = true;
   };
   const letGo = () => {
     press = null;
@@ -1098,6 +1171,7 @@ async function main() {
     if (loading.isOpen()) { return; }
     if (e.code === "Escape") {
       if (watching) { return leaveTable(); }
+      if (acting) { acting = null; dirty = true; return; }
       if (grading.isOpen()) { return grading.press(); }
       if (menu.ordering() && !covered()) { return menu.showFloor(); }
       account.close();
@@ -1123,7 +1197,8 @@ async function main() {
       if (p) { aim.ellipse(p.x, p.y, radius * scale, radius * 0.66 * scale).stroke({ width: 4 * scale, color, alpha: 0.75 + 0.25 * Math.sin(time * 5) }); }
     };
     ring(scene.moonOnScreen(match.showdown.moon), 128, COLORS.lamp);
-    for (const { seat: owner, monster, moon } of match.showdown.chain) {
+    for (const { seat: owner, monster: target, moon, source } of match.showdown.chain) {
+      const monster = target >= 0 ? target : source;
       ring(monster >= 0 ? scene.pieceOnScreen(monster, 0.3) : scene.moonOnScreen(moon >= 0 ? moon : match.showdown.moon), monster >= 0 ? 46 : 112, sideColor(owner === seat));
     }
   }
@@ -1149,11 +1224,18 @@ async function main() {
     aim.clear();
     drawShowdown();
     drawCause();
-    if (!drag || !match) { return; }
+    if (!match || (!drag && !acting?.aiming)) { return; }
     const scale = ui.scale.x;
     const mark = (p: Point | null, radius: number, on: boolean) => {
       if (p) { aim.ellipse(p.x, p.y, radius * scale, radius * 0.66 * scale).stroke({ width: (on ? 5 : 3) * scale, color: on ? COLORS.lamp : COLORS.text, alpha: on ? 1 : 0.45 }); }
     };
+    if (!drag) {
+      const user = match.monsters.find((m) => m.id === acting.monster);
+      const uses = user ? usesOf(match, seat, user, acting.gear) : [];
+      const over = monsterUnder(pointer, (id) => uses.some(({ target }) => target === id));
+      for (const { target } of uses) { mark(scene.pieceOnScreen(target, 0.3), 42, target === over); }
+      return;
+    }
     if (drag.kind === "monster") {
       const over = scene.zoneAt(pointer);
       const { id } = drag;
@@ -1235,7 +1317,7 @@ async function main() {
   function placeTerms(id: string | null, left: number, right: number, bottom: number, note = "") {
     const card = id !== null && CARDS[id];
     const text = [note, card ? explainText(card) : ""].filter(Boolean).join("\n");
-    terms.visible = text !== "";
+    terms.visible = text !== "" && !actionPanel.root.visible; // the panel needs the room
     if (!terms.visible) { return; }
     if (termsText.text !== text) {
       termsText.text = text;
@@ -1342,6 +1424,9 @@ async function main() {
     const ware = scene.lobby.wareUnder(walking() && !touch ? pointer : null);
     app.stage.cursor = ware || (walking() && scene.lobby.eyeUnder(pointer) !== -1) ? "pointer" : drag ? "grabbing" : watching ? "default" : hovered.card || hovered.monster !== undefined ? "grab" : "default";
 
+    const user = acting && !acting.aiming && match ? scene.pieceOnScreen(acting.monster, 0.6) : null;
+    actionPanel.root.visible = user !== null;
+    if (user) { actionPanel.place(ui.toLocal(user), size); }
     if (match) {
       const quiet = lastPhase === "finisher" || lastPhase === "over";
       for (const [id, entry] of powers) {

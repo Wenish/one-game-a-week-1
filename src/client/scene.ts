@@ -355,7 +355,7 @@ export async function createScene() {
         const ready = movable(m);
         piece.base.material = ready ? paint(COLORS.lamp, 1.5) : paint(sideColor(m.owner === seat), 0.45);
         if (m.gear && !piece.gear) {
-          piece.gear = build([["ring", PLANETS[CARDS[m.gear].planet].color, [0, 0.06, 0], [0.38, 0.4, 0.38], undefined, 1.4]]).children[0] as Mesh3D;
+          piece.gear = build([["ring", colorOf(CARDS[m.gear]), [0, 0.06, 0], [0.38, 0.4, 0.38], undefined, 1.4]]).children[0] as Mesh3D;
           piece.node.addChild(piece.gear);
         }
         if (m.shielded && !piece.bubble) {

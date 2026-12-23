@@ -3,7 +3,7 @@ import { nextAction } from "../src/shared/bot.js";
 import { CARDS, CENTURIES, KEYWORDS, PLANET_IDS, TRIGGERS, abilitiesOf, effectText, explain, keywordsOn, type Keyword, type PlanetId } from "../src/shared/cards.js";
 import { DECK_MAX, autoEnergy, buildDeck, starterDeck } from "../src/shared/collection.js";
 import { PLANET_PILE } from "../src/shared/constants.js";
-import { DOCK, act, activeSeat, clash, createMatch, finishTurn, flippedOf, glowing, movesLeft, passThrough, powerOf, startTurn, whyNot, whyNotPay, type Match, type Side } from "../src/shared/rules.js";
+import { DOCK, act, activeSeat, clash, createMatch, finishTurn, flippedOf, glowing, movesLeft, passThrough, powerOf, startTurn, usesOf, whyNot, whyNotPay, type Match, type Side } from "../src/shared/rules.js";
 
 /** A match on seat 0's turn with plenty of energy and empty hands. */
 function table(): Match {
@@ -17,7 +17,7 @@ function table(): Match {
 function put(match: Match, owner: number, card: string, zone: number, extra = {}) {
   const id = match.nextId++;
   match.monsters.push({
-    id, owner, card, zone, order: id, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false, ...extra,
+    id, owner, card, zone, order: id, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0, ...extra,
   });
   return id;
 }
@@ -55,10 +55,11 @@ describe("rules", () => {
     for (const card of Object.values(CARDS)) { assert.ok(CENTURIES.some(({ id }) => id === card.century), card.id); }
   });
 
-  it("has 5 commons, 3 uncommons and 2 rares per planet in the 2nd and the 3rd century", () => {
-    for (const century of [2, 3]) {
+  it("has 5 commons, 3 uncommons and 2 rares per planet from the 2nd century on", () => {
+    for (const century of [2, 3, 4]) {
       const fresh = Object.values(CARDS).filter((card) => card.century === century && card.type !== "energy");
-      assert.strictEqual(fresh.length, 40);
+      assert.deepStrictEqual(fresh.filter((card) => !card.planet).map(({ rarity }) => rarity), century === 4 ? ["uncommon", "rare"] : []);
+      assert.strictEqual(fresh.filter((card) => card.planet).length, 40);
       for (const planet of PLANET_IDS) {
         const count = (rarity: string) => fresh.filter((card) => card.planet === planet && card.rarity === rarity).length;
         assert.deepStrictEqual([count("common"), count("uncommon"), count("rare")], [5, 3, 2], planet);
@@ -67,7 +68,7 @@ describe("rules", () => {
     for (const { name, century, type, cost, planet, recycle } of Object.values(CARDS)) {
       if (type === "energy") { continue; }
       if (recycle) { assert.deepStrictEqual(Object.keys(recycle), [planet], name); }
-      assert.ok(cost > 0 && (century < 3 || recycle[planet] > 0), name);
+      assert.ok(cost > 0 && (century < 3 || !planet || recycle[planet] > 0), name);
     }
   });
 
@@ -167,7 +168,8 @@ describe("rules", () => {
     for (const card of Object.values(CARDS).filter(({ type }) => type !== "energy")) {
       assert.strictEqual(!!card.trigger, card.effect !== "", card.name);
       if (card.effect) { assert.match(effectText(card.effect), /^[A-Z][^{}]*\.$/, card.name); }
-      assert.ok(card.trigger || abilitiesOf(card).length, card.name);
+      if (card.action) { assert.match(effectText(card.action.effect), /^[A-Z][^{}]*\.$/, card.name); }
+      assert.ok(card.trigger || card.action || abilitiesOf(card).length, card.name);
       for (const [keyword, value] of keywordsOn(card)) {
         assert.ok(KEYWORDS[keyword], `${card.name}: ${keyword}`);
         assert.ok(value > 0, card.name);
@@ -785,6 +787,140 @@ describe("rules", () => {
     play(match, "nocthra-eclipse");
     assert.deepStrictEqual(match.monsters.filter((m) => m.owner === 1).length, 1);
     assert.ok(find(match, empress) && !find(match, moose));
+  });
+
+  const use = (match: Match, monster: number, target?: number, gear = false) => {
+    const action = { type: "activate" as const, monster, target, gear };
+    assert.strictEqual(whyNot(match, activeSeat(match), action), null, CARDS[find(match, monster)[gear ? "gear" : "card"]].name);
+    return act(match, activeSeat(match), action);
+  };
+  const cannot = (match: Match, monster: number, target?: number, gear = false) => whyNot(match, activeSeat(match), { type: "activate", monster, target, gear });
+
+  it("gives every 4th century monster and Gear an Action with a price, that does something", () => {
+    for (const card of Object.values(CARDS)) {
+      if (card.century === 4 && ["monster", "gear"].includes(card.type)) { assert.ok(card.action, card.name); }
+      if (!card.action) { continue; }
+      const { cost, recycle, exhaust, sacrifice, aim, showdown } = card.action;
+      assert.ok(cost || recycle || exhaust || sacrifice, `${card.name} is free`);
+      assert.strictEqual(sacrifice === "other", sacrifice !== undefined && aim === "other", card.name);
+      if (recycle) { assert.deepStrictEqual(Object.keys(recycle), [card.planet], card.name); }
+      // somewhere on a table like this it can be used
+      const match = rich(card.planet ?? "cindra");
+      const tired = card.id === "cindra-goat" || card.id === "vitrix-octopus";
+      const self = put(match, 0, card.type === "gear" ? "cindra-m2" : card.id, 0, { gear: card.type === "gear" ? card.id : "", bonus: 1, tired: card.id === "cindra-goat" });
+      put(match, 0, "cindra-m1", 0, { tired });
+      put(match, 1, "nocthra-m1", showdown ? 0 : 1);
+      match.sides[0].deck = ["cindra-m1", "cindra-m1"];
+      match.sides[0].lost = "cindra-m1";
+      if (showdown) { match.showdown = { moon: 0, focus: 0, priority: 0, passes: 0, opening: true, done: false, chain: card.id === "vitrix-narwhal" ? [{ id: 0, seat: 1, card: "nocthra-dim", monster: self, source: -1 }] : [] }; }
+      const uses = usesOf(match, 0, find(match, self), card.type === "gear");
+      assert.ok(uses.length > 0, `${card.name} can't be used`);
+      const before = JSON.stringify({ ...match, showdown: null });
+      act(match, 0, uses[0]);
+      if (showdown) { act(match, 1, { type: "pass" }); assert.strictEqual(match.showdown?.chain.length ?? 0, 0); }
+      assert.notStrictEqual(JSON.stringify({ ...match, showdown: null }), before, card.name);
+      assert.ok(match.sides[0].energy === 20 - cost + (card.id === "nocthra-possum" ? 3 : 0), card.name);
+      assert.strictEqual(match.sides[0].pile.length, recycle?.[card.planet] ?? 0, card.name);
+    }
+  });
+
+  it("takes an Action's whole price, once per turn, from the turn it's played", () => {
+    const match = rich("cindra");
+    play(match, "cindra-gecko");
+    const gecko = match.monsters.at(-1).id, enemy = put(match, 1, "nocthra-m6", 0);
+    assert.match(cannot(match, enemy, gecko), /isn't your/);
+    assert.match(cannot(match, gecko), /enemy/);
+    assert.match(cannot(match, gecko, gecko), /enemy/);
+    use(match, gecko, enemy);
+    assert.strictEqual(find(match, enemy).damage, 1);
+    assert.match(cannot(match, gecko, enemy), /Already used/);
+    finishTurn(match); startTurn(match); finishTurn(match); startTurn(match);
+    match.sides[0].energy = 0;
+    assert.match(cannot(match, gecko, enemy), /Not enough energy/);
+    match.sides[0].energy = 20;
+    const mole = put(match, 0, "cindra-mole", DOCK), hydra = put(match, 0, "cindra-hydra", DOCK);
+    for (let i = 0; i < 3; i++) { use(match, hydra, enemy); }
+    assert.match(cannot(match, hydra, enemy), /Already used/);
+    assert.deepStrictEqual([find(match, enemy).damage, power(match, mole), match.sides[0].pile.length], [6, 10, 3], "On Recycle works with Actions");
+    play(match, "cindra-double", { monster: hydra });
+    use(match, hydra, enemy);
+    assert.strictEqual(find(match, enemy).damage, 8);
+
+    put(match, 1, "nocthra-m1", 0);
+    fund(match.sides[0], "vitrix");
+    match.sides[0].pile = [...Array(PLANET_PILE).keys()];
+    const octopus = put(match, 0, "vitrix-octopus", DOCK);
+    find(match, mole).used = 1;
+    assert.match(cannot(match, octopus), /1 Vitrix/);
+  });
+
+  it("exhausts who could still move, and only them", () => {
+    const match = rich("nocthra");
+    play(match, "nocthra-hen");
+    const hen = match.monsters.at(-1).id, enemy = put(match, 1, "nocthra-m6", 0);
+    assert.match(cannot(match, hen, enemy), /able to move/, "it just arrived");
+    ready(find(match, hen));
+    use(match, hen, enemy);
+    assert.deepStrictEqual([movesLeft(find(match, hen)), find(match, enemy).bonus], [0, -1]);
+    const barista = put(match, 0, "cafe-barista", DOCK);
+    use(match, barista, hen);
+    assert.strictEqual(movesLeft(find(match, hen)), 1);
+    use(match, hen, enemy);
+    assert.strictEqual(find(match, enemy).bonus, -2);
+    const wearer = put(match, 0, "nocthra-m2", DOCK, { gear: "cafe-mug", pinned: true });
+    match.sides[0].deck = ["cindra-m1"];
+    assert.match(cannot(match, wearer, undefined, true), /able to move/);
+    find(match, wearer).pinned = false;
+    use(match, wearer, undefined, true);
+    assert.strictEqual(match.sides[0].hand.length, 1);
+    assert.match(cannot(match, wearer), /no Action/);
+  });
+
+  it("sacrifices first, and then does what was paid for", () => {
+    const match = rich("nocthra");
+    const vole = put(match, 0, "nocthra-vole", DOCK), slime = put(match, 0, "nocthra-slime", DOCK, { bonus: 3 }), cat = put(match, 0, "nocthra-cat", DOCK);
+    assert.match(cannot(match, vole, vole), /another/);
+    use(match, vole, slime);
+    assert.deepStrictEqual([find(match, vole).bonus, find(match, slime), find(match, cat).bonus], [5, undefined, 1]);
+    assert.ok(match.monsters.some((m) => m.card === "nocthra-m1"), "On Death works");
+    const magpie = put(match, 0, "nocthra-magpie", 0), titan = put(match, 1, "mosshara-m6", 1);
+    use(match, magpie, titan);
+    assert.deepStrictEqual([find(match, magpie), find(match, titan)].map((m) => [m.owner, m.zone]), [[1, DOCK], [0, DOCK]]);
+    const crab = put(match, 0, "cindra-crab", DOCK), front = put(match, 1, "nocthra-m1", 0);
+    use(match, crab, front);
+    assert.deepStrictEqual([find(match, crab), find(match, front)], [undefined, undefined]);
+  });
+
+  it("puts Actions on the chain in a showdown, where they can be answered", () => {
+    const match = rich("cindra");
+    fund(match.sides[1], "vitrix");
+    const attacker = put(match, 0, "cindra-wombat", DOCK), pinger = put(match, 0, "cindra-gecko", DOCK, { gear: "cindra-skillet" });
+    const hermit = put(match, 1, "vitrix-hermit", 0), narwhal = put(match, 1, "vitrix-narwhal", DOCK);
+    act(match, 0, { type: "move", monster: attacker, to: 0 });
+    assert.match(cannot(match, pinger, hermit), /Showdown Actions/);
+    assert.match(cannot(match, pinger, hermit, true), /on its moon/);
+    use(match, attacker);
+    assert.deepStrictEqual([match.showdown.chain.length, power(match, attacker), activeSeat(match)], [1, 3, 1]);
+    assert.match(whyNot(match, 1, { type: "play", card: give(match, 1, "vitrix-null") }), /answer an enemy Trick/);
+    use(match, narwhal);
+    act(match, 0, { type: "pass" });
+    assert.deepStrictEqual([match.showdown.chain.length, power(match, attacker), match.sides[0].energy], [0, 3, 18], "stopped, but paid for");
+    use(match, hermit, attacker);
+    act(match, 0, { type: "pass" });
+    assert.deepStrictEqual([find(match, attacker).zone, match.showdown], [DOCK, null]);
+  });
+
+  it("moves with Actions: across the moons into an attack, and home again", () => {
+    const match = rich("vitrix");
+    const penguin = put(match, 0, "vitrix-penguin", DOCK), minnow = put(match, 0, "vitrix-m2", 0, { used: 1, gear: "vitrix-skates" });
+    const enemy = put(match, 1, "nocthra-m1", 1);
+    assert.match(cannot(match, penguin, penguin), /on a moon/);
+    use(match, penguin, minnow);
+    assert.strictEqual(match.showdown.moon, 1);
+    passThrough(match);
+    assert.deepStrictEqual([find(match, enemy), find(match, minnow).zone], [undefined, 1]);
+    use(match, minnow, undefined, true);
+    assert.deepStrictEqual([find(match, minnow).zone, movesLeft(find(match, minnow))], [DOCK, 2]);
   });
 
   it("gives the 1-cost monsters small effects of their planet", () => {

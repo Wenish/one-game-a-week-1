@@ -73,7 +73,7 @@ describe("CafeRoom", () => {
     const { room, clients } = await seatTwo();
     const { match } = room;
     const { turn } = match;
-    const monster = { zone: -1, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false };
+    const monster = { zone: -1, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0 };
     match.monsters.push(
       { ...monster, id: 901, owner: turn, card: "cindra-m4", order: 901 },
       { ...monster, id: 902, owner: 1 - turn, card: "nocthra-m1", order: 902, zone: 0, bonus: 2 },
@@ -98,6 +98,35 @@ describe("CafeRoom", () => {
     await until("the clash is over", () => clients[turn].state.showdown.moon === -1 && clients[turn].state.phase === "playing");
     assert.strictEqual(room.match.turn, turn, "still the attacker's turn");
     assert.ok(!match.monsters.some((m) => m.id === 901), "2 damage on arrival, then 5 Power into 6");
+  });
+
+  it("uses an Action for its price, and puts one on the chain of a showdown", async () => {
+    const { room, clients } = await seatTwo();
+    const { match } = room;
+    const { turn } = match;
+    const monster = { zone: -1, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0 };
+    match.monsters.push(
+      { ...monster, id: 901, owner: turn, card: "cindra-gecko", order: 901, bonus: 3 },
+      { ...monster, id: 902, owner: 1 - turn, card: "cindra-wombat", order: 902, zone: 0 },
+    );
+    for (const side of match.sides) { side.energy = 2; side.hand.length = 0; }
+    const refused: string[] = [];
+    clients[turn].onMessage("refused", (reason: string) => { refused.push(reason); });
+    clients[1 - turn].send("act", { type: "activate", monster: 902 }); // not their turn
+    clients[turn].send("act", { type: "activate", monster: 902 });
+    await until("only your own", () => refused.length === 1);
+    clients[turn].send("act", { type: "activate", monster: 901, target: 902 });
+    await until("the damage and the price show", () => clients[1 - turn].state.monsters.get("902")?.damage === 1 && clients[1 - turn].state.sides[turn].energy === 1);
+    assert.strictEqual(clients[turn].state.monsters.get("901").acts, 1);
+    clients[turn].send("act", { type: "activate", monster: 901, target: 902 });
+    await until("once per turn", () => refused.length === 2);
+    clients[turn].send("act", { type: "move", monster: 901, to: 0 });
+    // the room passes for the attacker, who has nothing left, but not for who has an Action
+    await until("the defender has focus", () => clients[1 - turn].state.showdown.moon === 0 && clients[1 - turn].state.showdown.focus === 1 - turn);
+    clients[1 - turn].send("act", { type: "activate", monster: 902 });
+    await until("it resolved", () => match.monsters.find((m) => m.id === 902)?.surge === 2);
+    await until("the clash is over", () => clients[turn].state.showdown.moon === -1 && clients[turn].state.phase === "playing");
+    assert.strictEqual(match.sides[1 - turn].energy, 0);
   });
 
   it("seats a bot when nobody comes, and plays a whole match and a rematch", async () => {
