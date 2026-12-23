@@ -5,7 +5,7 @@ import {
   CASHIER, COFFEE, COFFEE_TIMES, GRADER, GUEST_NAMES, REACH, SIP_SECONDS, SPOUTS, TABLES, TABLE_RADIUS, atCoffee, atGrader, chairSpot, clearSpot, distance, isBrewing, readPreview, step, type Preview, type Spot, type Walker,
 } from "../shared/lobby.js";
 import { CARDS, PLANETS, PLANET_IDS } from "../shared/cards.js";
-import { buyPrice } from "../shared/collection.js";
+import { buyPrice, type BoosterKind } from "../shared/collection.js";
 import { PRIZED, TOP_GRADE, gradeName, readWare } from "../shared/grading.js";
 import { drawPack } from "./booster.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
@@ -865,14 +865,16 @@ export function createLobby(view: View3D) {
     /** Fills the shelf with boosters, once cards can be drawn. */
     furnish(cards: CardArt) {
       art = cards;
-      PLANET_IDS.forEach((id, i) => {
-        const pack = picture(`pack/${id}`, () => { const g = new Graphics(); drawPack(g, id); return art.photo(g, 256, 356); });
-        for (const side of [-1, 1]) {
+      // pairs of each planet's, with an energy booster between them
+      const places: [BoosterKind, number[]][] = [...PLANET_IDS.map((id, i): [BoosterKind, number[]] => [id, [-0.24, 0.24].map((x) => [-2.26, -0.94, 0.94, 2.26][i] + x)]), ["energy", [-1.6, 1.6]]];
+      for (const [kind, spots] of places) {
+        const pack = picture(`pack/${kind}`, () => { const g = new Graphics(); drawPack(g, kind); return art.photo(g, 256, 356); });
+        for (const x of spots) {
           const node = standing(pack, 0.36, 0.5, 2);
-          node.position.set([-2.05, -0.95, 0.95, 2.05][i] + side * 0.24, SHELVES[2], -4.06);
+          node.position.set(x, SHELVES[2], -4.06);
           wares.addChild(node);
         }
-      });
+      }
     },
     /** How many of each single card the cashier has. */
     setStock(next: Record<string, number>) { stock = next; restocked = true; },

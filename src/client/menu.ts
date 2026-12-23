@@ -1,6 +1,6 @@
 import { Container, Graphics, Rectangle } from "pixi.js";
 import { CARDS, PLANETS, PLANET_IDS, keywordName, keywordTerm, type PlanetId } from "../shared/cards.js";
-import { BOOSTER_PRICE, COINS, STAMPS, freshProfile, planetsOf, type OwnProfile } from "../shared/collection.js";
+import { BOOSTER_PRICE, COINS, ENERGY_BOOSTER_PRICE, STAMPS, boosterPrice, freshProfile, isEnergy, isFree, planetsOf, type BoosterKind, type OwnProfile } from "../shared/collection.js";
 import { drawPack } from "./booster.js";
 import { COLORS, label } from "./theme.js";
 import { Button, panel, type Tooltip } from "./widgets.js";
@@ -28,7 +28,7 @@ export interface MenuActions {
   /** Takes the free starter deck. */
   starter(planets: PlanetId[]): void;
   /** Buys a booster, or opens a free one. */
-  booster(planet: PlanetId): void;
+  booster(kind: BoosterKind): void;
   account(): void;
   cancel(): void;
 }
@@ -68,8 +68,8 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   let profile: OwnProfile = { ...freshProfile(), account: null, discord: null };
   /** The two planets of the starter deck, and then the one booster picked. */
   let picked = saved;
-  let chosen: PlanetId | null = null;
-  const canOpen = () => profile.starter && (profile.packs > 0 || profile.coins >= BOOSTER_PRICE);
+  let chosen: BoosterKind | null = null;
+  const canOpen = (kind: BoosterKind) => profile.starter && (isFree(kind, profile) || profile.coins >= boosterPrice(kind));
   const picker = new Container({ visible: false });
   const width = TILE.width * 4 + TILE.gap * 3 + 48;
   const heading = label("", 19, { fill: COLORS.muted });
@@ -85,30 +85,28 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   close.position.set(width - 112, 9);
   close.hitArea = new Rectangle(-12, -26, 124, 70); // easier to hit on a phone, where it's small
 
-  const tiles = PLANET_IDS.map((id, i) => {
+  // the energy booster is only there once you have your starter deck, and the others make room for it
+  const tiles = [...PLANET_IDS, "energy" as const].map((id) => {
     const tile = new Container({ cursor: "pointer" });
     const back = new Graphics();
     const art = new Graphics();
-    const name = label(PLANETS[id].name, 22, { fontWeight: "800" });
-    const keyword = label(keywordName(PLANETS[id].ability, PLANETS[id].value), 16, { fill: COLORS.muted });
-    for (const [text, y] of [[name, 134], [keyword, 161]] as const) {
-      text.anchor.set(0.5);
-      text.position.set(TILE.width / 2, y);
-    }
+    const name = label(id === "energy" ? "Energy" : PLANETS[id].name, 22, { fontWeight: "800" });
+    const keyword = label("", 16, { fill: COLORS.muted });
+    for (const text of [name, keyword]) { text.anchor.set(0.5); }
     tile.addChild(back, art, name, keyword);
-    tile.position.set(24 + i * (TILE.width + TILE.gap), 56);
     tooltip.attach(tile, () => {
+      if (id === "energy") { return { title: "Energy booster", text: `3 energy cards of any planet for ${ENERGY_BOOSTER_PRICE} coins: 2 commons and 1 uncommon. With luck a common is an uncommon, a rare or even a super rare instead, and the uncommon a rare. They can be graded at the counter on the left too.` }; }
       if (profile.starter) { return { title: `${PLANETS[id].name} booster`, text: "5 cards: 3 commons, 1 uncommon and 1 rare. With luck the rare is a super rare. Cards you have fewer than 2 of come up more often, and you can sell your spares here. Look at their condition: clean ones are worth a grade at the counter on the left." }; }
       const { name, style, ability, value } = PLANETS[id];
       const keyword = keywordTerm(ability, value);
       return { title: name, text: `${style}\n${keyword.name}: ${keyword.meaning}` };
     });
     tile.on("pointertap", () => {
-      if (profile.starter) { chosen = id; } else { picked = picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id].slice(-2); }
+      if (profile.starter) { chosen = id; } else if (id !== "energy") { picked = picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id].slice(-2); }
       redraw();
     });
     picker.addChild(tile);
-    return { id, back, art, keyword };
+    return { id, tile, back, art, name, keyword };
   });
   function take() {
     if (!order.enabled) { return; }
@@ -118,22 +116,28 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
 
   function redraw() {
     const shop = profile.starter;
-    for (const { id, back, art, keyword } of tiles) {
-      const on = shop ? chosen === id : picked.includes(id);
+    const count = shop ? tiles.length : PLANET_IDS.length, tileWidth = (width - 48 - TILE.gap * (count - 1)) / count;
+    tiles.forEach(({ id, tile, back, art, name, keyword }, i) => {
+      tile.visible = i < count;
+      const on = shop ? chosen === id : id !== "energy" && picked.includes(id);
+      const color = id === "energy" ? COLORS.lamp : PLANETS[id].color;
+      tile.position.set(24 + i * (tileWidth + TILE.gap), 56);
+      name.position.set(tileWidth / 2, 134);
+      keyword.position.set(tileWidth / 2, 161);
       art.clear();
-      art.position.set(TILE.width / 2, 66);
-      if (shop) { drawPack(art, id, 0.32); } else { drawPlanet(art, id, 0, 0, 42); }
-      const cards = Object.values(CARDS).filter((card) => card.planet === id);
-      keyword.text = shop ? `${cards.filter((card) => profile.cards[card.id]).length} of ${cards.length} found` : keywordName(PLANETS[id].ability, PLANETS[id].value);
-      back.clear().roundRect(0, 0, TILE.width, TILE.height, 18)
-        .fill({ color: on ? PLANETS[id].color : 0x2a2040, alpha: on ? 0.3 : 0.9 })
-        .stroke({ width: on ? 4 : 2, color: on ? PLANETS[id].color : COLORS.line });
-    }
+      art.position.set(tileWidth / 2, 66);
+      if (shop) { drawPack(art, id, 0.32); } else if (id !== "energy") { drawPlanet(art, id, 0, 0, 42); }
+      const cards = Object.values(CARDS).filter((card) => (id === "energy" ? isEnergy(card) : card.planet === id));
+      keyword.text = shop || id === "energy" ? `${cards.filter((card) => profile.cards[card.id]).length} of ${cards.length} found` : keywordName(PLANETS[id].ability, PLANETS[id].value);
+      back.clear().roundRect(0, 0, tileWidth, TILE.height, 18)
+        .fill({ color: on ? color : 0x2a2040, alpha: on ? 0.3 : 0.9 })
+        .stroke({ width: on ? 4 : 2, color: on ? color : COLORS.line });
+    });
     browse.set(shop ? "Buy & sell cards" : "Browse cards");
-    heading.text = shop ? "Boosters: 3 commons, 1 uncommon and 1 rare" : "Welcome! Pick two planets for your free starter deck";
-    if (shop) {
-      const short = BOOSTER_PRICE - profile.coins;
-      order.set(profile.packs > 0 ? `Open for free${profile.packs > 1 ? ` (${profile.packs})` : ""}` : short > 0 ? `${short} coins short` : `Buy for ${BOOSTER_PRICE} coins`, canOpen());
+    heading.text = shop && chosen === "energy" ? "Energy booster: 2 commons and 1 uncommon, or better" : shop ? "Boosters: 3 commons, 1 uncommon and 1 rare" : "Welcome! Pick two planets for your free starter deck";
+    if (shop && chosen) {
+      const price = boosterPrice(chosen), short = price - profile.coins;
+      order.set(isFree(chosen, profile) ? `Open for free${profile.packs > 1 ? ` (${profile.packs})` : ""}` : short > 0 ? `${short} coins short` : `Buy for ${price} coins`, canOpen(chosen));
     } else {
       order.set(picked.length === 2 ? "Take my starter deck" : picked.length === 1 ? "Pick one more" : "Pick two planets", picked.length === 2);
     }
@@ -181,7 +185,8 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       redraw();
     },
     /** There's something to pick up at the cashier. */
-    offer: () => (!profile.starter ? "starter" : profile.packs > 0 ? "free" : canOpen() ? "booster" : null),
+    offer: () => (!profile.starter ? "starter" : profile.packs > 0 ? "free" : profile.coins >= BOOSTER_PRICE ? "booster" : null),
+    canOpen,
     walking: () => root.visible && floor.visible,
     ordering: () => root.visible && picker.visible,
     /** How far from the bottom the chat goes, if it reaches this far from the left: beside what's in the middle, or above it. */

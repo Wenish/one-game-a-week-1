@@ -30,6 +30,8 @@ export type OwnProfile = Profile & { account: string | null; discord: string | n
 export const COPIES = 2;
 export const DECK_MIN = 20, DECK_MAX = 25;
 export const BOOSTER_PRICE = 100;
+/** A booster of three energy cards, from all planets. */
+export const ENERGY_BOOSTER_PRICE = 50;
 /** Enough for two boosters. */
 export const START_COINS = BOOSTER_PRICE * 2;
 /** Finished matches for a free booster. */
@@ -52,6 +54,15 @@ export const SUPER_CHANCE = 0.08;
 export const MISSING_WEIGHT = 3;
 /** How likely an energy card is next to another card of its rarity, in any place of a booster. There's never more than one. */
 export const ENERGY_WEIGHT = 0.5;
+
+/**
+ * An energy booster holds 2 commons and 1 uncommon, unless they're upgraded: how often one of the commons is something
+ * better, and how often the uncommon is a rare. A whole one has to sell for less than its price (see the test).
+ */
+export const ENERGY_UPGRADES: { common: [Rarity, number][]; uncommon: [Rarity, number][] } = {
+  common: [["super", 0.01], ["rare", 0.03], ["uncommon", 0.08]],
+  uncommon: [["rare", 0.1]],
+};
 
 export const NAME_LENGTH = { min: 3, max: 20 }, PASSWORD_LENGTH = { min: 8, max: 100 };
 
@@ -242,7 +253,12 @@ export function autoDeck(owned: Record<string, number>, planets: PlanetId[]): st
 
 /** One card from a booster. `coins` is only in boosters saved by older versions, which turned third copies into coins. */
 export interface Pull { card: string; coins?: number; copy?: Copy; }
-export interface Booster { id: string; planet: PlanetId; pulls: Pull[]; }
+/** The boosters the cashier sells: one per planet, and the one with energy cards. */
+export type BoosterKind = PlanetId | "energy";
+export interface Booster { id: string; planet: BoosterKind; pulls: Pull[]; }
+export const boosterPrice = (kind: BoosterKind) => (kind === "energy" ? ENERGY_BOOSTER_PRICE : BOOSTER_PRICE);
+/** Stamp cards give planet boosters, so an energy booster always costs coins. */
+export const isFree = (kind: BoosterKind, profile: Profile) => kind !== "energy" && profile.packs > 0;
 
 /** What a planet's booster can hold. The café's rare and super rare are in all of them. */
 export const boosterPool = (planet: PlanetId, rarity: Rarity) =>
@@ -258,6 +274,22 @@ export function openBooster(planet: PlanetId, profile: Pick<Profile, "cards" | "
     let roll = random() * pool.reduce((sum, card) => sum + weight(card), 0);
     const { id } = pool.find((card) => (roll -= weight(card)) < 0) ?? pool.at(-1);
     charged ||= isEnergy(CARDS[id]);
+    const copy = newCopy(random);
+    addCopy(profile, id, copy);
+    return { card: id, copy };
+  });
+}
+
+/** Opens an energy booster: adds its cards to the profile, rarest last. Each is from any planet. */
+export function openEnergyBooster(profile: Pick<Profile, "cards" | "copies">, random: () => number): Pull[] {
+  const upgrade = (slot: "common" | "uncommon"): Rarity => {
+    let roll = random();
+    return ENERGY_UPGRADES[slot].find(([, chance]) => (roll -= chance) < 0)?.[0] ?? slot;
+  };
+  const rarities: Rarity[] = ["common", upgrade("common"), upgrade("uncommon")];
+  return rarities.sort((a, b) => RARITIES.indexOf(b) - RARITIES.indexOf(a)).map((rarity) => {
+    const pool = all.filter((card) => isEnergy(card) && card.rarity === rarity);
+    const { id } = pool[Math.floor(random() * pool.length)];
     const copy = newCopy(random);
     addCopy(profile, id, copy);
     return { card: id, copy };

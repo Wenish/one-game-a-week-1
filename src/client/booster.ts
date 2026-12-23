@@ -1,6 +1,6 @@
 import { Container, Graphics } from "pixi.js";
-import { CARDS, PLANETS, colorOf, type PlanetId } from "../shared/cards.js";
-import type { Pull } from "../shared/collection.js";
+import { CARDS, PLANETS, PLANET_IDS, colorOf } from "../shared/cards.js";
+import type { BoosterKind, Pull } from "../shared/collection.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
 import { COLORS, label } from "./theme.js";
@@ -11,9 +11,11 @@ const FLIP_SECONDS = 0.38;
 /** The glow around a super rare. */
 const VOID = 0xb56bff;
 
+const packColor = (kind: BoosterKind) => (kind === "energy" ? COLORS.lamp : PLANETS[kind].color);
+
 /** A booster's wrapper, around its middle. */
-export function drawPack(g: Graphics, planet: PlanetId, scale = 1) {
-  const { color } = PLANETS[planet];
+export function drawPack(g: Graphics, kind: BoosterKind, scale = 1) {
+  const color = packColor(kind);
   const w = PACK.width * scale, h = PACK.height * scale, crimp = 22 * scale;
   g.roundRect(-w / 2, -h / 2, w, h, 10 * scale).fill(0x2a2040).stroke({ width: 5 * scale, color });
   g.rect(-w / 2, -h / 2 + crimp, w, h - crimp * 2).fill({ color, alpha: 0.32 });
@@ -21,14 +23,21 @@ export function drawPack(g: Graphics, planet: PlanetId, scale = 1) {
     for (let x = -w / 2 + 10 * scale; x < w / 2 - 4 * scale; x += 11 * scale) { g.rect(x, y - crimp * 0.32, 4 * scale, crimp * 0.64).fill({ color, alpha: 0.8 }); }
   }
   for (const [x, y, r] of [[-86, -96, 4], [78, -112, 6], [96, 40, 4], [-94, 62, 6], [-46, 118, 4], [60, 108, 5]]) { g.star(x * scale, y * scale, 4, r * 2 * scale, r * 0.7 * scale).fill(COLORS.text); }
-  drawPlanet(g, planet, 0, -8 * scale, 66 * scale, 9 * scale);
+  if (kind === "energy") {
+    // all four planets around a spark
+    g.circle(0, -8 * scale, 64 * scale).stroke({ width: 4 * scale, color, alpha: 0.7 });
+    g.star(0, -8 * scale, 4, 46 * scale, 15 * scale).fill(color).star(0, -8 * scale, 4, 24 * scale, 9 * scale).fill(COLORS.text);
+    PLANET_IDS.forEach((id, i) => drawPlanet(g, id, [-46, 46, -46, 46][i] * scale, ([-46, -46, 46, 46][i] - 8) * scale, 25 * scale, 4 * scale));
+  } else {
+    drawPlanet(g, kind, 0, -8 * scale, 66 * scale, 9 * scale);
+  }
   g.poly([-w / 2 + 26 * scale, -h / 2 + crimp, -w / 2 + 66 * scale, -h / 2 + crimp, w / 2 - 80 * scale, h / 2 - crimp, w / 2 - 120 * scale, h / 2 - crimp]).fill({ color: 0xffffff, alpha: 0.09 });
 }
 
-function cardBack(planet: PlanetId, glow: number | null) {
+function cardBack(kind: BoosterKind, glow: number | null) {
   const g = new Graphics();
   if (glow !== null) { for (let i = 3; i > 0; i--) { g.roundRect(-CARD_WIDTH / 2 - i * 9, -CARD_HEIGHT / 2 - i * 9, CARD_WIDTH + i * 18, CARD_HEIGHT + i * 18, 24 + i * 9).fill({ color: glow, alpha: 0.2 }); } }
-  g.roundRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 24).fill(COLORS.panel).stroke({ width: 10, color: PLANETS[planet].color, alignment: 1 });
+  g.roundRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 24).fill(COLORS.panel).stroke({ width: 10, color: packColor(kind), alignment: 1 });
   g.roundRect(-CARD_WIDTH / 2 + 24, -CARD_HEIGHT / 2 + 24, CARD_WIDTH - 48, CARD_HEIGHT - 48, 14).stroke({ width: 3, color: COLORS.line });
   g.circle(0, 0, 74).fill(COLORS.lamp).circle(30, -20, 64).fill(COLORS.panel).star(38, -24, 5, 22, 10).fill(COLORS.lamp);
   return g;
@@ -38,7 +47,7 @@ interface Slot { card: string; root: Container; back: Graphics; front: Container
 interface Spark { x: number; y: number; vx: number; vy: number; life: number; color: number; size: number; }
 
 /** Opening a booster: tear the pack, then turn its cards over one by one, the rare last. */
-export function createBooster(art: CardArt, actions: { again(planet: PlanetId): void; turned(): void; done(): void }) {
+export function createBooster(art: CardArt, actions: { again(kind: BoosterKind): void; turned(): void; done(): void }) {
   const root = new Container({ visible: false, eventMode: "static" });
   root.on("pointerdown", (e) => e.stopPropagation());
   const dim = new Graphics();
@@ -48,11 +57,11 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
   const pack = new Graphics({ eventMode: "static", cursor: "pointer" });
   const cards = new Container();
   const sparks = new Graphics({ eventMode: "none" });
-  const again = new Button("Open another", 260, 60, "primary", () => { if (planet) { actions.again(planet); } });
+  const again = new Button("Open another", 260, 60, "primary", () => { if (kind) { actions.again(kind); } });
   const done = new Button("Done", 180, 48, "quiet", () => { hide(); actions.done(); });
   root.addChild(dim, title, rays, pack, cards, sparks, again, done);
 
-  let planet: PlanetId | null = null;
+  let kind: BoosterKind | null = null;
   let slots: Slot[] = [];
   let flying: Spark[] = [];
   let sealed = true;
@@ -73,7 +82,7 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
     if (!sealed) { return; }
     sealed = false;
     tear = 1;
-    burst(size.width / 2, size.height * 0.46, PLANETS[planet].color, 60, 420);
+    burst(size.width / 2, size.height * 0.46, packColor(kind), 60, 420);
     title.text = "Turn them over";
   }
   function turn(slot: Slot) {
@@ -104,8 +113,9 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
     dim.clear().rect(0, 0, width, height).fill({ color: COLORS.space, alpha: 0.86 });
     title.position.set(width / 2, Math.max(36, height * 0.09));
     pack.position.set(width / 2, height * 0.46);
-    // five in a row, or three over two where it's narrow
-    const rows = width > height ? [5] : [3, 2];
+    // all in a row, or three over two (two over one) where it's narrow
+    const top = Math.ceil(slots.length / 2);
+    const rows = width > height ? [slots.length] : [top, slots.length - top];
     const room = height * 0.7 - 20;
     const scale = Math.min(0.72, (width - 40) / rows[0] / (CARD_WIDTH + 26), room / rows.length / (CARD_HEIGHT + 60));
     let i = 0;
@@ -124,14 +134,14 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
   return {
     root,
     isOpen: () => root.visible,
-    show(from: PlanetId, pulls: Pull[], owned: Record<string, number>, canOpenMore: boolean) {
+    show(from: BoosterKind, pulls: Pull[], owned: Record<string, number>, canOpenMore: boolean) {
       for (const child of cards.removeChildren()) { child.destroy({ children: true }); }
-      planet = from;
+      kind = from;
       more = canOpenMore;
       sealed = true;
       flying = [];
       tear = 0;
-      title.text = `${PLANETS[from].name} booster`;
+      title.text = from === "energy" ? "Energy booster" : `${PLANETS[from].name} booster`;
       pack.clear();
       drawPack(pack, from);
       slots = pulls.map(({ card, coins, copy: pulled }, i) => {
@@ -163,7 +173,7 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
     press() {
       if (sealed) { return open(); }
       const next = slots.find((s) => !s.turned);
-      if (next) { turn(next); } else if (more) { actions.again(planet); } else { hide(); actions.done(); }
+      if (next) { turn(next); } else if (more) { actions.again(kind); } else { hide(); actions.done(); }
     },
     layout,
     tick(dt: number) {

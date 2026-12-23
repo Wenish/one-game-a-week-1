@@ -4,7 +4,7 @@ import { loadProfile, playerOf, updateProfile } from "../src/profiles.js";
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import { CARDS, PLANET_IDS, type PlanetId } from "../src/shared/cards.js";
 import {
-  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, SELL_COINS, STAMPS, SUPER_CHANCE, START_COINS, addCopy, autoDeck, autoEnergy, boosterPool, buyPrice, changeEnergy, copiesIn, fitEnergy, freshProfile, isEnergy, openBooster, payMatch,
+  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, ENERGY_BOOSTER_PRICE, ENERGY_UPGRADES, SELL_COINS, STAMPS, SUPER_CHANCE, START_COINS, addCopy, autoDeck, autoEnergy, boosterPool, buyPrice, changeEnergy, copiesIn, fitEnergy, freshProfile, isEnergy, openBooster, openEnergyBooster, payMatch,
   planetsOf, sellPrice, sellable, spares, starterDeck, whyNotAdd, whyNotDeck, type OwnProfile,
 } from "../src/shared/collection.js";
 import { PLANET_PILE } from "../src/shared/constants.js";
@@ -48,6 +48,24 @@ describe("collecting", () => {
     assert.strictEqual(at((pool.length + 0.5) / (pool.length + 3.5) + 0.01), pool.at(-1).id);
     assert.ok(BOOSTER.reduce((sum, rarity) => sum + SELL_COINS[rarity], 0) < BOOSTER_PRICE, "opening boosters to sell doesn't pay");
     for (const rarity of BOOSTER) { assert.ok(SELL_COINS[rarity] < CARD_PRICE[rarity]); }
+  });
+
+  it("fills energy boosters with 2 commons and 1 uncommon of any planet, or better", () => {
+    const seen: Record<string, number> = {}, planets = new Set<string>();
+    const profile = freshProfile();
+    for (let i = 0; i < 5000; i++) {
+      const pulls = openEnergyBooster(profile, Math.random).map(({ card }) => CARDS[card]);
+      assert.ok(pulls.every(isEnergy));
+      for (const { planet } of pulls) { planets.add(planet); }
+      const rarities = pulls.map(({ rarity }) => rarity).join();
+      seen[rarities] = (seen[rarities] ?? 0) + 1;
+    }
+    assert.strictEqual(planets.size, PLANET_IDS.length);
+    assert.deepStrictEqual(Object.keys(seen).sort(), ["common,common,rare", "common,common,uncommon", "common,rare,rare", "common,rare,super", "common,uncommon,rare", "common,uncommon,super", "common,uncommon,uncommon"].filter((key) => seen[key]).sort());
+    assert.ok(seen["common,common,uncommon"] > 3700 && seen["common,common,uncommon"] < 4200, "upgrades are luck");
+    assert.strictEqual(Object.values(profile.copies).flat().length, 15_000, "each has a condition");
+    const best = openEnergyBooster(freshProfile(), () => 0).map(({ card }) => CARDS[card].rarity);
+    assert.deepStrictEqual(best, ["common", "rare", "super"], "one common stays, and the uncommon goes up by one");
   });
 
   it("puts a super rare in a booster with luck", () => {
@@ -136,6 +154,9 @@ describe("collecting", () => {
     }, 0);
     const booster = BOOSTER.reduce((sum, rarity) => sum + (rarity === "rare" ? SUPER_CHANCE * value("super") + (1 - SUPER_CHANCE) * value("rare") : value(rarity)), 0);
     assert.ok(booster > 85 && booster < BOOSTER_PRICE, `a booster is worth ${booster}`);
+    const slot = (from: "common" | "uncommon") => ENERGY_UPGRADES[from].reduce((sum, [to, share]) => sum + share * (value(to) - value(from)), value(from));
+    const energy = value("common") + slot("common") + slot("uncommon");
+    assert.ok(energy > 40 && energy < ENERGY_BOOSTER_PRICE, `an energy booster is worth ${energy}`);
     for (const id of ["cindra-m1", "cindra-m6", "cafe-lotus"]) {
       for (let grade = 1; grade <= 10; grade++) { for (const graded of [true, false]) { assert.ok(sellPrice(id, { id: 1, grade, graded }) < buyPrice(id, { id: 1, grade, graded })); } }
     }
@@ -310,6 +331,28 @@ describe("collecting in the café", () => {
     lobby.send("grade", { card, id: 3 });
     await until("a second time, without coins, or one that's not there is refused", () => got.denied.length === 3);
     assert.deepStrictEqual(loadProfile(playerOf(key)), saved);
+  });
+
+  it("sells energy boosters for coins only, and grades what's in them", async () => {
+    const { lobby, got, key } = await enter();
+    const results: any[] = [];
+    lobby.onMessage("graded", (result: any) => { results.push(result); });
+    lobby.send("starter", { planets: ["cindra", "nocthra"] });
+    await until("the deck is there", () => got.profile.starter);
+    updateProfile(playerOf(key), (profile) => { profile.packs = 1; });
+    lobby.send("booster", { planet: "energy", known });
+    await until("the booster is there", () => got.profile.unopened);
+    assert.deepStrictEqual([got.profile.coins, got.profile.packs], [START_COINS - ENERGY_BOOSTER_PRICE, 1], "the free one is for planet boosters");
+    const { id, pulls } = got.profile.unopened;
+    assert.strictEqual(pulls.length, 3);
+    lobby.send("opened", { id });
+    const [{ card, copy }] = pulls;
+    lobby.send("grade", { card, id: copy.id });
+    await until("a common energy card is graded", () => results.length === 1 && got.profile.copies[card].some((own) => own.id === copy.id && own.graded));
+    assert.strictEqual(got.profile.coins, START_COINS - ENERGY_BOOSTER_PRICE - GRADING_FEE.common);
+    updateProfile(playerOf(key), (profile) => { profile.coins = ENERGY_BOOSTER_PRICE - 1; });
+    lobby.send("booster", { planet: "energy", known });
+    await until("it isn't given away", () => got.denied.length === 1);
   });
 
   it("saves an energy deck, and keeps its cards from being sold", async () => {

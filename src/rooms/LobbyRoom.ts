@@ -3,7 +3,7 @@ import { Room, matchMaker, type Client } from "colyseus";
 import type { CafeRoom } from "./CafeRoom.js";
 import { GuestState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
 import { AccountError, discordName, loadProfile, login, logout, playerOf, register, signInWithDiscord, updateProfile } from "../profiles.js";
-import { BOOSTER_PRICE, DECK_MAX, addCopy, buyPrice, isCard, isPlanet, openBooster, sellPrice, sellable, starterDeck, takeCopy, whyNotDeck, type Profile } from "../shared/collection.js";
+import { DECK_MAX, addCopy, boosterPrice, buyPrice, isCard, isFree, isPlanet, openBooster, openEnergyBooster, sellPrice, sellable, starterDeck, takeCopy, whyNotDeck, type Profile } from "../shared/collection.js";
 import { GRADING_FEE, gradeAt, newCopy, newId, readWare, wareKey } from "../shared/grading.js";
 import { restock, stock } from "../shop.js";
 import { CARDS } from "../shared/cards.js";
@@ -134,20 +134,22 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       });
     },
     /**
-     * Gets a planet's booster: a free one if there is one, else for coins. It's in the profile as `unopened` until the
+     * Gets a planet's booster, a free one if there is one, or an "energy" one, always for coins. It's in the profile as `unopened` until the
      * client says "opened", so it can't get lost on the way. Until then asking again costs nothing and brings the same one.
      * `known` is every card the client has: a page from before an update couldn't show the new ones.
      */
     booster: (client: Client, data: any) => {
       const planet = data?.planet;
-      if (!isPlanet(planet)) { return; }
+      if (!isPlanet(planet) && planet !== "energy") { return; }
       const known = new Set(Array.isArray(data.known) ? data.known : []);
       this.change(client, (profile) => {
         if (!Object.keys(CARDS).every((id) => known.has(id))) { return "The café has new cards! Reload the page to get boosters"; }
         if (!profile.starter) { return "Take your free starter deck first"; }
         if (profile.unopened) { return; }
-        if (profile.packs > 0) { profile.packs--; } else if (profile.coins >= BOOSTER_PRICE) { profile.coins -= BOOSTER_PRICE; } else { return "Not enough coins"; }
-        profile.unopened = { id: randomUUID(), planet, pulls: openBooster(planet, profile, Math.random) };
+        const price = boosterPrice(planet);
+        if (isFree(planet, profile)) { profile.packs--; } else if (profile.coins >= price) { profile.coins -= price; } else { return "Not enough coins"; }
+        const pulls = planet === "energy" ? openEnergyBooster(profile, Math.random) : openBooster(planet, profile, Math.random);
+        profile.unopened = { id: randomUUID(), planet, pulls };
       });
     },
     /** All cards of a booster are turned over. */

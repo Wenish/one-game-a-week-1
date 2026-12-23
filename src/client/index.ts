@@ -9,7 +9,7 @@ import {
   DOCK, at, movesLeft, powerOf, totalPower, activeSeat, whyNot, whyNotCard,
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
-import { STAMPS, isCard, type OwnProfile, type Reward } from "../shared/collection.js";
+import { STAMPS, isCard, type BoosterKind, type OwnProfile, type Reward } from "../shared/collection.js";
 import { readWare } from "../shared/grading.js";
 import { GUEST_NAMES } from "../shared/lobby.js";
 import { createAccount } from "./account.js";
@@ -260,7 +260,7 @@ async function main() {
     turned: () => { turnedOver = true; floor?.send("opened", { id: shownBooster }); },
     done: () => { ordered = true; menu.showFloor(); say("Put your new cards in your deck", COLORS.teal); },
   });
-  function openBooster(planet: PlanetId) {
+  function openBooster(planet: BoosterKind) {
     if (opening) { return; }
     if (!floor) { say("Reconnecting…", COLORS.danger); return; }
     opening = true;
@@ -279,7 +279,7 @@ async function main() {
     opening = false;
     turnedOver = false;
     shownBooster = next.id;
-    booster.show(next.planet, next.pulls, profile.cards, menu.offer() !== null);
+    booster.show(next.planet, next.pulls, profile.cards, menu.canOpen(next.planet));
   }
   const account = createAccount((type, data) => {
     // who plays can't change during a match
