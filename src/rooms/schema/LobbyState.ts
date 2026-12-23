@@ -1,5 +1,5 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
-import { TABLES } from "../../shared/lobby.js";
+import { ROBOT, TABLES, type Drink } from "../../shared/lobby.js";
 
 export const GuestState = schema({
   name: t.string(),
@@ -14,8 +14,28 @@ export const GuestState = schema({
   typing: t.boolean().default(false),
   /** Their coffee: 0 for none, 1 or 2 while it's made at that spout, 3 with the cup in hand. */
   coffee: t.uint8().default(0),
+  /** What's in their cup, and how many sips are left: 0 is an empty cup. One is taken off as a sip starts. */
+  drink: t.string<Drink>().default("espresso"),
+  sips: t.uint8().default(0),
 }, "GuestState");
 export type GuestState = SchemaType<typeof GuestState>;
+
+/** A cup someone dropped on the floor. */
+export const LitterState = schema({
+  x: t.float32(),
+  z: t.float32(),
+  drink: t.string<Drink>(),
+  /** It wasn't empty. */
+  spilled: t.boolean().default(false),
+}, "LitterState");
+export type LitterState = SchemaType<typeof LitterState>;
+
+/** The robot that eats cups off the floor. */
+export const RobotState = schema({
+  x: t.float32().default(ROBOT.x),
+  z: t.float32().default(ROBOT.z),
+}, "RobotState");
+export type RobotState = SchemaType<typeof RobotState>;
 
 export type TableStatus = "free" | "waiting" | "playing";
 
@@ -37,11 +57,14 @@ export const LobbyState = schema({
   tables: t.array(TableState),
   /** How many of each single card the cashier has, by card and condition: see `wareKey`. */
   stock: t.map("uint32"),
+  litter: t.map(LitterState),
+  robot: t.ref(RobotState),
 }, "LobbyState");
 export type LobbyState = SchemaType<typeof LobbyState>;
 
 export function createLobbyState() {
   const state = new LobbyState();
+  state.robot = new RobotState();
   for (const _ of TABLES) { state.tables.push(new TableState()); }
   return state;
 }

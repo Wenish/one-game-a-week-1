@@ -11,6 +11,21 @@ export function allowSound() {
   for (const type of ["pointerdown", "pointerup", "keydown"]) { addEventListener(type, wake, true); }
 }
 
+/** A glass cup hitting something: a few short, high rings. `pitch` 1 is on the floor, lower is duller. */
+export function clink(volume: number, pitch = 1) {
+  if (audio?.state !== "running" || volume <= 0) { return; }
+  [2100, 3350, 4700].forEach((frequency, i) => {
+    const start = audio.currentTime + i * 0.035;
+    const loudness = new GainNode(audio, { gain: 0 });
+    loudness.gain.setValueAtTime(volume * 0.07, start);
+    loudness.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+    const ring = new OscillatorNode(audio, { frequency: frequency * pitch });
+    ring.connect(loudness).connect(audio.destination);
+    ring.start(start);
+    ring.stop(start + 0.25);
+  });
+}
+
 /** A quiet slurp: air and coffee bubbling past the lips. `volume` is 0 to 1. */
 export function slurp(volume: number, seconds: number) {
   if (audio?.state !== "running" || volume <= 0) { return; }

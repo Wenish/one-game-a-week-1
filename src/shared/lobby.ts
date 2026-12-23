@@ -53,9 +53,22 @@ export const atCoffee = ({ x, z }: Spot) => Math.abs(x - COFFEE.x) < 0.65 && z <
 /** What `coffee` of a guest is: 0 for none, 1 or 2 while it's made at that spout, or this with the cup in hand. */
 export const CUP_IN_HAND = 3;
 export const isBrewing = (coffee: number) => coffee > 0 && coffee < CUP_IN_HAND;
-/** Seconds after ordering: the cup is full, it's in the guest's hand, the first sip, and it's empty after the second. */
-export const COFFEE_TIMES = { full: 3, taken: 3.4, sip: 4, empty: 8 };
-export const SIP_SECONDS = 2;
+/** Seconds after ordering: the cup is full, it's in the guest's hand, and the first sip of an espresso. */
+export const COFFEE_TIMES = { full: 3, taken: 3.4, sip: 4 };
+/** What the machine makes. An espresso is drunk by itself, a cappuccino one sip per key press. */
+export type Drink = "espresso" | "cappuccino";
+export const SIPS: Record<Drink, number> = { espresso: 2, cappuccino: 20 };
+/** How long one sip takes. */
+export const SIP_SECONDS: Record<Drink, number> = { espresso: 2, cappuccino: 0.9 };
+/** Where guests stand to throw their cup away: the trash can is between the coffee machine and the grading counter. */
+export const BIN = { x: -3.3, z: FLOOR.back };
+export const atBin = ({ x, z }: Spot) => Math.abs(x - BIN.x) < 0.45 && z < FLOOR.back + 0.7;
+/** How long a cup lies on the floor before the cleaning robot comes for it. */
+export const LITTER_SECONDS = 300;
+/** With more cups than this on the floor the robot doesn't wait, and with `full` nobody can drop another. */
+export const LITTER = { crowded: 30, full: 50 };
+/** Where the cleaning robot waits, how close it has to be to eat a cup, how long it chews, and its speed next to a guest's. */
+export const ROBOT = { x: 3.3, z: FLOOR.back, reach: 0.34, chew: 1.6, pace: 0.5 };
 /** From a table's middle to a chair, and to where guests walk around it. */
 export const CHAIR = 0.78;
 export const TABLE_RADIUS = 1.15;

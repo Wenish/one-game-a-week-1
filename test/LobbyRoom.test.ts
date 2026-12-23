@@ -3,7 +3,7 @@ import assert from "assert";
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import type { LobbyRoom } from "../src/rooms/LobbyRoom.js";
 import { CARDS } from "../src/shared/cards.js";
-import { CHAT_LENGTH, COFFEE, CUP_IN_HAND, SPOUTS, TABLES, TABLE_RADIUS, cleanChat, clearSpot, distance, readPreview, step, type Walker } from "../src/shared/lobby.js";
+import { BIN, CHAT_LENGTH, COFFEE, CUP_IN_HAND, ROBOT, SIPS, SPOUTS, TABLES, TABLE_RADIUS, cleanChat, clearSpot, distance, readPreview, step, type Walker } from "../src/shared/lobby.js";
 import { colyseus, until } from "./server.js";
 
 describe("walking", () => {
@@ -68,7 +68,7 @@ describe("LobbyRoom", () => {
     await until("a is gone", () => b.lobby.state.guests.size === 1);
   });
 
-  it("makes free coffee: guests wait at the machine, then walk off with the cup until it's empty", async () => {
+  it("makes free coffee: guests wait at the machine, then walk off with an espresso that drinks itself", async () => {
     const room = await create();
     const guests = [await enter(room), await enter(room), await enter(room)];
     const [a, b, c] = guests;
@@ -97,8 +97,46 @@ describe("LobbyRoom", () => {
     });
     assert.ok(Date.now() - ordered > 3000);
     await until("a walks off with it", () => of(a).z > 0 && of(a).coffee === CUP_IN_HAND);
-    await until("the cup is gone", () => of(a).coffee === 0);
-    assert.ok(Date.now() - ordered > 7500);
+    await until("the cup is empty", () => of(a).sips === 0);
+    assert.ok(Date.now() - ordered > 5500);
+    assert.strictEqual(of(a).coffee, CUP_IN_HAND, "an empty cup stays in the hand");
+    a.lobby.send("walk", BIN);
+    await until("a is at the trash can", () => distance(of(a), BIN) < 0.01);
+    a.lobby.send("drop");
+    await until("the cup is in the trash", () => of(a).coffee === 0);
+    assert.strictEqual(room.state.litter.size, 0);
+  });
+
+  it("lets guests sip a cappuccino themselves and drop the cup, which the robot eats after a while", async () => {
+    const room = await create();
+    room.litterSeconds = 1;
+    const a = await enter(room);
+    const guest = room.state.guests.get(a.id);
+    a.lobby.send("walk", COFFEE);
+    await until("a is at the machine", () => distance(guest, COFFEE) < 0.01);
+    a.lobby.send("coffee", { drink: "cappuccino" });
+    a.lobby.send("sip"); // too early
+    a.lobby.send("drop");
+    await until("the cup is in a's hand", () => guest.coffee === CUP_IN_HAND);
+    assert.strictEqual(guest.sips, SIPS.cappuccino);
+    for (let i = 0; i < 5; i++) { a.lobby.send("sip"); } // one at a time
+    await until("a took a sip", () => guest.sips < SIPS.cappuccino);
+    a.lobby.send("walk", { x: 3.4, z: -1.6 });
+    await until("a walked off", () => guest.x > 3.3);
+    assert.strictEqual(guest.sips, SIPS.cappuccino - 1);
+    guest.sips = 1;
+    a.lobby.send("sip");
+    await until("the cup is empty", () => guest.sips === 0);
+    a.lobby.send("sip");
+    a.lobby.send("drop");
+    await until("the cup is seen on the floor", () => a.lobby.state.litter.size === 1);
+    assert.strictEqual(guest.sips, 0);
+    assert.strictEqual(guest.coffee, 0);
+    const [cup] = [...room.state.litter.values()];
+    assert.ok(distance(cup, guest) < 0.5 && !cup.spilled);
+    await until("the robot ate it", () => a.lobby.state.litter.size === 0);
+    assert.ok(distance(room.state.robot, cup) <= ROBOT.reach + 0.01);
+    await until("the robot is back", () => distance(room.state.robot, ROBOT) < 0.01);
   });
 
   it("lets guests talk to everyone on the floor, but not flood it", async () => {

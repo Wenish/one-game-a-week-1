@@ -21,6 +21,11 @@ export function drawPlanet(g: Graphics, id: PlanetId, x: number, y: number, r: n
 export interface MenuActions {
   /** The primary button on the café floor. */
   act(): void;
+  /** The second button at the coffee machine. */
+  cappuccino(): void;
+  sip(): void;
+  /** Lets go of the cup. */
+  drop(): void;
   /** Opens the deck browser. */
   browse(): void;
   /** Opens the cashier's single cards. */
@@ -47,7 +52,12 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   const act = new Button("Play", 300, 66, "primary", actions.act);
   const deck = new Button("Deck", 250, 46, "quiet", actions.browse);
   tooltip.attach(deck, () => ({ title: "Your deck", text: "Build it from the cards you own, and see which ones are still out there." }));
-  floor.addChild(act, deck);
+  // the other coffee, next to the main button, and what to do with the cup in your hand
+  const cappuccino = new Button("Cappuccino", 200, 66, "primary", actions.cappuccino);
+  const sip = new Button("", 146, 46, "quiet", actions.sip);
+  const drop = new Button("", 96, 46, "quiet", actions.drop);
+  for (const button of [cappuccino, sip, drop]) { button.visible = false; }
+  floor.addChild(act, deck, cappuccino, sip, drop);
 
   // --- coins, stamps and account ---
   const wallet = new Container();
@@ -191,7 +201,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     ordering: () => root.visible && picker.visible,
     /** How far from the bottom the chat goes, if it reaches this far from the left: beside what's in the middle, or above it. */
     chatBottom(right: number) {
-      const [half, top] = picker.visible ? [picker.width / 2, picker.height + 36] : waiting.visible ? [230, 246] : [260, 200];
+      const [half, top] = picker.visible ? [picker.width / 2, picker.height + 36] : waiting.visible ? [230, 246] : [260, drop.visible ? 256 : 200];
       return right + 12 > size.width / 2 - half ? top : 24;
     },
     showFloor: () => show(floor),
@@ -205,6 +215,23 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     advise(action: string, text: string) {
       act.set(action);
       if (hint.text !== text) { hint.text = text; }
+    },
+    /** Whether there are two coffees to choose from, and the cup in your hand: `sips` is null for one you don't drink yourself. */
+    serve(choosing: boolean, cup: { sips: number | null; keys: boolean } | null) {
+      const { width: w, height: h } = size;
+      cappuccino.visible = choosing;
+      act.resize(choosing ? 200 : 300);
+      act.x = w / 2 - (choosing ? 206 : 150);
+      cappuccino.position.set(w / 2 + 6, h - 90);
+      drop.visible = cup !== null;
+      sip.visible = cup !== null && cup.sips !== null;
+      if (!cup) { return; }
+      const left = roomy() ? w - 270 : w / 2 - 125, y = roomy() ? h - 128 : h - 240;
+      sip.set(cup.sips ? `Sip${cup.keys ? " (E)" : ""} · ${cup.sips} left` : "Empty", !!cup.sips);
+      sip.position.set(left, y);
+      drop.resize(sip.visible ? 96 : 250);
+      drop.set(cup.keys ? "Drop (Q)" : "Drop");
+      drop.position.set(sip.visible ? left + 154 : left, y);
     },
     layout(w: number, h: number) {
       size = { width: w, height: h };

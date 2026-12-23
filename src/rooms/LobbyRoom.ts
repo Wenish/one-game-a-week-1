@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Room, matchMaker, type Client } from "colyseus";
 import type { CafeRoom } from "./CafeRoom.js";
-import { GuestState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
+import { GuestState, LitterState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
 import { AccountError, discordName, loadProfile, login, logout, playerOf, register, signInWithDiscord, updateProfile } from "../profiles.js";
 import { DECK_MAX, addCopy, boosterPrice, buyPrice, isCard, isFree, isPlanet, openBooster, openEnergyBooster, sellPrice, sellable, starterDeck, takeCopy, whyNotDeck, type Profile } from "../shared/collection.js";
 import { GRADING_FEE, gradeAt, newCopy, newId, readWare, wareKey } from "../shared/grading.js";
@@ -9,7 +9,7 @@ import { restock, stock } from "../shop.js";
 import { CARDS } from "../shared/cards.js";
 import { PLANET_PILE } from "../shared/constants.js";
 import { activeSeat } from "../shared/rules.js";
-import { COFFEE, COFFEE_TIMES, CUP_IN_HAND, GUEST_NAMES, LOBBY_CLIENTS, REACH, SPOUTS, TABLES, chairSpot, cleanChat, clearSpot, distance, isBrewing, isNameOf, step, uniqueName, writePreview, type Walker } from "../shared/lobby.js";
+import { COFFEE, COFFEE_TIMES, CUP_IN_HAND, GUEST_NAMES, LITTER, LITTER_SECONDS, LOBBY_CLIENTS, REACH, ROBOT, SIPS, SIP_SECONDS, SPOUTS, TABLES, atBin, chairSpot, cleanChat, clearSpot, distance, isBrewing, isNameOf, step, uniqueName, writePreview, type Drink, type Walker } from "../shared/lobby.js";
 
 /** The browser closed or reloaded the page: that guest isn't coming back under the same session. */
 const PAGE_GONE = 1001;
@@ -43,6 +43,15 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   private chatted = new Map<string, number>();
   /** The CafeRoom at each table, "" when free. */
   private matches = TABLES.map(() => "");
+  /** The cup each guest has or waits for, and from when they can take the next sip. */
+  private cups = new Map<string, { sipAt: number }>();
+  /** The cups on the floor, oldest first, and when they fell. */
+  private litter: { id: string; at: number }[] = [];
+  private littered = 0;
+  litterSeconds = LITTER_SECONDS;
+  private robot: Walker = { x: ROBOT.x, z: ROBOT.z, dx: 0, dz: 0, goal: null };
+  /** Seconds the robot still chews. */
+  private chewing = 0;
   /** Sitting down waits for the matchmaker, so guests are served one at a time. */
   private queue: Promise<void> = Promise.resolve();
 
@@ -86,8 +95,8 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         }
       });
     },
-    /** A free coffee from the machine. They stand there until the cup is in their hand. */
-    coffee: (client: Client) => {
+    /** A free coffee from the machine, an espresso unless `drink` is "cappuccino". They stand there until the cup is in their hand. */
+    coffee: (client: Client, data: any) => {
       const guest = this.state.guests.get(client.sessionId);
       const walker = this.walkers.get(client.sessionId);
       // a page can be a few steps ahead of the server
@@ -98,9 +107,42 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       Object.assign(walker, { x: COFFEE.x + SPOUTS[spout], z: COFFEE.z, goal: null });
       guest.x = walker.x;
       guest.z = walker.z;
-      guest.coffee = spout + 1;
-      this.clock.setTimeout(() => { guest.coffee = CUP_IN_HAND; }, COFFEE_TIMES.taken * 1000);
-      this.clock.setTimeout(() => { guest.coffee = 0; }, COFFEE_TIMES.empty * 1000);
+      const drink: Drink = data?.drink === "cappuccino" ? "cappuccino" : "espresso";
+      Object.assign(guest, { coffee: spout + 1, drink, sips: SIPS[drink] });
+      const cup = { sipAt: 0 };
+      this.cups.set(client.sessionId, cup);
+      const after = (seconds: number, act: () => void) =>
+        this.clock.setTimeout(() => { if (this.cups.get(client.sessionId) === cup) { act(); } }, seconds * 1000);
+      after(COFFEE_TIMES.taken, () => { guest.coffee = CUP_IN_HAND; });
+      if (drink === "espresso") {
+        for (let i = 0; i < SIPS.espresso; i++) { after(COFFEE_TIMES.sip + i * SIP_SECONDS.espresso, () => { guest.sips--; }); }
+      }
+    },
+    /** One sip of a cappuccino. */
+    sip: (client: Client) => {
+      const guest = this.state.guests.get(client.sessionId);
+      const cup = this.cups.get(client.sessionId);
+      const now = Date.now();
+      if (!guest || !cup || guest.coffee !== CUP_IN_HAND || guest.drink !== "cappuccino" || !guest.sips || now < cup.sipAt) { return; }
+      cup.sipAt = now + SIP_SECONDS.cappuccino * 1000;
+      guest.sips--;
+    },
+    /** Lets go of the cup: into the trash can when they stand at it, else on the floor. */
+    drop: (client: Client) => {
+      const guest = this.state.guests.get(client.sessionId);
+      const walker = this.walkers.get(client.sessionId);
+      if (!guest || guest.table !== -1 || guest.away || guest.coffee !== CUP_IN_HAND) { return; }
+      if (!atBin(walker)) {
+        if (this.litter.length >= LITTER.full) { client.send("denied", "The floor is full of cups. Use the trash can"); return; }
+        const angle = Math.random() * Math.PI * 2;
+        const spot = clearSpot({ x: walker.x + Math.cos(angle) * 0.4, z: walker.z + Math.sin(angle) * 0.4 });
+        const id = String(this.littered++);
+        this.litter.push({ id, at: Date.now() });
+        this.state.litter.set(id, new LitterState({ ...spot, drink: guest.drink, spilled: guest.sips > 0 }));
+      }
+      this.cups.delete(client.sessionId);
+      guest.coffee = 0;
+      guest.sips = 0;
     },
     /** Says something to everyone on the floor. It isn't kept anywhere. */
     chat: (client: Client, data: any) => {
@@ -239,7 +281,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   };
 
   onCreate() {
-    this.setTimestep((ms) => this.walk(ms / 1000), 50);
+    this.setTimestep((ms) => { this.walk(ms / 1000); this.clean(ms / 1000); }, 50);
     this.showStock();
     this.clock.setInterval(() => { this.watchTables(); this.showStock(); }, 250);
     this.clock.setInterval(() => this.drawPreviews(), PREVIEW_MS);
@@ -287,6 +329,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
 
   onLeave(client: Client) {
     this.walkers.delete(client.sessionId);
+    this.cups.delete(client.sessionId);
     this.chatted.delete(client.sessionId);
     this.players.delete(client.sessionId);
     this.desserts.delete(client.sessionId);
@@ -349,6 +392,26 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       guest.x = walker.x;
       guest.z = walker.z;
     }
+  }
+
+  /** The robot drives to cups that lay around for too long and eats them, then goes back to its place. */
+  private clean(dt: number) {
+    const { robot } = this;
+    this.chewing = Math.max(0, this.chewing - dt);
+    if (this.chewing) { return; }
+    const [oldest] = this.litter;
+    const due = oldest && (Date.now() - oldest.at >= this.litterSeconds * 1000 || this.litter.length > LITTER.crowded);
+    const { x, z } = due ? this.state.litter.get(oldest.id) : ROBOT;
+    if (due && distance(robot, { x, z }) <= ROBOT.reach) {
+      this.litter.shift();
+      this.state.litter.delete(oldest.id);
+      this.chewing = ROBOT.chew;
+      return;
+    }
+    robot.goal = { x, z };
+    step(robot, dt * ROBOT.pace);
+    this.state.robot.x = robot.x;
+    this.state.robot.z = robot.z;
   }
 
   private match(table: number) {

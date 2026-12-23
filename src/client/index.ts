@@ -11,7 +11,7 @@ import {
 } from "../shared/rules.js";
 import { STAMPS, isCard, type BoosterKind, type OwnProfile, type Reward } from "../shared/collection.js";
 import { readWare } from "../shared/grading.js";
-import { GUEST_NAMES } from "../shared/lobby.js";
+import { GUEST_NAMES, SIPS, type Drink } from "../shared/lobby.js";
 import { createAccount } from "./account.js";
 import { createActionPanel } from "./actions.js";
 import { createBooster } from "./booster.js";
@@ -202,6 +202,9 @@ async function main() {
   const saved = Array.isArray(regular.planets) ? regular.planets.filter((id) => PLANET_IDS.includes(id)).slice(0, 2) : [];
   const menu = createMenu(tooltip, saved, {
     act: () => use(usable()),
+    cappuccino: () => order("cappuccino"),
+    sip: () => floor?.send("sip"),
+    drop: () => floor?.send("drop"),
     browse: () => browse(null),
     trade: () => browse(null, "trade"),
     starter: (planets) => {
@@ -566,13 +569,16 @@ async function main() {
     return ordered ? null : near;
   }
 
+  function order(drink: Drink) {
+    errand = null;
+    if (!scene.lobby.cup()) { floor?.send("coffee", { drink }); }
+  }
+
   /** Does what the primary button says: sit down here, order here, or find any table. */
   function use(target: Target | null) {
     errand = null;
-    if (target?.kind === "coffee" || scene.lobby.coffee() === "brewing") {
-      if (!scene.lobby.coffee()) { floor?.send("coffee"); }
-      return;
-    }
+    if (target?.kind === "coffee" || scene.lobby.cup()?.brewing) { return order("espresso"); }
+    if (target?.kind === "bin") { floor?.send("drop"); return; }
     if (target?.kind === "cashier") {
       halt();
       return menu.showPicker();
@@ -622,15 +628,20 @@ async function main() {
     if (errand && lobby.arrived()) {
       const target = errand;
       errand = null;
-      if (near?.kind === target.kind && (near.kind !== "table" || near.table === (target as typeof near).table)) { return use(near); }
+      // at the coffee machine there's a choice to make first
+      if (near?.kind === target.kind && near.kind !== "coffee" && (near.kind !== "table" || near.table === (target as typeof near).table)) { return use(near); }
     }
     const sitter = near?.kind === "table" && lobby.sitter(near.table);
     const eye = !near && lobby.watchable() !== -1;
-    if (near?.kind === "coffee" || lobby.coffee() === "brewing") {
-      const coffee = lobby.coffee();
+    const cup = lobby.cup();
+    menu.serve(near?.kind === "coffee" && !cup, cup && !cup.brewing ? { sips: cup.drink === "cappuccino" ? cup.sips : null, keys: !touch } : null);
+    if (cup?.brewing) { return menu.advise("Brewing…", `Your ${cup.drink} is on its way`); }
+    if (near?.kind === "bin") { return menu.advise("Throw my cup away", cup?.sips ? "There's still coffee in it" : "Thanks for keeping the café tidy"); }
+    if (near?.kind === "coffee") {
       return menu.advise(
-        coffee === "brewing" ? "Brewing…" : coffee ? "Enjoy!" : "Get a coffee",
-        coffee === "brewing" ? "Your coffee is on its way" : coffee ? "You can walk around with it" : "It's on the house",
+        !cup ? "Espresso" : cup.sips ? "Enjoy!" : "Cup in hand",
+        !cup ? (touch ? `An espresso is gone in ${SIPS.espresso} sips. A cappuccino has ${SIPS.cappuccino}, and you take them yourself` : "Space for an espresso, E for a cappuccino you sip yourself")
+          : cup.sips ? (cup.drink === "cappuccino" ? `${touch ? "Tap Sip" : "Press E"} to drink your cappuccino, here or on a walk` : "You can walk around with it") : "Throw your cup away before you get another. The trash can is on the left",
       );
     }
     menu.advise(
@@ -640,6 +651,8 @@ async function main() {
         : near?.kind === "cashier" ? (menu.offer() === "starter" ? "It's free, and you have coins for two boosters" : "Boosters, and single cards to buy and sell")
         : near?.kind === "grader" ? "Cards that look good are worth more with a grade"
         : near ? (sitter ? `${sitter} is waiting for an opponent` : "Sit down and someone can join you")
+        : cup?.sips === 0 ? "Your cup is empty. The trash can is left of the coffee machine, or just drop it"
+        : cup?.drink === "cappuccino" ? `${touch ? "Tap Sip" : "Press E"} to drink your cappuccino`
         : menu.offer() === "starter" ? "Your free starter deck is waiting at the counter in the back"
         : menu.offer() === "free" ? "You have a free booster at the counter"
         : menu.offer() ? "You have enough coins for a booster at the counter"
@@ -655,6 +668,10 @@ async function main() {
     if ((e.key === "Enter" || e.code === "KeyT") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !account.isOpen()) {
       e.preventDefault(); // or the field starts with a "t"
       return chat.open();
+    }
+    if ((e.code === "KeyE" || e.code === "KeyQ") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && walking()) {
+      if (e.code === "KeyQ") { floor?.send("drop"); } else if (scene.lobby.cup()) { floor?.send("sip"); } else if (usable()?.kind === "coffee") { order("cappuccino"); }
+      return;
     }
     const key = KEYS[e.code];
     if (!key || e.ctrlKey || e.metaKey || e.altKey) { return; }
