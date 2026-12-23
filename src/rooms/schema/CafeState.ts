@@ -58,6 +58,7 @@ export const SideState = schema({
   deck: t.uint8().default(0),
   flipped: t.uint8().default(0),
   energy: t.uint8().default(0),
+  spent: t.uint8().default(0),
   score: t.uint8().default(0),
   lost: t.string().default(""),
 }, "SideState");

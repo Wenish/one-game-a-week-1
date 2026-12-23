@@ -26,13 +26,13 @@ The first version is built. "Later" lists what isn't yet.
 
 **Collecting** (asked for by endel): every card is something you own, and your deck is made of those. All numbers are in `src/shared/collection.ts`.
 - **Start:** pick two planets at the cashier for a free starter deck: two of each of their 1st century commons and of the café's own monsters, 20 cards. You also have 200 coins, enough for two boosters. Whoever sits down without a deck plays with a borrowed starter deck of two random planets.
-- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. In 8 of 100 the rare is a **super rare** instead, until you have both copies. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 42 boosters complete everything but the super rares.
+- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. In 8 of 100 the rare is a **super rare** instead, until you have both copies. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 66 boosters complete everything but the super rares.
 - **A booster you paid for is always yours** (asked for by wenish): it's saved until you've turned over all its cards. After a lost connection, a reload or a match it opens by itself in the café, and no other can be bought before. A page from before an update with new cards is asked to reload, and pays nothing.
 - **Single cards** can be bought in the deck browser: 30, 60 or 120 coins by rarity (500 for a super rare), for the one you're after.
 - **Coins:** 50 for beating a player, 20 for losing to one, 30 and 10 against a bot, and 60 more for the first win of the day (UTC). That's more for playing with people, and something for everyone.
 - **Stamp card:** each finished match is a stamp, won or lost, and 5 are a free booster.
 - A match pays only who stays until the end and made at least 3 plays or moves. Leaving pays nothing.
-- Bots play a starter deck against decks with up to 2 rares, and a full one (`buildDeck`) against better ones, with random cards of both centuries.
+- Bots play a starter deck against decks with up to 2 rares, and a full one (`buildDeck`) against better ones, with random cards of all centuries.
 - Coins can't be bought with money, and cards can't be traded or lost.
 
 **Accounts** (asked for by endel): everyone starts as a guest, whose collection is kept in this browser. "Log in" at the top creates an account from it, with a name and a password, which works on any device. Only you see that name: in the café you keep your dessert name. No email is asked for, so a lost password can't be reset. Logging in to another account leaves the guest's collection in the browser until you log out.
@@ -46,8 +46,8 @@ The first version is built. "Later" lists what isn't yet.
 
 **Deck browser** (asked for by endel): the Deck button in the café and in a match, or Browse cards at the cashier.
 - **Building:** click a card, then − and + change how many are in the deck. It's saved whenever it can be played; until then you play with the last one. "Build it for me" makes a good deck of your planets from what you own: the rarest cards first, on a curve of costs, with about 7 Tricks and Gear (`pickDeck` in `src/shared/collection.ts`). Clear it first to switch planets. In a match it's only for reading.
-- Tabs: your deck, each planet and the café cards. Cards are sorted by cost, all in view, with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean. **Keywords** opens the glossary (see Cards); on phones its triggers are a page of their own.
-- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's 40 cards are the 2nd.
+- Tabs: your deck, each planet and the café cards. Cards are sorted by cost, up to 18 on a page (12 on phones), with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean. **Keywords** opens the glossary (see Cards); on phones its triggers are a page of their own.
+- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's two sets of 40 are the 2nd and 3rd.
 - In a match it shows how many cards are left to draw (never which) and whose move it is, with the clock. It closes when you have to pick a card or the match ends.
 - Left and Right change tabs. Enter, Space or Escape close it.
 
@@ -56,7 +56,7 @@ The first version is built. "Later" lists what isn't yet.
 - **Trick:** a one-time effect.
 - **Gear:** stays on one monster. A monster wears one at most.
 
-**Planets** are the resource cards, in a separate pile of 8. One flips automatically each turn and gives 1 energy per turn of any color. The second player starts with one extra. Energy refills at the start of your turn; what you keep can pay for Showdown Tricks on the enemy's turn.
+**Planets** are the resource cards, in a separate pile of 8. One flips automatically each turn and glows until it is spent, once per turn: for 1 energy of any color, or for 1 Power of its own color (see Power costs). The second player starts with one extra. Energy refills at the start of your turn; what you keep can pay for Showdown Tricks on the enemy's turn.
 
 **Your turn (45 seconds; the enemy can only act in showdowns):**
 1. Score 1 point per moon you hold.
@@ -108,6 +108,81 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 | Vitrix, blue | HD 189733 b | Drift | Send an enemy to its dock | Ready two monsters: the one you pick and your strongest other one that can't move |
 | Mosshara, green | K2-18 b | Grow 3 | Boost 2 | Flip an extra planet, with its energy right away |
 | Nocthra, violet | TrES-2 b | Shell 2 | Pin an enemy | Your monsters on a moon get +2 Power each until your next turn |
+
+**Power costs** (asked for by wenish): a card can cost Power of its planet's color besides energy. The code calls it `recycle`, so it isn't mixed up with the Power of monsters; players read "2 Cindra Power".
+- **Planets on the table:** flipped ones alternate between the deck's two colors, a column each. One that can still be spent floats and glows in its color; a spent one lies dark. Both players see both piles, and dots at the side of the screen repeat them. That is how much energy someone has left, and which Power.
+- **Paying:** each glowing planet pays 1 energy, or is recycled for 1 Power of its own color, never both. So a card with 3 energy and 2 Power takes five planets, two of them of its color. All of them glow again on their owner's next turn: recycling uses the way energy always worked, and nobody loses planets for good.
+- **Which planets pay energy** is chosen by the game (`pay` in `rules.ts`): so that as many cards as possible in the hand can still be paid. Which color stays lit can be a hint of what someone holds.
+- **Gained energy** (Cinder Boar, Eclipse Pact and others) lights up dark planets first, so it can bring Power back. What's left over has no color: sparks next to the pile, spent first, only for energy.
+- A deck of one planet has all eight in its color. In a deck of two, 3 Power needs five or six flipped planets.
+- Costs of two colors work in the rules, but no card has one: it would only fit one of the six pairs of planets.
+
+**The 3rd century** (asked for by wenish) adds 10 more to each planet, 5 commons, 3 uncommons and 2 rares, and all of them have a Power cost. They're stronger for the energy they show, about even for the planets they take. No monster is plain.
+
+*Cindra: attack and destruction. Damage from every side, and bigger turns for each Power card played.*
+
+| Card | Type | Energy | Cindra Power | Power stat | Text |
+|---|---|---|---|---|---|
+| Fuse Ferret, common | Monster | 1 | 1 | 3 | On Attack: Deal 2 damage to the weakest enemy there. |
+| Magma Mole, common | Monster | 2 | 1 | 4 | On Recycle: Give this monster Surge 2. |
+| Lava Lynx, common | Monster | 3 | 1 | 4 | Ambush. On Kill: Give this monster Boost 2. |
+| Pocket Meteor, common | Showdown Trick | 2 | 1 |  | Deal 4 damage to 1 enemy. |
+| Flashover, common | Showdown Trick | 1 | 1 |  | Give your monsters on 1 moon Surge 2. |
+| Ember Hyena, uncommon | Monster | 2 | 2 | 4 | On Recycle: Deal 2 damage to the weakest enemy. |
+| Backdraft, uncommon | Showdown Trick | 1 | 2 |  | Deal 4 damage to all monsters on 1 moon, yours too. |
+| Siege Salamander, uncommon | Monster | 4 | 2 | 7 | On Capture: Deal 3 damage to all enemies on the other moon. |
+| Nova Wyvern, rare | Monster | 4 | 3 | 7 | Ambush. On Attack: Deal 2 damage to all enemies there. |
+| Chain Reaction, rare | Trick | 3 | 3 |  | Deal 4 damage to 1 enemy. If that destroys it, repeat this on the strongest one left. |
+
+*Vitrix: position and answers. Warp, whole moons sent home, and the first counterspell.*
+
+| Card | Type | Energy | Vitrix Power | Power stat | Text |
+|---|---|---|---|---|---|
+| Blink Minnow, common | Monster | 1 | 1 | 3 | Warp. |
+| Lens Turtle, common | Monster | 2 | 1 | 3 | On Recycle: Give this monster Shield. |
+| Tractor Squid, common | Monster | 3 | 1 | 5 | On Play: Send the weakest enemy on a moon to its dock. |
+| Rain Check, common | Showdown Trick | 2 | 1 |  | Send all attackers in this showdown to their dock. |
+| Star Charts, common | Trick | 1 | 2 |  | Draw 2 cards. |
+| Portal Belt, uncommon | Gear | 1 | 1 | +2 | Gives +2 Power and Warp. |
+| Umbrella Ray, uncommon | Monster | 3 | 2 | 4 | On Attack: Give all your monsters there Shield. |
+| High Tide, uncommon | Trick | 2 | 2 |  | Send all enemies on 1 moon to their dock. |
+| Gravity Manta, rare | Monster | 4 | 3 | 6 | Warp. On Attack: Send the strongest enemy there to its dock and Pin it. |
+| Null Signal, rare | Showdown Trick | 1 | 2 |  | Stop the enemy Trick it answers and put that card in your hand. |
+
+*Mosshara: spread and grow. Sproutlings on the moons themselves, and copies.*
+
+| Card | Type | Energy | Mosshara Power | Power stat | Text |
+|---|---|---|---|---|---|
+| Pollen Bee, common | Monster | 1 | 1 | 3 | On Move: Give your strongest other monster Boost 1. |
+| Beetroot Badger, common | Monster | 2 | 1 | 4 | On Capture: Put 1 Sproutling in your dock. |
+| Thicket Ram, common | Monster | 3 | 1 | 4 | Grow 2, Formation 2. |
+| Regrowth, common | Showdown Trick | 1 | 1 |  | Heal your monsters on 1 moon and give them Boost 1. |
+| Garden Path, common | Trick | 1 | 1 |  | Put 1 Sproutling on each moon where you have monsters. |
+| Orchard Otter, uncommon | Monster | 2 | 2 | 4 | On Recycle: Put 1 Sproutling in your dock. |
+| Flower Crown, uncommon | Gear | 1 | 1 | +1 | Gives +1 Power and Formation 3. |
+| Lantern Elk, uncommon | Monster | 4 | 2 | 5 | Start of Turn: Give all your monsters on moons Boost 1. |
+| Grandmother Oak, rare | Monster | 4 | 2 | 5 | On Play: Put a new copy of your strongest other monster in your dock. |
+| Overbloom, rare | Trick | 2 | 3 |  | Double the Power of 1 of your monsters for as long as it lives. |
+
+*Nocthra: bargains. Losses turn into Inklings, damage, energy and Weaken.*
+
+| Card | Type | Energy | Nocthra Power | Power stat | Text |
+|---|---|---|---|---|---|
+| Ink Slime, common | Monster | 1 | 1 | 2 | On Death: Put 1 Inkling in your dock. |
+| Hex Hedgehog, common | Monster | 2 | 1 | 4 | On Recycle: Give the strongest enemy Weaken 1. |
+| Dusk Jackal, common | Monster | 3 | 1 | 4 | Shell 2. On Kill: Draw 1 card. |
+| Dark Bargain, common | Showdown Trick | 1 | 1 |  | Destroy 1 of your monsters. Deal its Power as damage to the strongest enemy. |
+| Creeping Dark, common | Showdown Trick | 2 | 2 |  | Give all enemies on 1 moon Weaken 2. |
+| Puppet Spider, uncommon | Monster | 4 | 2 | 4 | On Play: Take the weakest enemy into your dock. |
+| Eclipse Pact, uncommon | Trick | 1 | 1 |  | Destroy 1 of your monsters. Gain energy equal to its Power. |
+| Mourning Moose, uncommon | Monster | 3 | 2 | 5 | On Loss: Give the strongest enemy Weaken 2. |
+| Midnight Empress, rare | Monster | 4 | 2 | 6 | On Loss: Put 1 Inkling in your dock. |
+| Total Eclipse, rare | Trick | 3 | 3 |  | Destroy all monsters but the strongest one of each player. |
+
+- **Build around it:** On Recycle rewards a deck full of Power costs (Magma Mole, Ember Hyena, Lens Turtle, Orchard Otter, Hex Hedgehog).
+- **With older cards:** Midnight Empress and Ink Slime feed Dark Roast and Umbra Cat. Eclipse Pact and Cinder Boar light planets up for a second Power card. Garden Path fills moons for Bramble Marshal, Pollen Bee likes Drift Fins, Backdraft prepares Last Bite, and Overbloom doubles a Great Grove Bear.
+- **Colors checked by what a card does:** no card had to change its color. Eclipse Pact makes energy, but out of a sacrifice, so it's violet and not green. Puppet Spider moves an enemy, but keeps it, so it isn't blue.
+- **Balance**, bot against bot with decks of all three centuries: Cindra 53%, Vitrix 47%, Mosshara 51%, Nocthra 50%. The 3rd century goes from Beetroot Badger (+2.9) to Dark Bargain (-3.6), which the bot plays badly like Dark Roast: about the range of the older cards, so none of those is obsolete.
 
 **The 2nd century** (asked for by wenish) adds 10 cards to each planet: 5 commons, 3 uncommons and 2 rares. They come from boosters or as single cards; starter decks stay as they were.
 
@@ -182,6 +257,7 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 |---|---|---|
 | Ambush (was Rush) | Can move and attack on the turn it's played | Cinder Fox, Kiln Drake, Rocket Kettle |
 | Drift | One more move each turn | Glass Ray, Tempest Whale, Drift Fins |
+| Warp | Can move from one moon straight to the other | Blink Minnow, Gravity Manta, Portal Belt |
 | Grow X | +1 Power at the start of each of your turns, up to +X | Moss Snail, Canopy Titan, Vine Mantle |
 | Shell X | +X Power on a moon during the enemy's turn | Dusk Crab, Eclipse Tortoise, Obsidian Shell |
 | Formation X | +X Power while another of yours is on the same moon | Clover Cub |
@@ -192,9 +268,9 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 | Pin | Can't move until its owner's next turn is over | Hush |
 | Ready | Can move again this turn; doesn't undo Pin | Second Wind |
 
-- Ambush, Drift, Grow, Shell, Formation and Shield are abilities: a monster has them itself or from its Gear. The same one twice doesn't add up, the higher number counts.
+- Ambush, Drift, Warp, Grow, Shell, Formation and Shield are abilities: a monster has them itself or from its Gear. The same one twice doesn't add up, the higher number counts.
 - A new keyword needs a mechanic that at least two cards share, or will. One card's own effect stays text.
-- From wenish's list, for when a card needs them: Armor X, Guard, Rally, Overrun, Cloak, Warp, Anchor, Salvage X. Use those names and meanings.
+- From wenish's list, for when a card needs them: Armor X, Guard, Rally, Overrun, Cloak, Anchor, Salvage X. Use those names and meanings.
 
 **Triggers** (asked for by wenish): every other effect is written as **when: what**, and the *when* is always one of the names in `TRIGGERS` (`src/shared/cards.ts`). The card prints it in lamp color before the effect, hovering a card explains it, and its name (or the keyword's) floats over a monster when it fires.
 
@@ -206,6 +282,7 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 | On Attack | as it moves onto a moon with enemies, before anyone can respond | Toaster Golem: 2 damage to the enemy that arrived first. Croissant Ram: Surge 2 |
 | On Capture | it's on a moon as its owner captures it | Storm Jelly: draw 1 card. Fern Stag: Boost 1 |
 | On Trick | each time its owner plays a Trick, before that does anything | Dewdrop, Static Shrimp, Library Kraken |
+| On Recycle | each time its owner plays another card with a Power cost, before that card does anything | Magma Mole, Ember Hyena, Lens Turtle, Orchard Otter, Hex Hedgehog |
 | On Kill | it's still standing after a clash that destroyed an enemy, once per clash, on either turn | Cinder Boar, Caldera Bull, Solar Rhino |
 | On Death | it's destroyed or its Power is used up, on either turn | Night Owl: draw 1 card. Sproutling, Inkling, Cake Colossus |
 | On Loss | another of its owner's monsters is destroyed | Umbra Cat, Midnight Raccoon |
@@ -247,7 +324,7 @@ Asked for by wenish:
 - Every screen has one clear primary action: the filled lamp-colored button (Play or what's next to you in the café, Buy, End turn or Pass, Rematch, Done). Everything else is a quiet outlined button.
 - Rules live in tooltips (hover a planet, the score, energy, End turn or "?"). On screen there's at most one short line saying what to do next.
 - Yours is always teal and at the bottom, theirs always pink and at the top. A lamp-colored base means "you can move this".
-- On cards, cost is top left and Power top right (on Gear, the Power it adds), so both show in the hand.
+- On cards, the energy cost is top left with a colored planet under it for each Power it costs, and Power top right (on Gear, the Power it adds), so both show in the hand.
 - When something isn't allowed, say why in a few words.
 
 ## Art direction
@@ -289,5 +366,13 @@ Asked for by wenish:
 | Great Grove Bear | pines under northern lights | rings of wood |
 | Moonlit Invitation | arches leading to the moon | damask |
 | Nebula Ferryman | a river that mirrors a nebula | moonlight on water |
+| Nova Wyvern | fire thrown off by a new star | wing leather |
+| Chain Reaction | blasts setting each other off | links of a chain |
+| Gravity Manta | space bent into a funnel | lines of force |
+| Null Signal | noisy waves that go flat at an edge | blocks of code |
+| Grandmother Oak | a hollow tree, seen from inside | bark |
+| Overbloom | a flower that never stops opening | spirals of seeds |
+| Midnight Empress | silk curtains before the stars | a moth's wing |
+| Total Eclipse | the moon's shadow over clouds | phases of the moon |
 | Stacked Coffee | cream turning into a galaxy | record grooves and glitter |
 | Dark Space Lotus (super rare) | a black hole bending the stars, lotuses of light opening out of it, a lotus of black glass in front | a mandala in gold lines, splitting light and crushed glass |

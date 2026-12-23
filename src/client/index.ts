@@ -68,7 +68,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: Ha
       deck: Array.from({ length: side.deck }, () => ""),
       hand: i === seat ? hand : [],
       looking: i === seat ? looking : [],
-      flipped: side.flipped, energy: side.energy, score: side.score, lost: side.lost,
+      flipped: side.flipped, energy: side.energy, spent: side.spent, score: side.score, lost: side.lost,
     })),
     moons: [...state.moons].map(({ holder, heldAtStart, shadow }) => ({ holder, heldAtStart, shadow })),
     monsters: [...state.monsters.values()].map((m) => m.toJSON() as Monster),

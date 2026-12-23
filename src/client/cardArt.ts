@@ -1,6 +1,6 @@
 import { DirectionalLight, View3D, type Container3D } from "@pixi/3d";
 import { Container, FillGradient, Graphics, Mesh, Point, RenderTexture, Sprite, Texture, type Application } from "pixi.js";
-import { CARDS, PLANETS, TRIGGERS, abilitiesOf, effectText, keywordName, type Card } from "../shared/cards.js";
+import { CARDS, PLANETS, TRIGGERS, abilitiesOf, effectText, keywordName, recycled, type Card } from "../shared/cards.js";
 import { LEAN, createFoil, foilGeometry, hasFoil } from "./foil.js";
 import { buildModel, hasModel } from "./models.js";
 import { COLORS, label, term, termTags } from "./theme.js";
@@ -176,6 +176,110 @@ const TRICK_ART: Record<string, (g: Graphics) => void> = {
     g.poly([-84, -24, 0, 34, 84, -24, 84, 74, -84, 74]).fill(0x7a52d8).poly([-84, 74, -14, 18, 14, 18, 84, 74]).fill(0x9b6bff).poly([-84, -24, 0, 34, 84, -24, 84, -14, 0, 46, -84, -14]).fill(0xb79cff);
     g.star(0, 38, 12, 25, 21).fill(0xd9417a).circle(0, 38, 15).fill(0xff5fa2).circle(5, 34, 11).fill(0xd9417a);
   },
+  // 3rd century
+  "cindra-meteor": (g) => { // a meteor falling out of a trouser pocket
+    g.poly([-30, 6, 74, -88, 40, 34]).fill({ color: 0xffb866, alpha: 0.6 }).poly([-22, 10, 52, -58, 26, 26]).fill(0xff7a4c);
+    g.circle(-22, 22, 38).fill(0x4a2028).circle(-28, 16, 31).fill(0x7a3a3c).circle(-38, 6, 9).fill(0x4a2028).circle(-16, 24, 7).fill(0x4a2028).circle(-36, 30, 5).fill(0xffb866);
+    g.poly([-86, 30, 40, 30, 34, 78, -22, 94, -80, 78]).fill(0x3a5a8a).poly([-86, 30, 40, 30, 38, 44, -85, 44]).fill(0x5a7fb0);
+    for (let x = -72; x < 32; x += 16) { g.roundRect(x, 35, 9, 3, 1.5).fill(0xffd166); }
+  },
+  "cindra-flash": (g) => { // one flame that lights three more
+    for (const [x, y, s] of [[0, 14, 1.35], [-56, 36, 0.8], [56, 36, 0.8]]) {
+      g.moveTo(x, y - 74 * s).bezierCurveTo(x + 46 * s, y - 20 * s, x + 40 * s, y + 40 * s, x, y + 42 * s).bezierCurveTo(x - 40 * s, y + 40 * s, x - 46 * s, y - 10 * s, x, y - 74 * s).fill(0xff5a3c);
+      g.moveTo(x, y - 34 * s).bezierCurveTo(x + 28 * s, y, x + 22 * s, y + 36 * s, x, y + 37 * s).bezierCurveTo(x - 22 * s, y + 36 * s, x - 26 * s, y + 4 * s, x, y - 34 * s).fill(0xffb866).ellipse(x, y + 22 * s, 9 * s, 14 * s).fill(0xfff3e0);
+    }
+    g.star(-64, -40, 4, 16, 5).fill(0xffd166).star(66, -44, 4, 20, 6).fill(0xffd166);
+  },
+  "cindra-back": (g) => { // fire bursting out of an oven door
+    g.roundRect(-84, -78, 168, 160, 16).fill(0x5a2430).roundRect(-70, -40, 140, 108, 12).fill(0x1a0f1e);
+    for (const x of [-52, -18, 18, 52]) { g.circle(x, -60, 8).fill(0xffd166); }
+    g.star(0, 14, 11, 78, 42, 0.2).fill(0xff5a3c).star(0, 14, 11, 56, 30, 0.45).fill(0xffb866).star(0, 14, 9, 34, 18).fill(0xfff3e0);
+    g.poly([-84, 82, 84, 82, 66, 96, -66, 96]).fill(0x8a3a3c);
+  },
+  "cindra-chain": (g) => { // bombs in a row, each setting off the next
+    g.moveTo(-60, -34).quadraticCurveTo(-6, -84, 24, -16).quadraticCurveTo(44, 22, 70, 24).stroke({ width: 6, color: 0xe0b98a, cap: "round" });
+    g.star(-52, -26, 10, 46, 24).fill(0xff5a3c).star(-52, -26, 10, 32, 16, 0.3).fill(0xffd166).circle(-52, -26, 11).fill(0xfff3e0);
+    g.circle(6, 22, 34).fill(0x3a1620).circle(-1, 15, 26).fill(0x5a2430).circle(-10, 6, 7).fill(0xffc4b0);
+    g.circle(66, 48, 24).fill(0x3a1620).circle(61, 43, 18).fill(0x5a2430).circle(55, 37, 5).fill(0xffc4b0);
+    g.star(24, -18, 7, 18, 8).fill(0xffd166).star(-84, 34, 5, 13, 5).fill(0xff7a4c).star(56, -58, 5, 15, 6).fill(0xff7a4c);
+  },
+  "vitrix-check": (g) => { // a closed cloud with a ticket in the rain
+    for (const [x, y, r] of [[-46, -42, 30], [-8, -58, 38], [38, -44, 32]]) { g.circle(x, y, r).fill(0xd8f0ff); }
+    g.roundRect(-76, -50, 146, 36, 18).fill(0xd8f0ff);
+    for (const [x, y] of [[-66, 6], [70, 0], [-78, 44], [78, 42], [-54, 80], [62, 80]]) { g.poly([x, y - 16, x + 7, y + 4, x - 7, y + 4]).fill(0x4da3ff).circle(x, y + 5, 7).fill(0x4da3ff); }
+    g.roundRect(-50, 0, 100, 66, 8).fill(0xffd166).circle(-50, 33, 10).fill(0x1c3a70).circle(50, 33, 10).fill(0x1c3a70);
+    g.arc(0, 33, 20, -2.4, 1.9).stroke({ width: 8, color: 0x2f55b0, cap: "round" }).poly([-28, 12, -2, 12, -18, 34]).fill(0x2f55b0);
+  },
+  "vitrix-charts": (g) => { // a rolled map with a constellation
+    g.roundRect(-78, -58, 156, 116, 6).fill(0x1c3a70).roundRect(-78, -58, 156, 116, 6).stroke({ width: 5, color: 0x8fd0ff });
+    g.roundRect(-92, -68, 22, 136, 11).fill(0xfff3e0).roundRect(70, -68, 22, 136, 11).fill(0xfff3e0);
+    const stars = [[-48, 26], [-26, -18], [8, -2], [32, -36], [50, 20], [14, 36]];
+    g.poly(stars.flat(), false).stroke({ width: 3, color: 0x3de0d0 });
+    stars.forEach(([x, y], i) => g.star(x, y, 4, i % 2 ? 15 : 11, 4).fill(i % 2 ? 0xffd166 : 0xfff3e0));
+  },
+  "vitrix-tide": (g) => { // a wave that carries everyone off
+    g.moveTo(-90, 80).lineTo(-90, 10).bezierCurveTo(-60, -90, 50, -100, 66, -20).bezierCurveTo(40, -46, 4, -30, 14, 10).bezierCurveTo(26, 44, 60, 40, 92, 34).lineTo(92, 80).fill(0x2f7bd6);
+    g.moveTo(-90, 30).bezierCurveTo(-60, -60, 40, -84, 66, -20).bezierCurveTo(30, -64, -40, -30, -44, 40).lineTo(-90, 80).fill(0x6fb8ff);
+    for (const [x, y, r] of [[62, -26, 12], [44, -46, 10], [20, -58, 9], [76, -6, 7]]) { g.circle(x, y, r).fill(0xfff3e0); }
+    g.moveTo(-90, 62).quadraticCurveTo(-60, 46, -30, 62).quadraticCurveTo(0, 78, 30, 62).quadraticCurveTo(60, 46, 92, 62).stroke({ width: 8, color: 0xd8f0ff, cap: "round" });
+    g.poly([34, 22, 62, 14, 54, 34]).fill(0xffd166);
+  },
+  "vitrix-null": (g) => { // a dish that catches a wave and gives silence back
+    for (const [r, alpha] of [[34, 1], [54, 0.7], [74, 0.4]]) { g.moveTo(26 + Math.cos(-1.5) * r, -26 + Math.sin(-1.5) * r).arc(26, -26, r, -1.5, 0.05).stroke({ width: 8, color: 0xff5fa2, alpha }); }
+    g.poly([-30, 40, 6, 86, -66, 86]).fill(0x5a7fb0);
+    g.moveTo(-74, -30).quadraticCurveTo(-78, 60, 20, 58).lineTo(-74, -30).fill(0xd8f0ff).moveTo(-74, -30).lineTo(20, 58).stroke({ width: 7, color: 0x8fd0ff, cap: "round" });
+    g.moveTo(-28, 14).lineTo(18, -18).stroke({ width: 6, color: 0x8fb4dc }).circle(22, -22, 13).fill(0x3de0d0).circle(18, -26, 4).fill(0xfff3e0);
+    g.moveTo(-84, 72).lineTo(78, -78).stroke({ width: 13, color: 0x0b1026 }).moveTo(-84, 72).lineTo(78, -78).stroke({ width: 7, color: 0x3de0d0, cap: "round" });
+  },
+  "mosshara-regrow": (g) => { // a cut stump with fresh leaves, and a heart in its rings
+    g.poly([-52, 14, 52, 14, 66, 80, -66, 80]).fill(0x7a5a3c).ellipse(0, 14, 54, 20).fill(0xe0b98a).ellipse(0, 14, 40, 14).stroke({ width: 3, color: 0xb87f4c });
+    g.moveTo(0, 24).bezierCurveTo(-26, 10, -12, -2, 0, 8).bezierCurveTo(12, -2, 26, 10, 0, 24).fill(0xff5fa2);
+    for (const [x, h, s] of [[-34, 58, -1], [0, 84, 1], [34, 54, 1]]) {
+      g.moveTo(x, 6).quadraticCurveTo(x + s * 6, 6 - h / 2, x, 6 - h).stroke({ width: 7, color: 0x3f8f4a, cap: "round" });
+      g.ellipse(x - 15, 2 - h, 17, 9).fill(0x5fd068).ellipse(x + 15, -4 - h, 17, 9).fill(0x8fdc7a);
+    }
+  },
+  "mosshara-path": (g) => { // stepping stones between two moons, sprouts along the way
+    g.circle(-54, -36, 34).fill(0xcfc4d8).circle(-60, -42, 7).fill(0xa79bb5).circle(-42, -26, 5).fill(0xa79bb5).circle(58, -46, 28).fill(0xcfc4d8).circle(64, -52, 6).fill(0xa79bb5);
+    g.moveTo(-56, 0).bezierCurveTo(-50, 80, 60, 70, 58, -14).stroke({ width: 24, color: 0x3f8f4a, cap: "round" });
+    for (const [x, y] of [[-52, 18], [-34, 44], [-2, 54], [32, 42], [52, 14]]) { g.ellipse(x, y, 12, 7).fill(0xfff3e0); }
+    for (const [x, y] of [[-54, -70], [58, -74], [0, 24]]) { g.roundRect(x - 2.5, y - 4, 5, 20, 2).fill(0x3f8f4a).ellipse(x - 11, y - 6, 13, 7).fill(0x5fd068).ellipse(x + 11, y - 9, 13, 7).fill(0x8fdc7a); }
+  },
+  "mosshara-bloom": (g) => { // a flower far too large for its pot
+    g.poly([-26, 52, 26, 52, 19, 90, -19, 90]).fill(0xd98f45).roundRect(-31, 46, 62, 12, 5).fill(0xe0a35a).roundRect(-5, 0, 10, 50, 5).fill(0x3f8f4a);
+    g.ellipse(-26, 36, 24, 10).fill(0x5fd068).ellipse(26, 30, 24, 10).fill(0x8fdc7a);
+    for (const [count, out, r, color] of [[10, 58, 25, 0xd9417a], [8, 40, 22, 0xff7ab0], [6, 22, 18, 0xffc4dc]]) {
+      for (let i = 0; i < count; i++) { const a = (i / count) * Math.PI * 2 + out; g.circle(Math.cos(a) * out, -24 + Math.sin(a) * out, r).fill(color); }
+    }
+    g.circle(0, -24, 19).fill(0xffd166).star(0, -24, 8, 14, 8).fill(0xff9a3c);
+  },
+  "nocthra-bargain": (g) => { // a signed scroll and a burning quill
+    g.roundRect(-58, -64, 104, 132, 6).fill(0xe8dcff).roundRect(-70, -76, 128, 20, 10).fill(0xb79cff).roundRect(-70, 60, 128, 20, 10).fill(0xb79cff);
+    for (const [y, w] of [[-38, 74], [-20, 62], [-2, 78], [16, 44]]) { g.roundRect(-44, y, w, 6, 3).fill(0x7a6f9e); }
+    g.moveTo(-40, 44).bezierCurveTo(-24, 24, -14, 58, 2, 40).stroke({ width: 5, color: 0xd9417a, cap: "round" });
+    g.moveTo(6, 38).quadraticCurveTo(30, -10, 76, -58).quadraticCurveTo(78, 4, 24, 26).fill(0x432a85).moveTo(6, 38).lineTo(66, -40).stroke({ width: 4, color: 0x9b6bff });
+    g.moveTo(76, -90).bezierCurveTo(98, -64, 92, -46, 76, -46).bezierCurveTo(60, -46, 58, -62, 76, -90).fill(0x3de0d0).ellipse(76, -56, 6, 9).fill(0xfff3e0);
+  },
+  "nocthra-creep": (g) => { // hands of shadow over a moon
+    g.circle(0, -14, 66).fill(0xcfc4d8).circle(-20, -34, 12).fill(0xa79bb5).circle(24, -24, 9).fill(0xa79bb5).circle(6, -52, 7).fill(0xa79bb5);
+    for (const s of [-1, 1]) {
+      g.moveTo(s * 92, 88).quadraticCurveTo(s * 84, 20, s * 42, 14).lineTo(s * 30, 88).fill(0x241545);
+      for (const [x, y, tx, ty] of [[78, 26, 56, -42], [60, 20, 34, -28], [46, 24, 14, -4], [38, 44, 10, 26]]) { g.moveTo(s * x, y).quadraticCurveTo(s * (x - 4), (y + ty) / 2 - 8, s * tx, ty).stroke({ width: 15, color: 0x241545, cap: "round" }); }
+    }
+    g.ellipse(-12, 56, 8, 5).fill(0xffb866).ellipse(12, 56, 8, 5).fill(0xffb866);
+  },
+  "nocthra-pact": (g) => { // an eclipse poured into a cup as light
+    g.circle(0, -42, 44).fill(0xffb866).circle(0, -42, 36).fill(0x1a1326).circle(0, -42, 50).stroke({ width: 3, color: 0xffd9a8, alpha: 0.7 });
+    g.poly([-10, -2, 10, -2, 16, 46, -16, 46]).fill({ color: 0xffb866, alpha: 0.75 }).poly([-4, -2, 4, -2, 7, 46, -7, 46]).fill(0xfff3e0);
+    g.moveTo(-46, 34).lineTo(46, 34).quadraticCurveTo(42, 72, 10, 74).lineTo(10, 82).lineTo(28, 92).lineTo(-28, 92).lineTo(-10, 82).lineTo(-10, 74).quadraticCurveTo(-42, 72, -46, 34).fill(0x9b6bff);
+    g.ellipse(0, 34, 46, 11).fill(0x5a3aa8).ellipse(0, 35, 36, 7).fill(0xffd166);
+    for (const [x, y, c] of [[-70, 8, 0x4da3ff], [70, 4, 0x5fd068], [-62, -36, 0xff5a3c]]) { g.circle(x, y, 11).fill(c).circle(x - 3, y - 4, 3.5).fill(0xffffff); }
+  },
+  "nocthra-eclipse": (g) => { // the sun gone, and two that still stand
+    g.star(0, -18, 24, 86, 60).fill(0xff5fa2).star(0, -18, 24, 76, 58, 0.13).fill(0xffb866).circle(0, -18, 56).fill(0xfff3e0).circle(0, -18, 51).fill(0x130b26);
+    g.moveTo(-94, 84).quadraticCurveTo(0, 38, 94, 84).fill(0x432a85);
+    for (const [s, c] of [[-1, 0x3de0d0], [1, 0xff5fa2]]) { g.roundRect(s * 32 - 11, 32, 22, 34, 11).fill(c).circle(s * 32, 24, 13).fill(c).circle(s * 32 - 4, 23, 2.5).fill(0x130b26).circle(s * 32 + 4, 23, 2.5).fill(0x130b26); }
+  },
 };
 
 export type CardArt = ReturnType<typeof createCardArt>;
@@ -298,7 +402,10 @@ export function createCardArt(app: Application) {
         row.addChild(new Graphics().roundRect(x, 0, width, 44, 16).fill(mix(color, COLORS.panel, 0.55)).stroke({ width: 3, color: keyword }), text);
         x += width + 8;
       }
-      lines.push(row);
+      row.scale.set(Math.min(1, 262 / row.width));
+      const holder = new Container();
+      holder.addChild(row);
+      lines.push(holder);
     }
     if (card.trigger) {
       // Always the same two parts: when it happens, then what happens
@@ -321,6 +428,18 @@ export function createCardArt(app: Application) {
 
     root.addChild(new Graphics().circle(42, 42, 31).fill(COLORS.panel).circle(42, 42, 27).fill(COLORS.lamp));
     add(String(card.cost), 38, 42, 42, { fill: 0x2a1a20, fontWeight: "900" });
+    // its Power cost: a planet for each, in a column so they show when cards overlap in the hand
+    const powers = recycled(card).flatMap(([planet, count]) => Array.from({ length: count }, () => PLANETS[planet].color));
+    if (powers.length) {
+      const g = new Graphics().roundRect(21, 66, 42, 12 + powers.length * 38, 21).fill(COLORS.panel);
+      powers.forEach((tone, i) => {
+        const y = 94 + i * 37;
+        g.circle(42, y, 15).fill(tone).circle(37, y - 5, 5).fill({ color: 0xffffff, alpha: 0.7 }).circle(42, y, 16).stroke({ width: 2.5, color: mix(tone, 0xffffff, 0.6) });
+      });
+      // back over the column
+      g.circle(42, 42, 27).fill(COLORS.lamp);
+      root.addChildAt(g, root.children.length - 1);
+    }
     if (card.type !== "trick") {
       root.addChild(new Graphics().roundRect(227, 11, 62, 62, 18).fill(COLORS.panel).roundRect(231, 15, 54, 54, 15).fill(color));
       add(card.type === "gear" ? `+${card.power}` : String(card.power), card.type === "gear" ? 30 : 36, 258, 42, { fill: 0xffffff, fontWeight: "900", stroke: { color: 0x1a1326, width: 5 } });

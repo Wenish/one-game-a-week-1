@@ -1,4 +1,4 @@
-import { CARDS, PLANETS, PLANET_IDS, type Card, type PlanetId, type Rarity } from "./cards.js";
+import { CARDS, PLANETS, PLANET_IDS, totalCost, type Card, type PlanetId, type Rarity } from "./cards.js";
 
 /** What each player collects: cards, coins and a deck made of the cards they own. The server keeps it, see `src/profiles.ts`. */
 export interface Profile {
@@ -89,7 +89,7 @@ export function mainPlanets(owned: Record<string, number>, deck: string[]): Plan
   return [...chosen, ...PLANET_IDS.filter((id) => !chosen.includes(id)).sort((a, b) => count(b) - count(a))].slice(0, 2);
 }
 
-/** How many cards of each cost make a deck that has something to play every turn, and how many of all may be Tricks or Gear. */
+/** How many cards of each cost, Power included and 6 for all above, make a deck that has something to play every turn, and how many of all may be Tricks or Gear. */
 const CURVE: Record<number, number> = { 1: 4, 2: 7, 3: 5, 4: 4, 5: 2, 6: 3 };
 const SUPPORT = 9;
 
@@ -99,7 +99,7 @@ function pickDeck(ids: string[]): string[] {
   let support = SUPPORT;
   const deck: string[] = [], rest: string[] = [];
   for (const id of ids) {
-    const { cost, type } = CARDS[id];
+    const { type } = CARDS[id], cost = Math.min(6, totalCost(CARDS[id]));
     if (room[cost] > 0 && (type === "monster" || support > 0)) {
       deck.push(id);
       room[cost]--;

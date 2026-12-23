@@ -812,6 +812,289 @@ vec3 foil(vec2 p) {
 vec3 front() { return vec3(1.0, 0.75, 0.5) * (motes(at(-0.5), 2.1, vec2(0.14, -0.06), 0.08) + motes(at(-0.85) + 6.0, 1.6, vec2(0.1, 0.05), 0.06)); }
 `,
 
+  // Nova Wyvern: rings of fire thrown off by a new star, and wing leather
+  "cindra-wyvern": `
+const vec3 TRIM = vec3(1.0, 0.5, 0.38);
+vec3 scene() {
+  vec2 far = at(4.4);
+  vec3 c = mix(vec3(0.05, 0.02, 0.12), vec3(0.4, 0.05, 0.2), ramp(0.3, 0.8, fbm(far * 1.3 + 6.0)));
+  c += vec3(1.0, 0.85, 0.75) * motes(far, 6.0, vec2(0), 0.09);
+  for (int i = 0; i < 6; i++) {
+    float n = float(i), z = fract(n / 6.0 + uTime * 0.05);
+    vec2 q = turn(n * 1.1) * (at(3.4 - z * 2.8) - MID);
+    q.y *= 1.0 + 0.7 * hash(vec2(n, 2.0));
+    float r = length(q), a = atan(q.y, q.x);
+    float wide = 0.25 + z * 1.6, torn = fbm(vec2(cos(a), sin(a)) * 2.6 + n * 4.0 + r * 0.7);
+    float fade = ramp(0.0, 0.15, z) * ramp(1.0, 0.55, z);
+    vec3 fire = mix(vec3(1.0, 0.86, 0.5), vec3(1.0, 0.24, 0.16), ramp(0.1, 0.8, z));
+    c += fire * fade * (exp(-abs(r - wide - torn * 0.3 + 0.12) * 16.0) + ramp(wide - 0.5, wide, r) * ramp(wide + 0.05, wide, r) * torn * 0.5);
+  }
+  return c + vec3(1.0, 0.8, 0.5) * exp(-length(at(2.0) - MID) * 2.6) * 0.8;
+}
+vec3 foil(vec2 p) {
+  // leather between long bones that spread from below
+  vec2 q = p - vec2(0.0, 1.5);
+  float a = atan(q.x, -q.y) * 5.0 + 0.5, r = length(q);
+  float bone = ramp(0.045, 0.0, abs(fract(a) - 0.5) / 5.0);
+  float skin = pow(0.5 + 0.5 * sin(r * 22.0 + sin(fract(a) * 3.14) * 5.0), 3.0);
+  float lit = pow(0.5 + 0.5 * sin(floor(a) * 1.3 + r * 1.4 + dot(uTilt, vec2(4.2, 3.4))), 4.0);
+  return mix(vec3(1.0, 0.45, 0.25), rainbow(r * 0.4 + dot(uTilt, vec2(0.6))), 0.45) * lit * (0.1 + skin * 0.28 + bone * 0.6);
+}
+vec3 front() { return vec3(1.0, 0.65, 0.3) * (motes(at(-0.5), 2.3, vec2(0.25, -0.55), 0.09) + motes(at(-0.85) + 5.0, 1.6, vec2(-0.3, -0.5), 0.06)); }
+`,
+
+  // Chain Reaction: blasts that go off one after the other, deep into the card
+  "cindra-chain": `
+const vec3 TRIM = vec3(1.0, 0.72, 0.28);
+vec3 scene() {
+  vec3 c = mix(vec3(0.1, 0.03, 0.09), vec3(0.3, 0.06, 0.1), fbm(at(4.0) * 1.6));
+  for (int i = 0; i < 8; i++) {
+    float n = float(i);
+    vec2 spot = vec2(sin(n * 2.4) * 0.75, cos(n * 1.7) * 0.6 - 0.35);
+    vec2 q = at(3.6 - n * 0.4) - spot;
+    // each starts a little after the one behind it
+    float t = fract(uTime * 0.16 - n * 0.11), r = length(q), a = atan(q.y, q.x);
+    float wide = 0.75 * (1.0 - pow(1.0 - t, 3.0)) * (0.85 + 0.3 * noise(vec2(cos(a), sin(a)) * 3.0 + n * 7.0));
+    float fade = ramp(1.0, 0.35, t);
+    float smoke = fbm(q * 3.5 + n * 3.0 - uTime * 0.1);
+    vec3 fire = mix(vec3(1.0, 0.9, 0.6), vec3(1.0, 0.3, 0.1), ramp(0.0, 0.9, r / max(wide, 0.05) + smoke * 0.4));
+    c = mix(c, mix(vec3(0.24, 0.08, 0.1), fire, fade), ramp(wide + 0.02, wide - 0.1, r) * fade * 0.85);
+    c += vec3(1.0, 0.6, 0.25) * exp(-abs(r - wide) * 22.0) * fade * 0.8;
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // links of a chain, crossing the card
+  vec2 q = turn(0.6) * p * vec2(3.2, 3.8);
+  float row = floor(q.y);
+  q.x += row * 0.37;
+  vec2 f = fract(q) - 0.5;
+  float h = hash(vec2(row, 4.0));
+  float link = abs(box(f, vec2(0.46, 0.24), 0.23)) - 0.02;
+  float joint = abs(box(vec2(abs(f.x) - 0.5, f.y), vec2(0.2, 0.05), 0.05)) - 0.015;
+  float lit = pow(0.5 + 0.5 * sin(floor(q.x) * 0.9 + h * 5.0 + dot(uTilt, vec2(4.4, 3.4))), 4.0);
+  return mix(vec3(1.0, 0.7, 0.3), rainbow(q.x * 0.12 + dot(uTilt, vec2(0.6))), 0.45) * ramp(0.03, 0.0, min(link, joint)) * (0.08 + lit * 0.75);
+}
+vec3 front() { return vec3(1.0, 0.7, 0.3) * (motes(at(-0.45), 2.8, vec2(0.4, 0.3), 0.08) + motes(at(-0.8) + 2.0, 2.0, vec2(-0.45, 0.35), 0.06)); }
+`,
+
+  // Gravity Manta: space bent into a funnel
+  "vitrix-manta": `
+const vec3 TRIM = vec3(0.46, 0.7, 1.0);
+vec3 scene() {
+  vec3 c = vec3(0.01, 0.02, 0.08);
+  for (int i = 0; i < 9; i++) {
+    float n = float(i), near = n / 8.0;
+    vec2 q = at(4.0 - n * 0.4) - MID;
+    // each layer has a hole, and is pulled round it
+    float r = length(q), hole = 0.32 + near * 0.75;
+    vec2 s = turn(1.4 / (r + 0.3) + uTime * (0.16 - near * 0.1)) * q;
+    vec2 g = abs(fract(s * (3.2 - near * 1.4)) - 0.5);
+    float grid = ramp(0.46, 0.5, max(g.x, g.y));
+    vec3 tone = mix(vec3(0.45, 0.25, 0.95), vec3(0.2, 0.85, 0.95), near);
+    float solid = ramp(hole - 0.02, hole + 0.05, r);
+    c = mix(c, tone * 0.13 * (0.6 + fbm(s * 2.0 + n)), solid * 0.55);
+    c += tone * (grid * 0.42 * solid + exp(-abs(r - hole) * 24.0) * 0.6);
+  }
+  c += vec3(0.9, 0.95, 1.0) * motes(at(1.6), 4.0, vec2(0.03, 0), 0.07);
+  return c;
+}
+vec3 foil(vec2 p) {
+  // lines of force from pole to pole
+  vec2 q = p - MID, pole = vec2(0, 0.62 + uTilt.y * 0.05);
+  float field = atan(q.x - pole.x, q.y - pole.y) - atan(q.x + pole.x, q.y + pole.y);
+  float line = pow(0.5 + 0.5 * sin(field * 14.0), 8.0);
+  float lit = pow(0.5 + 0.5 * sin(field * 2.0 + p.y * 1.5 + dot(uTilt, vec2(4.0, 3.4))), 3.0);
+  return mix(vec3(0.4, 0.75, 1.0), rainbow(field * 0.2 + dot(uTilt, vec2(0.7, 0.5))), 0.5) * line * lit * 0.7;
+}
+vec3 front() {
+  vec2 q = at(-0.5) - MID;
+  vec2 ray = vec2(atan(q.x, q.y) * 1.9, log(length(q) + 0.05) * 1.1 + uTime * 0.06);
+  return vec3(0.6, 0.85, 1.0) * (motes(ray, 2.6, vec2(0.15, -0.35), 0.09) + motes(at(-0.8), 1.8, vec2(0.1, 0.1), 0.05));
+}
+`,
+
+  // Null Signal: waves in the dark that stop at an edge
+  "vitrix-null": `
+const vec3 TRIM = vec3(0.5, 0.95, 0.92);
+vec3 scene() {
+  vec3 c = mix(vec3(0.02, 0.05, 0.14), vec3(0.05, 0.16, 0.28), fbm(at(4.2) * 1.2 + 1.0));
+  c += vec3(0.8, 0.95, 1.0) * motes(at(4.2), 6.0, vec2(0), 0.08);
+  for (int i = 0; i < 9; i++) {
+    float n = float(i), near = n / 8.0;
+    vec2 q = at(3.6 - n * 0.36);
+    // noisy on the right, calm once it has crossed the line
+    float edge = ramp(-0.25, 0.5, q.x + q.y * 0.35);
+    float wave = (noise(vec2(q.x * 7.0 + uTime * 0.9, n * 9.0)) - 0.5) * 0.5 + sin(q.x * 13.0 + uTime * 2.0 + n) * 0.09;
+    float y = q.y + 1.05 - n * 0.23 - wave * edge;
+    vec3 tone = mix(vec3(0.24, 0.88, 0.82), vec3(1.0, 0.37, 0.64), edge) * (0.45 + near * 0.6);
+    c = mix(c, vec3(0.02, 0.05, 0.13), ramp(0.0, 0.03, y) * ramp(0.3, 0.05, y) * 0.75);
+    c += tone * (ramp(0.022, 0.0, abs(y)) + exp(-abs(y) * 20.0) * 0.28);
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // columns of blocks, like a code, that switch as the card leans
+  vec2 q = p * vec2(9.0, 7.0), cell = floor(q), f = fract(q) - 0.5;
+  float h = hash(cell), on = step(0.55, hash(cell + 3.0));
+  float block = ramp(0.03, -0.03, box(f, vec2(0.4, 0.3), 0.08));
+  float lit = pow(0.5 + 0.5 * sin(h * TAU + cell.x * 0.5 + dot(uTilt, vec2(5.0, 4.0))), 6.0);
+  return mix(vec3(0.4, 1.0, 0.95), rainbow(cell.x * 0.08 + dot(uTilt, vec2(0.6))), 0.45) * block * on * lit * 0.42;
+}
+vec3 front() { return vec3(0.6, 1.0, 0.95) * (motes(at(-0.5), 2.3, vec2(-0.3, 0.0), 0.07) + motes(at(-0.8) + 4.0, 1.7, vec2(-0.38, 0.02), 0.05)); }
+`,
+
+  // Grandmother Oak: a hollow tree, seen from the inside out into autumn light
+  "mosshara-oak": `
+const vec3 TRIM = vec3(0.9, 0.78, 0.42);
+vec3 scene() {
+  vec2 far = at(4.2);
+  vec3 c = mix(vec3(1.0, 0.85, 0.5), vec3(0.3, 0.6, 0.35), ramp(0.1, 1.7, length(far - vec2(0.2, -0.7))));
+  c = mix(c, vec3(0.18, 0.42, 0.24), ramp(0.42, 0.55, fbm(far * 2.4)) * 0.6);
+  for (int i = 0; i < 8; i++) {
+    float n = float(i), near = n / 7.0;
+    vec2 q = at(3.7 - n * 0.44) - MID;
+    float a = atan(q.y, q.x), r = length(q * vec2(1.0, 0.82));
+    float rough = noise(vec2(cos(a), sin(a)) * 2.6 + n * 1.9) * 0.4 + noise(vec2(a * 7.0, n)) * 0.07;
+    float hollow = 0.62 + near * 0.36 + rough;
+    float into = r - hollow;
+    vec3 wood = mix(vec3(0.56, 0.36, 0.18), vec3(0.13, 0.08, 0.07), near) * (0.75 + 0.45 * noise(vec2(a * 16.0, r * 2.5 + n)));
+    wood += vec3(1.0, 0.8, 0.4) * ramp(0.07, 0.0, into) * (0.6 - near * 0.3);
+    wood += vec3(0.35, 0.7, 0.25) * ramp(0.6, 0.8, noise(q * 5.0 + n * 6.0)) * 0.4;
+    c = mix(c, wood, ramp(0.0, 0.015, into));
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // bark: long plates with cracks between them
+  vec2 q = vec2(p.x * 4.6 + (noise(p * vec2(2.0, 3.0)) - 0.5) * 1.3, p.y * 1.5);
+  float column = floor(q.x), y = q.y + hash(vec2(column, 1.0)) * 5.0, h = hash(vec2(column, floor(y)));
+  float rim = min(0.5 - abs(fract(q.x) - 0.5), (0.5 - abs(fract(y) - 0.5)) * 2.5);
+  float lit = pow(0.5 + 0.5 * sin(h * 5.0 + dot(p, vec2(1.5, 1.0)) + dot(uTilt, vec2(4.2, 3.2))), 4.0);
+  return mix(vec3(1.0, 0.8, 0.35), rainbow(h * 0.35 + p.y * 0.3 + dot(uTilt, vec2(0.6))), 0.45) * lit * (0.1 + 0.55 * ramp(0.12, 0.04, rim) * ramp(0.0, 0.03, rim));
+}
+vec3 front() {
+  // falling leaves
+  vec2 q = at(-0.5) * 1.6 + vec2(sin(uTime * 0.6) * 0.2, -uTime * 0.2);
+  vec2 cell = floor(q);
+  float h = hash(cell);
+  vec2 f = turn(h * TAU + uTime * (h - 0.5) * 1.6) * (fract(q) - 0.3 - 0.4 * hash2(cell + 3.0));
+  float leaf = ramp(0.012, 0.0, length(vec2(abs(f.x) + 0.06, f.y)) - 0.115) * step(0.5, h);
+  return mix(vec3(0.95, 0.6, 0.2), vec3(0.6, 0.85, 0.3), hash(cell + 8.0)) * leaf * (0.65 + 0.35 * ramp(0.0, 0.02, abs(f.x)));
+}
+`,
+
+  // Overbloom: a flower that never stops opening, seen from right above
+  "mosshara-bloom": `
+const vec3 TRIM = vec3(1.0, 0.6, 0.74);
+vec3 scene() {
+  vec3 c = mix(vec3(0.05, 0.22, 0.16), vec3(0.02, 0.09, 0.1), fbm(at(4.0) * 2.0));
+  for (int i = 0; i < 11; i++) {
+    float n = float(i), z = fract(n / 11.0 + uTime * 0.022);
+    // golden angle, like real petals, the outer ones deeper
+    vec2 q = turn((n + floor(n / 11.0 + uTime * 0.022) * 11.0) * 2.399) * (at(0.9 + z * 2.6) - MID);
+    float a = atan(q.y, q.x) / TAU * 5.0, across = abs(fract(a) - 0.5) * 2.0, r = length(q);
+    float size = 0.12 + z * 2.1;
+    float tip = size * (0.7 + 0.3 * sqrt(max(0.0, 1.0 - across * across)));
+    float shape = ramp(0.015, -0.015, r - tip);
+    // painted from the inside out: what's further in stays on top
+    vec3 petal = mix(vec3(1.0, 0.82, 0.55), vec3(0.95, 0.2, 0.5), ramp(0.0, 0.5, z));
+    petal = mix(petal, vec3(0.45, 0.1, 0.5), ramp(0.5, 1.0, z));
+    petal *= 0.62 + 0.5 * ramp(size * 0.3, size, r);
+    petal += vec3(1.0, 0.8, 0.85) * ramp(0.05, 0.0, abs(r - tip)) * 0.4;
+    float mine = shape * ramp(size - 0.62, size - 0.1, r) * ramp(1.0, 0.85, z);
+    c = mix(c, petal, mine);
+  }
+  return c + vec3(1.0, 0.8, 0.4) * exp(-length(at(0.8) - MID) * 5.0) * 0.7;
+}
+vec3 foil(vec2 p) {
+  // seeds in two sets of spirals, as in a sunflower
+  vec2 q = p - MID;
+  float r = length(q) + 0.02, a = atan(q.y, q.x) / TAU, l = log(r) * 3.0;
+  float u = fract(a * 13.0 + l), v = fract(a * 21.0 - l * 1.25);
+  float seed = ramp(0.46, 0.3, length(vec2(u, v) - 0.5));
+  float lit = pow(0.5 + 0.5 * sin(l * 2.0 + a * TAU + dot(uTilt, vec2(4.0, 3.4))), 4.0);
+  return mix(vec3(1.0, 0.8, 0.6), rainbow(l * 0.2 + dot(uTilt, vec2(0.7, 0.5))), 0.5) * seed * lit * 0.45;
+}
+vec3 front() { return vec3(1.0, 0.85, 0.45) * (motes(at(-0.45), 2.6, vec2(0.12, -0.2), 0.08) + motes(at(-0.85) + 3.0, 1.7, vec2(-0.1, -0.24), 0.07)); }
+`,
+
+  // Midnight Empress: a palace of silk curtains and stars
+  "nocthra-empress": `
+const vec3 TRIM = vec3(0.96, 0.66, 0.9);
+vec3 scene() {
+  vec2 q = at(4.4) - MID;
+  vec3 c = mix(vec3(0.95, 0.5, 0.7), vec3(0.16, 0.06, 0.36), ramp(0.1, 1.3, length(q)));
+  c += vec3(1.0, 0.9, 1.0) * motes(at(4.4), 7.0, vec2(0), 0.1);
+  for (int i = 0; i < 6; i++) {
+    float n = float(i), near = n / 5.0;
+    vec2 p = at(3.7 - n * 0.56) - MID;
+    float side = abs(p.x);
+    // a pair of curtains, tied back at the middle
+    float open = 0.42 + near * 0.34 + 0.3 * exp(-pow((p.y - 0.25) * 1.7, 2.0)) - 0.34 * ramp(-0.2, -1.1, p.y);
+    float into = side - open - sin(p.y * 3.0 + uTime * 0.5 + n * 2.0) * 0.03;
+    float folds = 0.5 + 0.5 * sin(side * 26.0 / (1.0 + near) + p.y * 2.0 + sin(p.y * 2.2 + n) * 2.0 + uTime * 0.3);
+    vec3 silk = mix(vec3(0.72, 0.32, 0.8), vec3(0.17, 0.06, 0.34), near) * (0.5 + 0.7 * folds);
+    silk += vec3(1.0, 0.8, 0.5) * ramp(0.05, 0.0, into) * 0.6;
+    silk += vec3(1.0, 0.85, 0.95) * motes(p + n * 3.0, 6.0, vec2(0), 0.07) * 0.6;
+    c = mix(c, silk, ramp(0.0, 0.015, into));
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // scales of a moth's wing around large eyes
+  vec2 q = vec2(abs(p.x), p.y - MID.y) - vec2(0.72, -0.1);
+  float r = length(q);
+  float eyes = pow(0.5 + 0.5 * sin(r * 21.0), 5.0) * ramp(0.95, 0.3, r);
+  vec2 s = p * vec2(11.0, 9.0);
+  float row = floor(s.y), h = hash(vec2(floor(s.x + 0.5 * mod(row, 2.0)), row));
+  float scales = ramp(0.55, 0.2, length(vec2(fract(s.x + 0.5 * mod(row, 2.0)) - 0.5, fract(s.y) * 0.8)));
+  float lit = pow(0.5 + 0.5 * sin(h * 1.5 + r * 3.0 + dot(uTilt, vec2(4.2, 3.6))), 4.0);
+  return mix(vec3(1.0, 0.65, 0.9), rainbow(r * 0.6 + h * 0.15 + dot(uTilt, vec2(0.6))), 0.55) * lit * (eyes * 0.6 + scales * 0.22);
+}
+vec3 front() { return vec3(1.0, 0.8, 0.6) * (motes(at(-0.5), 2.4, vec2(0.08, 0.16), 0.08) + motes(at(-0.85) + 6.0, 1.7, vec2(-0.08, 0.14), 0.06)); }
+`,
+
+  // Total Eclipse: the moon's shadow running over the clouds
+  "nocthra-eclipse": `
+const vec3 TRIM = vec3(1.0, 0.7, 0.52);
+vec3 scene() {
+  vec2 q = at(4.4) - MID + vec2(0, 0.25);
+  float r = length(q);
+  vec2 dir = q / max(r, 0.001);
+  vec3 c = mix(vec3(0.3, 0.1, 0.34), vec3(0.04, 0.03, 0.14), ramp(0.5, 1.9, r));
+  float crown = noise(dir * 3.0 + uTime * 0.04) * 0.6 + noise(dir * 9.0 - uTime * 0.03) * 0.5;
+  c += mix(vec3(1.0, 0.8, 0.65), vec3(0.95, 0.35, 0.6), ramp(0.6, 1.3, r)) * exp(-max(r - 0.6, 0.0) * 3.0) * (0.3 + crown * crown * 1.6);
+  c = mix(c, vec3(0.02, 0.01, 0.05), ramp(0.62, 0.6, r));
+  // the last bead of light, travelling round the edge
+  float a = uTime * 0.18 - 0.9;
+  c += vec3(1.0, 0.95, 0.85) * (exp(-length(q - vec2(cos(a), sin(a)) * 0.61) * 9.0) * 1.3 + ramp(0.03, 0.0, abs(r - 0.61)) * 0.7);
+  c += vec3(0.95, 0.9, 1.0) * motes(at(4.4), 6.0, vec2(0), 0.08) * step(0.62, r);
+  for (int i = 0; i < 7; i++) {
+    float n = float(i), near = n / 6.0;
+    vec2 p = at(3.4 - n * 0.44);
+    float top = 0.02 + near * 0.62 - (fbm(vec2(p.x * 1.6 + n * 5.0 + uTime * 0.06, n * 3.0)) - 0.4) * 0.6;
+    float below = p.y - top;
+    vec3 cloud = mix(vec3(0.75, 0.36, 0.5), vec3(0.13, 0.07, 0.26), near);
+    cloud += vec3(1.0, 0.68, 0.5) * ramp(0.12, 0.0, below) * (0.5 - near * 0.3);
+    cloud *= 1.0 - 0.55 * exp(-pow((p.x - sin(uTime * 0.2 + n * 0.25) * 0.8) * 1.6, 2.0));
+    c = mix(c, cloud, ramp(0.0, 0.06, below) * 0.92);
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // crescents, turning through their phases row by row
+  vec2 q = p * vec2(3.4, 3.6);
+  vec2 cell = floor(q), f = fract(q) - 0.5;
+  float phase = sin(cell.x * 0.8 + cell.y * 0.6 + dot(uTilt, vec2(2.0, 1.6)) + uTime * 0.15);
+  float moon = ramp(0.36, 0.33, length(f)) * ramp(0.32, 0.36, length(f - vec2(phase * 0.42, 0)));
+  float rim = ramp(0.02, 0.0, abs(length(f) - 0.4));
+  float lit = pow(0.5 + 0.5 * sin(dot(cell, vec2(0.9, 0.7)) + dot(uTilt, vec2(4.2, 3.6))), 4.0);
+  return mix(vec3(1.0, 0.72, 0.6), rainbow(cell.x * 0.12 + f.y * 0.4 + dot(uTilt, vec2(0.6))), 0.5) * (moon * 0.5 + rim * 0.35) * (0.06 + lit * 0.9);
+}
+vec3 front() { return vec3(1.0, 0.75, 0.65) * (motes(at(-0.5), 2.2, vec2(0.1, 0.04), 0.07) + motes(at(-0.85) + 4.0, 1.6, vec2(-0.12, 0.05), 0.05)); }
+`,
+
   // Stacked Coffee: cream turning into a galaxy
   "cafe-t1": `
 const vec3 TRIM = vec3(1.0, 0.8, 0.45);

@@ -1,7 +1,7 @@
-import { CARDS } from "./cards.js";
+import { CARDS, totalCost } from "./cards.js";
 import { HOLD_CAP, MOONS } from "./constants.js";
 import {
-  DOCK, act, activeSeat, at, clash, finishTurn, movesLeft, other, passThrough, powerOf, whyNot,
+  DOCK, act, activeSeat, at, clash, finishTurn, movesLeft, other, abilityOf, passThrough, powerOf, whyNot, whyNotCard,
   type Action, type HandCard, type Match,
 } from "./rules.js";
 
@@ -42,7 +42,7 @@ function judge(before: Match, seat: number): number {
       value += sign * (1 + powerOf(match, m) * (m.zone === DOCK ? 1 : 1.25) - (m.pinned ? 2 : 0) + (m.shielded ? 2 : 0));
     }
   }
-  for (const { card } of match.sides[seat].hand) { value += 0.6 + (CARDS[card]?.cost ?? 2.5) * 0.5; } // unknown cards count as average
+  for (const { card } of match.sides[seat].hand) { value += 0.6 + (CARDS[card] ? totalCost(CARDS[card]) : 2.5) * 0.5; } // unknown cards count as average
   return value;
 }
 
@@ -51,7 +51,7 @@ function plans(match: Match, seat: number): Action[][] {
   const result: Action[][] = [];
   const seen = new Set<string>();
   for (const { id, card } of match.sides[seat].hand) {
-    if (seen.has(card) || CARDS[card].cost > match.sides[seat].energy) { continue; }
+    if (seen.has(card) || whyNotCard(match, seat, card)) { continue; }
     seen.add(card);
     const { aim } = CARDS[card];
     if (aim === "table") {
@@ -65,6 +65,7 @@ function plans(match: Match, seat: number): Action[][] {
   const movable = match.monsters.filter((m) => m.owner === seat && movesLeft(m) > 0);
   for (const m of movable) {
     if (m.zone !== DOCK) { result.push([{ type: "move", monster: m.id, to: DOCK }]); }
+    if (m.zone !== DOCK && abilityOf(m, "warp")) { result.push([{ type: "move", monster: m.id, to: 1 - m.zone }]); }
   }
   const ready = movable.filter((m) => m.zone === DOCK).sort((a, b) => powerOf(match, b) - powerOf(match, a));
   for (let moon = 0; moon < MOONS; moon++) {
@@ -86,7 +87,7 @@ export function nextAction(match: Match, seat: number): Action | null {
   const { looking, flipped } = match.sides[seat];
   if (looking.length > 0) {
     // the biggest card it can pay for next turn, or else the cheapest
-    const worth = ({ card }: HandCard) => (CARDS[card].cost <= flipped + 1 ? CARDS[card].cost : -CARDS[card].cost);
+    const worth = ({ card }: HandCard) => (totalCost(CARDS[card]) <= flipped + 1 ? totalCost(CARDS[card]) : -totalCost(CARDS[card]));
     return { type: "pick", card: [...looking].sort((a, b) => worth(b) - worth(a))[0].id };
   }
   let best: Action | null = match.showdown ? { type: "pass" } : null;

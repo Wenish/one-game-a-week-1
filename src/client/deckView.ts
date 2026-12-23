@@ -1,5 +1,5 @@
 import { Container, Graphics, Rectangle, type Text } from "pixi.js";
-import { CARDS, CENTURIES, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, keywordTerm, keywordsOn, type Card, type Century, type Keyword, type PlanetId, type Term, type Trigger } from "../shared/cards.js";
+import { CARDS, CENTURIES, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, keywordTerm, keywordsOn, type Card, type Century, totalCost, type Keyword, type PlanetId, type Term, type Trigger } from "../shared/cards.js";
 import { CARD_PRICE, COPIES, DECK_MAX, DECK_MIN, autoDeck, copiesIn, freshProfile, mainPlanets, planetsOf, whyNotAdd, whyNotDeck, type OwnProfile } from "../shared/collection.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt, type CardView } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
@@ -22,6 +22,8 @@ const NAME_WIDTH = 146;
 const EDGE = 24;
 const SIDE = 276;
 const BIG = 0.72;
+/** The most cards on a page, so they stay readable. */
+const PER_PAGE = 18, PER_NARROW_PAGE = 12;
 const TYPES = ["monster", "trick", "gear"];
 
 /** A small switch: one of a row is on. */
@@ -187,13 +189,16 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   const momentsChip = createChip("Triggers", COLORS.lamp, () => { moments = true; open("words"); });
   const centuries = [null, ...CENTURIES].map((id) => ({
     id,
-    chip: createChip(id === null ? "All" : id.name, COLORS.lamp, () => { century = id?.id ?? null; fill(); }),
+    chip: createChip(id === null ? "All" : id.name, COLORS.lamp, () => { century = id?.id ?? null; sheet = 0; fill(); }),
   }));
-  page.addChild(back, ...tabs.map(({ chip }) => chip.root), title, summary, ...centuries.map(({ chip }) => chip.root), wordsChip.root, momentsChip.root, empty, grid, glossary, big, facts, meaning, status, tools, refusal, done);
+  /** Which page of the open tab, when it has more cards than fit on one. */
+  let sheet = 0;
+  const nextPage = new Button("", 128, 38, "quiet", () => { sheet++; fill(); });
+  page.addChild(back, ...tabs.map(({ chip }) => chip.root), title, summary, ...centuries.map(({ chip }) => chip.root), wordsChip.root, momentsChip.root, nextPage, empty, grid, glossary, big, facts, meaning, status, tools, refusal, done);
   root.addChild(dim, page);
 
   const deck = () => playing ?? draft;
-  const sorted = (list: Card[]) => list.sort((a, b) => a.cost - b.cost || TYPES.indexOf(a.type) - TYPES.indexOf(b.type));
+  const sorted = (list: Card[]) => list.sort((a, b) => totalCost(a) - totalCost(b) || a.cost - b.cost || TYPES.indexOf(a.type) - TYPES.indexOf(b.type));
 
   /** Changes the deck being built, and saves it whenever it can be played. */
   function edit(next: string[]) {
@@ -216,6 +221,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
 
   function open(next: Tab) {
     tab = next;
+    sheet = 0;
     fill();
   }
 
@@ -223,7 +229,12 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   function fill() {
     const all = tab === "words" ? [] : tab === "mine" ? [...new Set(deck())].map((id) => CARDS[id])
       : Object.values(CARDS).filter((card) => (tab === "cafe" ? !card.planet : card.planet === tab));
-    const list = sorted(all.filter((card) => century === null || card.century === century));
+    const found = sorted(all.filter((card) => century === null || card.century === century));
+    const most = isNarrow() ? PER_NARROW_PAGE : PER_PAGE, pages = Math.max(1, Math.ceil(found.length / most));
+    sheet %= pages;
+    const list = found.slice(sheet * most, (sheet + 1) * most);
+    nextPage.visible = pages > 1;
+    nextPage.set(`Page ${sheet + 1} of ${pages} ›`);
     for (const { node } of cards) { node.destroy({ children: true }); }
     cards = list.map((card, i) => {
       const node = new Container({ eventMode: "static", cursor: "pointer", alpha: 0, hitArea: new Rectangle(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT) });
@@ -312,12 +323,16 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     refresh();
   }
 
+  const isNarrow = () => size.width / Math.min(1, size.height / 700) < 1000;
+
   function layout(w: number, h: number) {
+    const was = isNarrow();
     size = { width: w, height: h };
     if (!root.visible) { return; }
+    if (was !== isNarrow()) { return fill(); } // another number of cards per page
     dim.clear().rect(0, 0, w, h).fill({ color: COLORS.space, alpha: 0.78 });
     const fit = Math.min(1, h / 700);
-    const narrow = w / fit < 1000;
+    const narrow = isNarrow();
     const width = Math.min(w / fit - 24, 1300), height = Math.min(h / fit - 24, narrow ? 1400 : 860);
     page.scale.set(fit);
     page.position.set((w - width * fit) / 2, (h - height * fit) / 2);
@@ -333,7 +348,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     if (narrow) { y += 72; }
     let x = EDGE + area;
     for (const { id, chip } of [...centuries].reverse()) {
-      const chipWidth = id === null ? 56 : narrow ? Math.min(116, (area - 56 - 110 - 24) / 2) : 116;
+      const chipWidth = id === null ? 56 : narrow ? Math.min(116, (area - 56 - 110 - 8 * (CENTURIES.length + 1)) / CENTURIES.length) : 104;
       x -= chipWidth;
       chip.place(x, y + (narrow ? 0 : 10), chipWidth);
       x -= 8;
@@ -347,7 +362,9 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     y += narrow ? 52 : 74;
 
     // as large as the cards can be with all of them in view
-    const bottom = narrow ? height - CARD_HEIGHT * BIG - EDGE * 2 : height - EDGE;
+    const foot = nextPage.visible ? 50 : 0;
+    const bottom = (narrow ? height - CARD_HEIGHT * BIG - EDGE * 2 : height - EDGE) - foot;
+    nextPage.position.set(EDGE + (area - 128) / 2, bottom + 12);
     const gap = 20, room = bottom - y - 14;
     let columns = 1, scale = 0;
     for (let n = 1; n <= cards.length; n++) {
@@ -381,7 +398,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     }
 
     const left = narrow ? EDGE : width - EDGE - SIDE;
-    const top = narrow ? bottom + EDGE : 20;
+    const top = narrow ? bottom + foot + EDGE : 20;
     big.position.set(left + (narrow ? CARD_WIDTH * BIG : SIDE) / 2, top + (CARD_HEIGHT * BIG) / 2);
     const column = narrow ? width - EDGE - SIDE : left;
     facts.position.set(column, narrow ? top : top + CARD_HEIGHT * BIG + 12);

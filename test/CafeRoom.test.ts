@@ -47,6 +47,7 @@ describe("CafeRoom", () => {
     clients[turn].send("act", { type: "nonsense" });
     clients[turn].send("act", { type: "play", card: hand[0].id });
     await until("the monster lands", () => waiting.state.monsters.size === 1);
+    await until("everyone sees which planet went dark", () => waiting.state.sides[turn].spent > 0);
     assert.strictEqual(room.match.turn, turn);
     clients[turn].send("endTurn");
     await until("the turn passes", () => waiting.state.turn === 1 - turn && waiting.state.phase === "playing");

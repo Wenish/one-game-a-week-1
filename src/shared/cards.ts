@@ -1,6 +1,6 @@
 export type PlanetId = "cindra" | "vitrix" | "mosshara" | "nocthra";
 /** Keywords a monster has, by itself or from its Gear. */
-export type Ability = "ambush" | "drift" | "grow" | "shell" | "formation" | "shield";
+export type Ability = "ambush" | "drift" | "grow" | "shell" | "formation" | "shield" | "warp";
 /** With the ones that are done to monsters. */
 export type Keyword = Ability | "boost" | "surge" | "weaken" | "pin" | "ready";
 export type CardType = "monster" | "trick" | "gear";
@@ -15,7 +15,7 @@ export interface Planet {
 }
 
 /** When a card came to the café: the game's editions. A new set of cards gets the next one. */
-export const CENTURIES = [{ id: 1, name: "1st century" }, { id: 2, name: "2nd century" }] as const;
+export const CENTURIES = [{ id: 1, name: "1st century" }, { id: 2, name: "2nd century" }, { id: 3, name: "3rd century" }] as const;
 export type Century = (typeof CENTURIES)[number]["id"];
 
 export interface Card {
@@ -25,7 +25,10 @@ export interface Card {
   /** None for café cards, which go with every planet. */
   planet?: PlanetId;
   type: CardType;
+  /** Energy, from planets of any color. */
   cost: number;
+  /** Its Power cost: how many glowing planets of which color it recycles, besides those that pay its energy. */
+  recycle?: Partial<Record<PlanetId, number>>;
   rarity: Rarity;
   aim: Aim;
   /** When the effect happens. None for cards without one. */
@@ -38,6 +41,8 @@ export interface Card {
   abilities?: Partial<Record<Ability, number>>;
   /** Tricks that can also be played in a showdown, by either player. */
   showdown?: boolean;
+  /** With `aim: "moon"`: for a moon where you have monsters, instead of enemies. */
+  friendly?: boolean;
 }
 
 export const PLANET_IDS: PlanetId[] = ["cindra", "vitrix", "mosshara", "nocthra"];
@@ -60,6 +65,7 @@ export const TRIGGERS = {
   attacking: { name: "On Attack", meaning: "As it moves onto a moon with enemies, before anyone can respond." },
   capturing: { name: "On Capture", meaning: "When it's on a moon as you capture it. Keeping a moon you already hold doesn't count." },
   casting: { name: "On Trick", meaning: "Each time you play a Trick, on either player's turn, before the Trick does anything." },
+  recycling: { name: "On Recycle", meaning: "Each time you play another card with a Power cost, on either player's turn, before that card does anything." },
   killing: { name: "On Kill", meaning: "When it's still standing after a clash that destroyed an enemy, on either player's turn." },
   destroyed: { name: "On Death", meaning: "When it's destroyed or its Power is used up, on either player's turn." },
   mourning: { name: "On Loss", meaning: "Each time another of your monsters is destroyed, on either player's turn." },
@@ -80,6 +86,7 @@ export const KEYWORDS: Record<Keyword, { name: string; numbered?: true; meaning:
   shell: { name: "Shell", numbered: true, meaning: "Has +X Power on a moon during the enemy's turn." },
   formation: { name: "Formation", numbered: true, meaning: "Has +X Power while another of your monsters is on the same moon." },
   shield: { name: "Shield", meaning: "Blocks the next damage it takes, all of it, and is then used up. Doesn't stop Destroy or Weaken." },
+  warp: { name: "Warp", meaning: "Can move from one moon straight to the other, without going back to the dock first." },
   boost: { name: "Boost", numbered: true, meaning: "+X Power for as long as the monster lives. Boosts add up." },
   surge: { name: "Surge", numbered: true, meaning: "+X Power until the end of this turn. Surges add up." },
   weaken: { name: "Weaken", numbered: true, meaning: "-X Power for as long as the monster lives. It adds up, and a monster with no Power left is destroyed." },
@@ -111,8 +118,17 @@ export const keywordsOn = (card: Card): [Keyword, number][] => [
     .filter(([keyword]) => !(keyword in (card.abilities ?? {}))),
 ];
 
-/** What each keyword and trigger on a card means. */
+/** A card's Power cost, color by color. */
+export const recycled = (card: Card) => Object.entries(card.recycle ?? {}) as [PlanetId, number][];
+/** How many planets a card takes in all: one for each energy and each Power. */
+export const totalCost = (card: Card) => recycled(card).reduce((sum, [, count]) => sum + count, card.cost);
+
+/** What its Power cost and each keyword and trigger on a card mean. */
 export const explain = (card: Card): Term[] => [
+  ...recycled(card).map(([planet, count]) => ({
+    name: `${count} ${PLANETS[planet].name} Power`,
+    meaning: `Besides its energy, it recycles ${count} glowing ${PLANETS[planet].name} planet${count > 1 ? "s" : ""}. They go dark until your next turn.`,
+  })),
   ...keywordsOn(card).map(([keyword, value]) => keywordTerm(keyword, value)),
   ...(card.trigger ? [TRIGGERS[card.trigger]] : []),
 ];
@@ -176,6 +192,7 @@ gear("mosshara", "Vine Mantle");
 monsters("nocthra", ["Inkling", "Dusk Crab", "Night Owl", "Eclipse Tortoise"], { trigger: "destroyed", effect: "{pin} the strongest enemy in their dock." }, "destroyed", "Draw 1 card.");
 trick("nocthra", 2, "Hush", "enemy", "{pin} 1 enemy.");
 trick("nocthra", 3, "Long Shadow", "moon", "Give your monsters on 1 moon +2 Power until your next turn.", true);
+list.at(-1).friendly = true;
 gear("nocthra", "Obsidian Shell");
 
 list.push({
@@ -251,10 +268,63 @@ second("nocthra", "raccoon", "monster", "uncommon", 3, 3, "Midnight Raccoon", { 
 second("nocthra", "invite", "trick", "rare", 5, 0, "Moonlit Invitation", { trigger: "played", aim: "enemy", effect: "Take 1 enemy with 4 Power or less into your dock." });
 second("nocthra", "ferry", "monster", "rare", 6, 5, "Nebula Ferryman", { trigger: "played", effect: "Put the last monster you lost into your dock." });
 
+/** The 3rd century: ten more for each planet, stronger ones, that all cost Power of its color besides energy. */
+function third(planet: PlanetId, id: string, type: CardType, rarity: Rarity, cost: number, recycle: number, power: number, name: string, rest: Partial<Card>) {
+  list.push({ id: `${planet}-${id}`, name, century: 3, planet, type, cost, recycle: { [planet]: recycle }, power, rarity, aim: "table", effect: "", ...rest });
+}
+
+// Red destroys: damage as it attacks, and fires that set off the next one
+third("cindra", "ferret", "monster", "common", 1, 1, 3, "Fuse Ferret", { trigger: "attacking", effect: "Deal 2 damage to the weakest enemy there." });
+third("cindra", "mole", "monster", "common", 2, 1, 4, "Magma Mole", { trigger: "recycling", effect: "Give this monster {surge:2}." });
+third("cindra", "lynx", "monster", "common", 3, 1, 4, "Lava Lynx", { abilities: { ambush: 1 }, trigger: "killing", effect: "Give this monster {boost:2}." });
+third("cindra", "meteor", "trick", "common", 2, 1, 0, "Pocket Meteor", { trigger: "played", aim: "enemy", showdown: true, effect: "Deal 4 damage to 1 enemy." });
+third("cindra", "flash", "trick", "common", 1, 1, 0, "Flashover", { trigger: "played", aim: "moon", friendly: true, showdown: true, effect: "Give your monsters on 1 moon {surge:2}." });
+third("cindra", "hyena", "monster", "uncommon", 2, 2, 4, "Ember Hyena", { trigger: "recycling", effect: "Deal 2 damage to the weakest enemy." });
+third("cindra", "back", "trick", "uncommon", 1, 2, 0, "Backdraft", { trigger: "played", aim: "moon", showdown: true, effect: "Deal 4 damage to all monsters on 1 moon, yours too." });
+third("cindra", "newt", "monster", "uncommon", 4, 2, 7, "Siege Salamander", { trigger: "capturing", effect: "Deal 3 damage to all enemies on the other moon." });
+third("cindra", "wyvern", "monster", "rare", 4, 3, 7, "Nova Wyvern", { abilities: { ambush: 1 }, trigger: "attacking", effect: "Deal 2 damage to all enemies there." });
+third("cindra", "chain", "trick", "rare", 3, 3, 0, "Chain Reaction", { trigger: "played", aim: "enemy", effect: "Deal 4 damage to 1 enemy. If that destroys it, repeat this on the strongest one left." });
+
+// Green spreads: Sproutlings on the moons themselves, and a table that keeps growing
+third("mosshara", "bee", "monster", "common", 1, 1, 3, "Pollen Bee", { trigger: "moving", effect: "Give your strongest other monster {boost:1}." });
+third("mosshara", "badger", "monster", "common", 2, 1, 4, "Beetroot Badger", { trigger: "capturing", effect: "Put 1 Sproutling in your dock." });
+third("mosshara", "ram", "monster", "common", 3, 1, 4, "Thicket Ram", { abilities: { grow: 2, formation: 2 } });
+third("mosshara", "regrow", "trick", "common", 1, 1, 0, "Regrowth", { trigger: "played", aim: "moon", friendly: true, showdown: true, effect: "Heal your monsters on 1 moon and give them {boost:1}." });
+third("mosshara", "path", "trick", "common", 1, 1, 0, "Garden Path", { trigger: "played", effect: "Put 1 Sproutling on each moon where you have monsters." });
+third("mosshara", "keeper", "monster", "uncommon", 2, 2, 4, "Orchard Otter", { trigger: "recycling", effect: "Put 1 Sproutling in your dock." });
+third("mosshara", "crown", "gear", "uncommon", 1, 1, 1, "Flower Crown", { trigger: "worn", aim: "ally", abilities: { formation: 3 }, effect: "Gives +1 Power and {formation:3}." });
+third("mosshara", "elk", "monster", "uncommon", 4, 2, 5, "Lantern Elk", { trigger: "turnStart", effect: "Give all your monsters on moons {boost:1}." });
+third("mosshara", "oak", "monster", "rare", 4, 2, 5, "Grandmother Oak", { trigger: "played", effect: "Put a new copy of your strongest other monster in your dock." });
+third("mosshara", "bloom", "trick", "rare", 2, 3, 0, "Overbloom", { trigger: "played", aim: "ally", effect: "Double the Power of 1 of your monsters for as long as it lives." });
+
+// Blue decides who is where: Warp, sending away, and answers in showdowns
+third("vitrix", "minnow", "monster", "common", 1, 1, 3, "Blink Minnow", { abilities: { warp: 1 } });
+third("vitrix", "turtle", "monster", "common", 2, 1, 3, "Lens Turtle", { trigger: "recycling", effect: "Give this monster {shield}." });
+third("vitrix", "squid", "monster", "common", 3, 1, 5, "Tractor Squid", { trigger: "played", effect: "Send the weakest enemy on a moon to its dock." });
+third("vitrix", "check", "trick", "common", 2, 1, 0, "Rain Check", { trigger: "played", showdown: true, effect: "Send all attackers in this showdown to their dock." });
+third("vitrix", "charts", "trick", "common", 1, 2, 0, "Star Charts", { trigger: "played", effect: "Draw 2 cards." });
+third("vitrix", "belt", "gear", "uncommon", 1, 1, 2, "Portal Belt", { trigger: "worn", aim: "ally", abilities: { warp: 1 }, effect: "Gives +2 Power and {warp}." });
+third("vitrix", "ray", "monster", "uncommon", 3, 2, 4, "Umbrella Ray", { trigger: "attacking", effect: "Give all your monsters there {shield}." });
+third("vitrix", "tide", "trick", "uncommon", 2, 2, 0, "High Tide", { trigger: "played", aim: "moon", effect: "Send all enemies on 1 moon to their dock." });
+third("vitrix", "manta", "monster", "rare", 4, 3, 6, "Gravity Manta", { abilities: { warp: 1 }, trigger: "attacking", effect: "Send the strongest enemy there to its dock and {pin} it." });
+third("vitrix", "null", "trick", "rare", 1, 2, 0, "Null Signal", { trigger: "played", showdown: true, effect: "Stop the enemy Trick it answers and put that card in your hand." });
+
+// Violet bargains: monsters that come back as something else, and energy out of losses
+third("nocthra", "slime", "monster", "common", 1, 1, 2, "Ink Slime", { trigger: "destroyed", effect: "Put 1 Inkling in your dock." });
+third("nocthra", "hedgehog", "monster", "common", 2, 1, 4, "Hex Hedgehog", { trigger: "recycling", effect: "Give the strongest enemy {weaken:1}." });
+third("nocthra", "jackal", "monster", "common", 3, 1, 4, "Dusk Jackal", { abilities: { shell: 2 }, trigger: "killing", effect: "Draw 1 card." });
+third("nocthra", "bargain", "trick", "common", 1, 1, 0, "Dark Bargain", { trigger: "played", aim: "ally", showdown: true, effect: "Destroy 1 of your monsters. Deal its Power as damage to the strongest enemy." });
+third("nocthra", "creep", "trick", "common", 2, 2, 0, "Creeping Dark", { trigger: "played", aim: "moon", showdown: true, effect: "Give all enemies on 1 moon {weaken:2}." });
+third("nocthra", "spider", "monster", "uncommon", 4, 2, 4, "Puppet Spider", { trigger: "played", effect: "Take the weakest enemy into your dock." });
+third("nocthra", "pact", "trick", "uncommon", 1, 1, 0, "Eclipse Pact", { trigger: "played", aim: "ally", effect: "Destroy 1 of your monsters. Gain energy equal to its Power." });
+third("nocthra", "moose", "monster", "uncommon", 3, 2, 5, "Mourning Moose", { trigger: "mourning", effect: "Give the strongest enemy {weaken:2}." });
+third("nocthra", "empress", "monster", "rare", 4, 2, 6, "Midnight Empress", { trigger: "mourning", effect: "Put 1 Inkling in your dock." });
+third("nocthra", "eclipse", "trick", "rare", 3, 3, 0, "Total Eclipse", { trigger: "played", effect: "Destroy all monsters but the strongest one of each player." });
+
 export const CARDS: Record<string, Card> = Object.fromEntries(list.map((card) => [card.id, card]));
 
 /** Less energy than this, and no Trick can be played in a showdown. */
-export const CHEAPEST_RESPONSE = Math.min(...list.filter((card) => card.showdown).map((card) => card.cost));
+export const CHEAPEST_RESPONSE = Math.min(...list.filter((card) => card.showdown).map(totalCost));
 
 /** A card's planet color. Café cards have the lamp's. */
 export const colorOf = (card: Card) => (card.planet ? PLANETS[card.planet].color : 0xffb866);

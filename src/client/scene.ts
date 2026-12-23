@@ -1,11 +1,11 @@
 import {
-  Container3D, CubeGeometry, DirectionalLight, FlatMaterial, Mesh3D, PointLight, SpotLight, Vector3, View3D,
+  Container3D, CubeGeometry, DirectionalLight, FlatMaterial, Material3D, Mesh3D, PointLight, SpotLight, Vector3, View3D,
 } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
 import { Application, Point } from "pixi.js";
-import { CARDS, PLANETS, colorOf } from "../shared/cards.js";
+import { CARDS, PLANETS, colorOf, totalCost } from "../shared/cards.js";
 import { MOONS, PLANET_PILE } from "../shared/constants.js";
-import { DOCK, at, other, type Match, type Monster } from "../shared/rules.js";
+import { DOCK, at, glowing, isGlowing, other, planetAt, type Match, type Monster } from "../shared/rules.js";
 import { createLobby } from "./lobby.js";
 import { build, buildModel, paint, type Part } from "./models.js";
 import { COLORS, sideColor } from "./theme.js";
@@ -44,6 +44,8 @@ interface Piece {
 }
 
 interface Spark { mesh: Mesh3D; velocity: Vector3; life: number; size: number; }
+/** One planet of a pile. `glow` eases between 0, dark, and 1, ready to be spent. */
+interface Orb { ball: Mesh3D; halo: Mesh3D; pool: Mesh3D; lit: boolean; flipped: boolean; glow: number; pop: number; }
 interface Ripple { mesh: Mesh3D; material: FlatMaterial; life: number; size: number; }
 
 const DEATH_SECONDS = 0.42;
@@ -52,6 +54,9 @@ const CHEER_SECONDS = 0.5;
 const DASH = 0.36, CONTACT = 0.48, RETURN = 0.64, LUNGE_END = 0.95;
 /** For people who asked their system for less motion. */
 const MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.15 : 1;
+
+/** A planet that has been spent: still its color, but without light. */
+const dim = (color: number) => [16, 8, 0].reduce((out, shift) => out | (Math.round(((color >> shift) & 255) * 0.3 + 14) << shift), 0);
 
 /** How far toward the enemy a monster is, this many seconds into its attack. */
 function reach(t: number): number {
@@ -112,12 +117,40 @@ export async function createScene() {
     world.addChild(moon, ring, pad);
     return { moon, ring, jolt: 0 };
   });
-  /** Planet piles: yours on the near left corner, theirs on the far right one. */
-  const orbs = [1, -1].map((near) => Array.from({ length: PLANET_PILE }, (_, i) => {
-    const orb = build([["ball", 0x55435c, [0, 0, 0], [0.11, 0.11, 0.11]]]).children[0] as Mesh3D;
-    orb.position.set(near * (-1.86 + (i % 2) * 0.16), 0.05, near * (1.16 - Math.floor(i / 2) * 0.15));
-    world.addChild(orb);
-    return orb;
+  /**
+   * Planet piles: yours on the near left corner, theirs on the far right one, a column per color. A planet that can
+   * still be spent floats and glows in its color. A spent one lies dark on the table.
+   */
+  const orbs = [1, -1].map((near) => Array.from({ length: PLANET_PILE }, (_, i): Orb => {
+    const x = near * (-1.86 + (i % 2) * 0.23), z = near * (1.16 - Math.floor(i / 2) * 0.19);
+    const socket = build([["ring", 0x5b4866, [x, 0.008, z], [0.16, 0.12, 0.16]]]);
+    const [ball, halo, pool] = build([
+      ["ball", 0x55435c, [x, 0.05, z], [0.05, 0.05, 0.05]],
+      ["hoop", 0x55435c, [x, 0.02, z], [0.17, 0.3, 0.17], undefined, 1],
+      ["tube", 0x55435c, [x, 0.012, z], [0.25, 0.002, 0.25], undefined, 1],
+    ]).children as Mesh3D[];
+    world.addChild(socket, ball, halo, pool);
+    return { ball, halo, pool, lit: false, flipped: false, glow: 0, pop: 0 };
+  }));
+  const lights = new Map<number, { ball: Material3D; pool: FlatMaterial }>();
+  /** A glowing planet, which keeps its facets so each can be told apart, and the light it throws on the table. */
+  function lightOf(color: number) {
+    let light = lights.get(color);
+    if (!light) {
+      light = {
+        ball: new Material3D({ baseColor: color, roughness: 0.5, metallic: 0, flatShading: true, emissive: { color, strength: 0.6 } }),
+        pool: new FlatMaterial({ baseColor: color, alphaMode: "blend" }),
+      };
+      light.pool.alpha = 0.32;
+      lights.set(color, light);
+    }
+    return light;
+  }
+  /** Energy beyond the planets, which has no color: sparks next to the pile. */
+  const extras = [1, -1].map((near) => Array.from({ length: 8 }, (_, i) => {
+    const gem = build([["gem", COLORS.lamp, [near * -1.51, 0.07, near * (1.16 - i * 0.085)], [0.06, 0.085, 0.06], undefined, 1.7]]).children[0] as Mesh3D;
+    world.addChild(gem);
+    return gem;
   }));
   const decks = [1, -1].map((near) => {
     const deck = build([
@@ -296,7 +329,7 @@ export async function createScene() {
       for (const m of match.monsters) {
         let piece = pieces.get(m.id);
         if (!piece) {
-          const height = HEIGHT_BY_COST[CARDS[m.card].cost];
+          const height = HEIGHT_BY_COST[Math.min(6, totalCost(CARDS[m.card]))];
           const node = new Container3D({ parent: world });
           const model = buildModel(m.card);
           model.scale.set(height, height, height);
@@ -334,9 +367,17 @@ export async function createScene() {
       [seat, other(seat)].forEach((s, row) => {
         const side = match.sides[s];
         orbs[row].forEach((orb, i) => {
-          orb.material = i < side.flipped ? paint(PLANETS[side.planets[i % 2]].color) : paint(0x55435c);
-          orb.scale = i < side.flipped ? 0.13 : 0.07;
+          const { color } = PLANETS[planetAt(side, i)];
+          const lit = isGlowing(side, i), flipped = i < side.flipped;
+          if (orb.lit && !lit && flipped) { burst(new Vector3().copyFrom(orb.ball.position), color, 6, 0.7); }
+          if (lit && !orb.lit) { orb.pop = 1; }
+          orb.lit = lit;
+          orb.flipped = flipped;
+          orb.ball.material = lit ? lightOf(color).ball : flipped ? paint(dim(color)) : paint(0x55435c);
+          orb.halo.material = paint(color, 1.2);
+          orb.pool.material = lightOf(color).pool;
         });
+        extras[row].forEach((gem, i) => { gem.visible = i < side.energy - glowing(side).length; });
         decks[row].visible = side.deck.length > 0;
         decks[row].scale.y = Math.max(0.012, side.deck.length * 0.009);
       });
@@ -501,6 +542,19 @@ export async function createScene() {
         moon.scale.set(1 + wobble * 0.05, 1 - wobble * 0.12, 1 + wobble * 0.05);
         ring.scale.set(0.8 + entry.jolt ** 2 * 0.1, 0.5, 0.8 + entry.jolt ** 2 * 0.1);
       });
+      orbs.forEach((pile) => pile.forEach((orb, i) => {
+        orb.glow += ((orb.lit ? 1 : 0) - orb.glow) * ease(7);
+        orb.pop = Math.max(0, orb.pop - dt * 1.8);
+        const pulse = Math.sin(time * 2.4 - i * 0.55) * MOTION;
+        orb.ball.position.y = 0.05 + orb.glow * (0.05 + pulse * 0.012);
+        orb.ball.scale = orb.flipped ? 0.1 + orb.glow * 0.035 + orb.pop ** 2 * 0.07 : 0.05;
+        orb.ball.rotation.y = time * 0.5 + i;
+        orb.halo.visible = orb.pool.visible = orb.glow > 0.03;
+        const wide = (0.175 + pulse * 0.008 + orb.pop ** 2 * 0.12) * orb.glow;
+        orb.halo.scale.set(wide, 0.3, wide);
+        orb.pool.scale.set(0.21 * orb.glow, 0.002, 0.21 * orb.glow);
+      }));
+      extras.forEach((row) => row.forEach((gem, i) => { gem.rotation.y = time * 1.5 + i; gem.position.y = 0.075 + Math.sin(time * 3 + i) * 0.012 * MOTION; }));
       rattle = Math.max(0, rattle - dt * 1.6);
       mugs.forEach((mug, i) => {
         mug.position.y = Math.abs(Math.sin(time * 26 + i)) * rattle ** 2 * 0.05 * MOTION;
