@@ -1,4 +1,4 @@
-import { Container, Graphics } from "pixi.js";
+import { Container, Graphics, Rectangle } from "pixi.js";
 import { CARDS, PLANETS, PLANET_IDS, keywordName, keywordTerm, type PlanetId } from "../shared/cards.js";
 import { BOOSTER_PRICE, COINS, STAMPS, freshProfile, planetsOf, type OwnProfile } from "../shared/collection.js";
 import { drawPack } from "./booster.js";
@@ -81,6 +81,9 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
 
   const browse = new Button("", 180, 46, "quiet", () => { if (profile.starter) { actions.trade(); } else { actions.browse(); } });
   browse.position.set(width / 2 + 174, 279);
+  const close = new Button("Close", 100, 38, "quiet", () => show(floor));
+  close.position.set(width - 112, 9);
+  close.hitArea = new Rectangle(-12, -26, 124, 70); // easier to hit on a phone, where it's small
 
   const tiles = PLANET_IDS.map((id, i) => {
     const tile = new Container({ cursor: "pointer" });
@@ -111,7 +114,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     if (!order.enabled) { return; }
     if (profile.starter) { actions.booster(chosen); } else { actions.starter(picked); }
   }
-  picker.addChild(order, browse);
+  picker.addChild(order, browse, close);
 
   function redraw() {
     const shop = profile.starter;

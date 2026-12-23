@@ -1096,7 +1096,13 @@ async function main() {
 
   addEventListener("keydown", (e) => {
     if (loading.isOpen()) { return; }
-    if (e.code === "Escape") { if (watching) { return leaveTable(); } if (grading.isOpen()) { return grading.press(); } account.close(); deckView.hide(); }
+    if (e.code === "Escape") {
+      if (watching) { return leaveTable(); }
+      if (grading.isOpen()) { return grading.press(); }
+      if (menu.ordering() && !covered()) { return menu.showFloor(); }
+      account.close();
+      deckView.hide();
+    }
     if (e.repeat || e.code !== "Space") { return; }
     e.preventDefault();
     if (account.isOpen()) { return; }
