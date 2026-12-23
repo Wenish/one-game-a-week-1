@@ -77,6 +77,14 @@ export class Button extends Container {
     this.text.scale.set(Math.min(1, (this.w - 28) / this.text.width));
   }
 
+  resize(width: number) {
+    if (this.w === width) { return; }
+    this.w = width;
+    this.text.x = width / 2;
+    this.fit();
+    this.redraw();
+  }
+
   set(text: string, enabled = true, kind = this.kind) {
     if (this.text.text === text && this.enabled === enabled && this.kind === kind) { return; }
     this.text.text = text;

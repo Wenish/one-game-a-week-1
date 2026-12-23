@@ -5,7 +5,7 @@ export interface Profile {
   coins: number;
   /** Has picked up the free starter deck. */
   starter: boolean;
-  /** Copies owned, by card id. Never more than `COPIES`. */
+  /** Copies owned, by card id. There's no limit. */
   cards: Record<string, number>;
   deck: string[];
   /** Finished matches since the last free booster. */
@@ -20,7 +20,7 @@ export interface Profile {
 /** What the owner is told: `account` is the name they log in with, `discord` their name there. A guest has neither. */
 export type OwnProfile = Profile & { account: string | null; discord: string | null };
 
-/** The most copies of a card in a deck, so also the most worth owning. */
+/** The most copies of a card in a deck. More can be owned, and sold to the cashier. */
 export const COPIES = 2;
 export const DECK_MIN = 20, DECK_MAX = 25;
 export const BOOSTER_PRICE = 100;
@@ -32,13 +32,15 @@ export const STAMPS = 5;
 export const COINS = { win: 50, botWin: 30, loss: 20, botLoss: 10, firstWin: 60 };
 /** Cards played or monsters moved in a match before it pays, so sitting there isn't worth anything. */
 export const MIN_ACTIONS = 3;
-/** Buying the one card you're after. */
+/** Buying the one card you're after, when the cashier has it: only cards that players sold. */
 export const CARD_PRICE: Record<Rarity, number> = { common: 30, uncommon: 60, rare: 120, super: 500 };
-/** What a third copy turns into. A whole booster of them has to stay below its price. */
-export const SPARE_COINS: Record<Rarity, number> = { common: 10, uncommon: 20, rare: 30, super: 60 };
+/** What the cashier pays for a card. A whole booster has to sell for less than its price. */
+export const SELL_COINS: Record<Rarity, number> = { common: 10, uncommon: 20, rare: 30, super: 60 };
 export const BOOSTER: Rarity[] = ["common", "common", "common", "uncommon", "rare"];
-/** How often a booster's rare is a super rare instead, until you have every copy of those. */
+/** How often a booster's rare is a super rare instead. */
 export const SUPER_CHANCE = 0.08;
+/** How much likelier a booster holds a card you have fewer than `COPIES` of than one you have enough of. */
+export const MISSING_WEIGHT = 3;
 
 export const NAME_LENGTH = { min: 3, max: 20 }, PASSWORD_LENGTH = { min: 8, max: 100 };
 
@@ -55,6 +57,8 @@ export const starterDeck = (planets: PlanetId[]) =>
   all.filter((card) => card.rarity === "common" && card.century === 1 && (!card.planet || planets.includes(card.planet))).flatMap((card) => [card.id, card.id]);
 
 export const copiesIn = (deck: string[], id: string) => deck.filter((other) => other === id).length;
+/** How many copies can be sold: all but those in the deck. */
+export const sellable = (profile: Profile, id: string) => Math.max(0, (profile.cards[id] ?? 0) - copiesIn(profile.deck, id));
 export const planetsOf = (deck: string[]) => PLANET_IDS.filter((id) => deck.some((card) => CARDS[card].planet === id));
 
 /** Why this deck can't be played, in words for the player, or null when it can. */
@@ -140,31 +144,23 @@ export function autoDeck(owned: Record<string, number>, planets: PlanetId[]): st
   return deck;
 }
 
-/** One card from a booster. `coins` is what it turned into when it was a third copy, else 0. */
-export interface Pull { card: string; coins: number; }
+/** One card from a booster. `coins` is only in boosters saved by older versions, which turned third copies into coins. */
+export interface Pull { card: string; coins?: number; }
 export interface Booster { id: string; planet: PlanetId; pulls: Pull[]; }
 
 /** What a planet's booster can hold. The café's rare and super rare are in all of them. */
 export const boosterPool = (planet: PlanetId, rarity: Rarity) =>
   all.filter((card) => card.rarity === rarity && (card.planet === planet || (!card.planet && !isHouse(card))));
 
-/**
- * Opens a booster: adds its cards to `owned`, rarest last. Once a planet has nothing new of a rarity, that slot holds
- * a missing card of another planet instead. So a third copy only comes up when someone has every card of its rarity.
- */
+/** Opens a booster: adds its cards to `owned`, rarest last. Any card of the planet can come up again, but missing ones are likelier. */
 export function openBooster(planet: PlanetId, owned: Record<string, number>, random: () => number): Pull[] {
-  const isMissing = (card: Card) => (owned[card.id] ?? 0) < COPIES;
+  const weight = (card: Card) => ((owned[card.id] ?? 0) < COPIES ? MISSING_WEIGHT : 1);
   return BOOSTER.map((slot) => {
-    const lucky = slot === "rare" && random() < SUPER_CHANCE && boosterPool(planet, "super").some(isMissing);
-    const rarity = lucky ? "super" : slot;
-    const pool = boosterPool(planet, rarity);
-    let missing = pool.filter(isMissing);
-    if (!missing.length) { missing = PLANET_IDS.flatMap((id) => boosterPool(id, rarity)).filter(isMissing); }
-    const from = missing.length ? missing : pool;
-    const { id } = from[Math.floor(random() * from.length)];
-    if (!missing.length) { return { card: id, coins: SPARE_COINS[rarity] }; }
+    const pool = boosterPool(planet, slot === "rare" && random() < SUPER_CHANCE ? "super" : slot);
+    let roll = random() * pool.reduce((sum, card) => sum + weight(card), 0);
+    const { id } = pool.find((card) => (roll -= weight(card)) < 0) ?? pool.at(-1);
     owned[id] = (owned[id] ?? 0) + 1;
-    return { card: id, coins: 0 };
+    return { card: id };
   });
 }
 

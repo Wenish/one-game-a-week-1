@@ -21,8 +21,10 @@ export function drawPlanet(g: Graphics, id: PlanetId, x: number, y: number, r: n
 export interface MenuActions {
   /** The primary button on the café floor. */
   act(): void;
-  /** Opens the deck browser, from the floor or the cashier. */
+  /** Opens the deck browser. */
   browse(): void;
+  /** Opens the cashier's single cards. */
+  trade(): void;
   /** Takes the free starter deck. */
   starter(planets: PlanetId[]): void;
   /** Buys a booster, or opens a free one. */
@@ -82,7 +84,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   const order = new Button("Order", 300, 68, "primary", take);
   order.position.set(width / 2 - 150, 268);
 
-  const browse = new Button("Browse cards", 180, 46, "quiet", actions.browse);
+  const browse = new Button("", 180, 46, "quiet", () => { if (profile.starter) { actions.trade(); } else { actions.browse(); } });
   browse.position.set(width / 2 + 174, 279);
 
   const tiles = PLANET_IDS.map((id, i) => {
@@ -98,7 +100,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     tile.addChild(back, art, name, keyword);
     tile.position.set(24 + i * (TILE.width + TILE.gap), 56);
     tooltip.attach(tile, () => {
-      if (profile.starter) { return { title: `${PLANETS[id].name} booster`, text: "5 cards: 3 commons, 1 uncommon and 1 rare, with what you're still missing. With luck the rare is a super rare. When this planet has nothing new for you, another planet's card takes its place." }; }
+      if (profile.starter) { return { title: `${PLANETS[id].name} booster`, text: "5 cards: 3 commons, 1 uncommon and 1 rare. With luck the rare is a super rare. Cards you have fewer than 2 of come up more often, and you can sell your spares here." }; }
       const { name, style, ability, value } = PLANETS[id];
       const keyword = keywordTerm(ability, value);
       return { title: name, text: `${style}\n${keyword.name}: ${keyword.meaning}` };
@@ -129,6 +131,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
         .fill({ color: on ? PLANETS[id].color : 0x2a2040, alpha: on ? 0.3 : 0.9 })
         .stroke({ width: on ? 4 : 2, color: on ? PLANETS[id].color : COLORS.line });
     }
+    browse.set(shop ? "Buy & sell cards" : "Browse cards");
     heading.text = shop ? "Boosters: 3 commons, 1 uncommon and 1 rare" : "Welcome! Pick two planets for your free starter deck";
     if (shop) {
       const short = BOOSTER_PRICE - profile.coins;

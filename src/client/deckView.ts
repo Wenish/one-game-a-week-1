@@ -1,14 +1,16 @@
 import { Container, Graphics, Rectangle, type Text } from "pixi.js";
 import { CARDS, CENTURIES, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, keywordTerm, keywordsOn, type Card, type Century, totalCost, type Keyword, type PlanetId, type Term, type Trigger } from "../shared/cards.js";
-import { CARD_PRICE, COPIES, DECK_MAX, DECK_MIN, autoDeck, copiesIn, freshProfile, mainPlanets, planetsOf, whyNotAdd, whyNotDeck, type OwnProfile } from "../shared/collection.js";
+import { CARD_PRICE, COPIES, DECK_MAX, DECK_MIN, SELL_COINS, autoDeck, copiesIn, freshProfile, mainPlanets, planetsOf, sellable, whyNotAdd, whyNotDeck, type OwnProfile } from "../shared/collection.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt, type CardView } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
 import { COLORS, explainText, label, termTags } from "./theme.js";
 import { Button } from "./widgets.js";
 
-type CardTab = "mine" | "cafe" | PlanetId;
+type CardTab = "mine" | "shop" | "cafe" | PlanetId;
 type Tab = CardTab | "words";
+/** The first is "shop" at the cashier. */
 const TABS: CardTab[] = ["mine", ...PLANET_IDS, "cafe"];
+const RARITIES = ["super", "rare", "uncommon", "common"];
 /** What the glossary lists, each with a card that has it: every keyword, then when effects happen. */
 const GLOSSARY: { term: Term; example: Card; keyword: boolean }[] = [
   ...(Object.keys(KEYWORDS) as Keyword[]).map((id) => ({
@@ -67,6 +69,8 @@ function tabIcon(tab: CardTab) {
   return (g: Graphics) => {
     if (tab === "mine") {
       g.roundRect(-9, -9, 12, 17, 3).fill(0x1f8f86).roundRect(-3, -7, 12, 17, 3).fill(COLORS.teal);
+    } else if (tab === "shop") {
+      g.circle(0, 1, 10).fill(0x9a6230).circle(0, 0, 9).fill(COLORS.lamp).star(0, 0, 5, 5, 2.5).fill(0x9a6230);
     } else if (tab === "cafe") {
       g.circle(7, 1, 5).stroke({ width: 3, color: COLORS.text }).roundRect(-9, -7, 16, 16, 4).fill(COLORS.text).ellipse(-1, -5, 6, 2).fill(0x4a2a1c);
     } else {
@@ -81,12 +85,14 @@ export interface DeckActions {
   /** A finished deck to play with from now on. */
   save(deck: string[]): void;
   buy(card: string): void;
+  sell(card: string, count: number): void;
   say(text: string, color: number): void;
 }
 
 /**
  * Your deck and your collection: the cards of each planet and the café, with how many you own, filtered by century.
  * It has the glossary of keywords too.
+ * At the cashier it's where single cards are bought and sold.
  * On the café floor you build your deck here. During a match, or while watching one, it's only for reading.
  */
 export function createDeckView(art: CardArt, actions: DeckActions) {
@@ -154,9 +160,17 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     if (sure === selected) { sure = ""; actions.buy(selected); } else { sure = selected; }
     refresh();
   });
+  const sell = new Button("", SIDE, 44, "quiet", () => {
+    // twice for one you may want to play
+    const key = `sell/${selected}`;
+    if (sure === key || (profile.cards[selected] ?? 0) > COPIES) { sure = ""; actions.sell(selected, 1); } else { sure = key; }
+    refresh();
+  });
+  const sellSpares = new Button("", (SIDE - 8) / 2, 44, "quiet", () => actions.sell(selected, profile.cards[selected] - COPIES));
+  sellSpares.x = (SIDE + 8) / 2;
   const auto = new Button("Build it for me", 172, 44, "quiet", () => edit(autoDeck(profile.cards, mainPlanets(profile.cards, draft))));
   const clear = new Button("Clear", 96, 44, "quiet", () => edit([]));
-  tools.addChild(less, more, amount, buy, auto, clear);
+  tools.addChild(less, more, amount, sell, sellSpares, buy, auto, clear);
   const refusal = label("", 15, { fill: COLORS.danger, align: "center", wordWrap: true, wordWrapWidth: SIDE });
   refusal.anchor.set(0.5, 1);
   const done = new Button("Done", SIDE, 58, "primary", hide);
@@ -170,7 +184,10 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   /** The deck of the match being played, or null outside of one. */
   let playing: string[] | null = null;
   let editable = false;
-  /** The card that a second press on Buy pays for. */
+  /** At the cashier, buying and selling, and what's in stock there. */
+  let trading = false;
+  let stock: Record<string, number> = {};
+  /** The card that a second press on Buy pays for, or on Sell with "sell/" before it. */
   let sure = "";
   let pile: number | null = null;
   /** The card shown large, and the one clicked last: pointing at others only shows them for a moment. */
@@ -178,10 +195,10 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   let size = { width: 1280, height: 720 };
   let cards: { card: Card; node: Container; sprite: CardView; blank: Graphics; glow: Graphics; hovered: boolean; scale: number; count: Text; badge: Graphics }[] = [];
 
-  const tabs = TABS.map((id) => ({
+  const tabs = (["shop", ...TABS] as CardTab[]).map((id) => ({
     id,
-    chip: createChip(id === "mine" ? "Your deck" : id === "cafe" ? "Café" : PLANETS[id].name,
-      id === "mine" ? COLORS.teal : id === "cafe" ? COLORS.lamp : PLANETS[id].color, () => open(id), tabIcon(id)),
+    chip: createChip(id === "mine" ? "Your deck" : id === "shop" ? "For sale" : id === "cafe" ? "Café" : PLANETS[id].name,
+      id === "mine" ? COLORS.teal : id === "cafe" || id === "shop" ? COLORS.lamp : PLANETS[id].color, () => open(id), tabIcon(id)),
   }));
   const wordsChip = createChip("Keywords", COLORS.lamp, () => { moments = false; open("words"); });
   /** Phones don't have the height for the whole glossary: there the triggers are a page of their own. */
@@ -198,6 +215,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   root.addChild(dim, page);
 
   const deck = () => playing ?? draft;
+  const tabIds = (): CardTab[] => (trading ? ["shop", ...TABS.slice(1)] : TABS);
   const sorted = (list: Card[]) => list.sort((a, b) => totalCost(a) - totalCost(b) || a.cost - b.cost || TYPES.indexOf(a.type) - TYPES.indexOf(b.type));
 
   /** Changes the deck being built, and saves it whenever it can be played. */
@@ -225,11 +243,25 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     fill();
   }
 
+  /** The cards of the open tab, in order. At the cashier those in stock, and on the other tabs those you have. */
+  function find(): Card[] {
+    const all = tab === "words" ? [] : tab === "mine" ? [...new Set(deck())].map((id) => CARDS[id])
+      : tab === "shop" ? Object.keys(stock).map((id) => CARDS[id])
+      : Object.values(CARDS).filter((card) => (tab === "cafe" ? !card.planet : card.planet === tab) && (!trading || profile.cards[card.id]));
+    const found = sorted(all.filter((card) => century === null || card.century === century));
+    return tab === "shop" ? found.sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity)) : found;
+  }
+  /** What the open tab shows, to fill it again only when that changed. */
+  let listed = "";
+  function update() {
+    if (!root.visible) { return; }
+    if (tab === "mine" || find().map((card) => card.id).join() !== listed) { fill(); } else { refresh(); }
+  }
+
   /** Shows the cards of the open tab. */
   function fill() {
-    const all = tab === "words" ? [] : tab === "mine" ? [...new Set(deck())].map((id) => CARDS[id])
-      : Object.values(CARDS).filter((card) => (tab === "cafe" ? !card.planet : card.planet === tab));
-    const found = sorted(all.filter((card) => century === null || card.century === century));
+    const found = find();
+    listed = found.map((card) => card.id).join();
     const most = isNarrow() ? PER_NARROW_PAGE : PER_PAGE, pages = Math.max(1, Math.ceil(found.length / most));
     sheet %= pages;
     const list = found.slice(sheet * most, (sheet + 1) * most);
@@ -256,8 +288,10 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     });
     glossary.visible = tab === "words";
     empty.visible = list.length === 0 && tab !== "words";
-    empty.text = tab === "mine" && deck().length === 0 ? (profile.starter ? "An empty deck. Add cards from the other tabs" : "Your free starter deck is waiting at the cashier") : "No cards from this century here yet";
-    title.style.fill = tab === "cafe" || tab === "words" ? COLORS.lamp : tab === "mine" ? COLORS.teal : PLANETS[tab].color;
+    empty.text = tab === "mine" && deck().length === 0 ? (profile.starter ? "An empty deck. Add cards from the other tabs" : "Your free starter deck is waiting at the cashier")
+      : century !== null ? "No cards from this century here yet"
+      : tab === "shop" ? "No single cards right now. The cashier sells what players sell him" : "You have none of these to sell";
+    title.style.fill = tab === "cafe" || tab === "words" || tab === "shop" ? COLORS.lamp : tab === "mine" ? COLORS.teal : PLANETS[tab].color;
     for (const { id, chip } of tabs) { chip.set(id === tab); }
     for (const { id, chip } of centuries) { chip.set((id?.id ?? null) === century); }
     if (tab === "words") { words[0].show(); } else if (!list.some((card) => card.id === pinned)) { pinned = list[0]?.id ?? ""; }
@@ -280,34 +314,44 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       title.text = "Keywords";
       summary.text = "X is the number on the card";
       summary.style.fill = COLORS.muted;
+    } else if (trading) {
+      const total = Object.values(stock).reduce((sum, count) => sum + count, 0);
+      title.text = tab === "shop" ? "Single cards" : tab === "cafe" ? "Your café cards" : `Your ${PLANETS[tab].name} cards`;
+      summary.text = `${plural(profile.coins, "coin")} · ${tab === "shop" ? `${plural(total, "card")} sold by players` : "Pick one to sell"}`;
+      summary.style.fill = COLORS.muted;
     } else {
       const here = Object.values(CARDS).filter((card) => (tab === "cafe" ? !card.planet : card.planet === tab));
-      title.text = tab === "cafe" ? "Café cards" : PLANETS[tab].name;
+      title.text = tab === "cafe" || tab === "shop" ? "Café cards" : PLANETS[tab].name;
       summary.text = `${here.filter((card) => profile.cards[card.id]).length} of ${here.length} found${editable ? ` · Deck ${all.length} of ${DECK_MIN}–${DECK_MAX}` : ""}`;
       summary.style.fill = COLORS.muted;
     }
     for (const { card, count, badge, sprite } of cards) {
       const own = profile.cards[card.id] ?? 0, used = copiesIn(all, card.id);
-      count.text = tab === "mine" ? `×${used}` : !own ? "Not yet" : editable ? `${used} of ${own}` : `×${own}`;
+      count.text = tab === "shop" ? `${stock[card.id] ?? 0} left` : tab === "mine" ? `×${used}` : !own ? "Not yet" : editable && !trading ? `${used} of ${own}` : `×${own}`;
       const width = Math.max(76, count.width + 36);
-      badge.clear().roundRect(-width / 2, -23, width, 46, 23).fill(COLORS.panel).stroke({ width: 4, color: tab !== "mine" && !own ? COLORS.line : used ? COLORS.teal : COLORS.lamp });
-      count.style.fill = tab !== "mine" && !own ? COLORS.muted : COLORS.text;
-      sprite.tint = tab !== "mine" && !own ? 0x6a6078 : 0xffffff;
+      badge.clear().roundRect(-width / 2, -23, width, 46, 23).fill(COLORS.panel).stroke({ width: 4, color: tab === "shop" ? COLORS.lamp : tab !== "mine" && !own ? COLORS.line : used ? COLORS.teal : COLORS.lamp });
+      count.style.fill = tab !== "mine" && tab !== "shop" && !own ? COLORS.muted : COLORS.text;
+      sprite.tint = tab !== "mine" && tab !== "shop" && !own ? 0x6a6078 : 0xffffff;
     }
 
     tools.visible = editable && profile.starter && tab !== "words";
     const card = CARDS[selected];
     const own = card ? profile.cards[selected] ?? 0 : 0;
-    less.visible = more.visible = amount.visible = !!card;
+    less.visible = more.visible = amount.visible = !!card && !trading;
+    sell.visible = buy.visible = !!card && trading;
+    const spare = own - COPIES;
+    sellSpares.visible = trading && spare > 1;
     if (card) {
       amount.text = own ? `${copiesIn(draft, selected)} in deck\nof ${own} owned` : "Not found yet";
       less.set("−", copiesIn(draft, selected) > 0);
       more.set("+", copiesIn(draft, selected) < own);
-      const price = CARD_PRICE[card.rarity];
-      buy.set(profile.coins < price ? `A copy costs ${price} coins` : sure === selected ? `Pay ${price} coins?` : `Buy a copy for ${price} coins`, profile.coins >= price);
+      const price = CARD_PRICE[card.rarity], pays = SELL_COINS[card.rarity], left = stock[selected] ?? 0;
+      buy.set(!left ? "None in stock" : profile.coins < price ? `1 of ${left} costs ${price} coins` : sure === selected ? `Pay ${price} coins?` : `Buy 1 of ${left} for ${price} coins`, left > 0 && profile.coins >= price);
+      sell.resize(sellSpares.visible ? (SIDE - 8) / 2 : SIDE);
+      sell.set(!own ? "You have none to sell" : !sellable(profile, selected) ? "Yours is in your deck" : sellSpares.visible ? `Sell 1: +${pays}` : sure === `sell/${selected}` ? `Sell it for ${pays} coins?` : `Sell 1 of your ${own} for ${pays} coins`, sellable(profile, selected) > 0);
+      sellSpares.set(`${spare} spares: +${pays * spare}`);
     }
     auto.visible = clear.visible = tab === "mine";
-    buy.visible = tab !== "mine" && !!card && own < COPIES;
   }
 
   function read(id: string) {
@@ -341,7 +385,8 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     const area = narrow ? width - EDGE * 2 : width - SIDE - EDGE * 3;
     const perRow = narrow ? 3 : TABS.length;
     const tabWidth = (area - (perRow - 1) * 8) / perRow;
-    tabs.forEach(({ chip }, i) => chip.place(EDGE + (i % perRow) * (tabWidth + 8), 20 + Math.floor(i / perRow) * 54, tabWidth));
+    for (const { id, chip } of tabs) { chip.root.visible = tabIds().includes(id); }
+    tabs.filter(({ id }) => tabIds().includes(id)).forEach(({ chip }, i) => chip.place(EDGE + (i % perRow) * (tabWidth + 8), 20 + Math.floor(i / perRow) * 54, tabWidth));
     let y = narrow ? 134 : 82;
     title.position.set(EDGE, y);
     summary.position.set(EDGE, y + 37);
@@ -416,7 +461,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   function hide() {
     if (!root.visible) { return; }
     root.visible = false;
-    if (editable && dirty && draft.length) { actions.say(`Your deck has ${draft.length} cards and needs ${DECK_MIN}. You still play with your last one`, COLORS.danger); }
+    if (editable && !trading && dirty && draft.length) { actions.say(`Your deck has ${draft.length} cards and needs ${DECK_MIN}. You still play with your last one`, COLORS.danger); }
   }
 
   return {
@@ -426,11 +471,17 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       if (next.account !== profile.account || next.discord !== profile.discord) { dirty = false; }
       profile = next;
       if (!dirty) { draft = [...profile.deck]; }
-      if (root.visible) { if (tab === "mine") { fill(); } else { refresh(); } }
+      update();
     },
-    /** Reads the deck of the match being played, with `left` cards still to be drawn. Without one it's for building. */
-    show(match: { deck: string[]; left: number } | null) {
+    /** What the cashier has. */
+    setStock(next: Record<string, number>) {
+      stock = next;
+      if (trading) { update(); }
+    },
+    /** Reads the deck of the match being played, with `left` cards still to be drawn. Without one it's for building, or for trading at the cashier. */
+    show(match: { deck: string[]; left: number } | null, atCashier = false) {
       root.visible = true;
+      trading = atCashier;
       playing = match?.deck ?? null;
       const left = pile = match?.left ?? null;
       editable = match === null;
@@ -438,12 +489,12 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       done.set(left === null ? "Done" : "Back to the table");
       status.text = "";
       century = null;
-      open("mine");
+      open(trading ? "shop" : "mine");
     },
     hide,
     /** The next tab to the left or right. */
     turn(by: number) {
-      const all: Tab[] = [...TABS, "words"];
+      const all: Tab[] = [...tabIds(), "words"];
       open(all[(all.indexOf(tab) + by + all.length) % all.length]);
     },
     /** Whose turn it is, so reading during a match doesn't cost you yours. */

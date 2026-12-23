@@ -1,10 +1,13 @@
-import { Box, Container3D, DirectionalLight, FlatMaterial, Mesh3D, PointLight, Vector3, type View3D } from "@pixi/3d";
-import { Container, Graphics, Point, type Text } from "pixi.js";
+import { Box, Container3D, DirectionalLight, FlatMaterial, Mesh3D, PlaneGeometry, PointLight, Vector3, type View3D } from "@pixi/3d";
+import { Container, Graphics, Point, type Text, type Texture } from "pixi.js";
 import type { LobbyState } from "../rooms/schema/LobbyState.js";
 import {
   CASHIER, GUEST_NAMES, REACH, TABLES, TABLE_RADIUS, chairSpot, clearSpot, distance, readPreview, step, type Preview, type Spot, type Walker,
 } from "../shared/lobby.js";
-import { PLANETS, PLANET_IDS } from "../shared/cards.js";
+import { CARDS, PLANETS, PLANET_IDS } from "../shared/cards.js";
+import { CARD_PRICE } from "../shared/collection.js";
+import { drawPack } from "./booster.js";
+import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { build, eyes, pair, type Part } from "./models.js";
 import { COLORS, label } from "./theme.js";
 
@@ -139,6 +142,18 @@ const bench = (x: number): Part[] => [
   ...pair((s) => ["box", s > 0 ? COLORS.lamp : COLORS.teal, [x + s * 0.8, 0.5, -3.88], [0.36, 0.34, 0.14], [-0.25, 0, s * 0.12]]),
 ];
 
+/** The heights of the shelf's boards. */
+const SHELVES = [0.66, 1.2, 1.74];
+/** Where single cards stand, the best places first: on the counter, then on the shelf. */
+const WARE_SPOTS = [
+  ...[-1, -0.61, -0.22].map((x) => ({ x, y: 0.73, z: -2.84, counter: true })),
+  // the espresso machine hides the left of the lower board
+  ...[1, 0].flatMap((row) => Array.from({ length: 13 }, (_, i) => ({ x: (i - 6) * 0.41, y: SHELVES[row], z: -4.06, counter: false })).filter(({ x }) => row === 1 || x > -1)),
+];
+const WARE = { width: 0.32, height: 0.32 * (CARD_HEIGHT / CARD_WIDTH) };
+const PICTURE = new PlaneGeometry({ width: 1, height: 1, flipV: true });
+const RARITIES = ["super", "rare", "uncommon", "common"];
+
 const INTERIOR: Part[] = [
   ["box", 0x33254a, [0, -0.1, 0.1], [14.8, 0.2, 9.2]],
   ["box", COLORS.teal, [0, -0.03, 4.71], [14.8, 0.05, 0.03], undefined, 1.6],
@@ -180,6 +195,10 @@ const INTERIOR: Part[] = [
   ["ball", 0xff5a3c, [1.55, 1.05, -2.95], [0.1, 0.1, 0.1]],
   ["tube", CREAM, [2.2, 0.77, -2.95], [0.44, 0.05, 0.44]],
   ...[0, 1, 2].map((i): Part => ["ring", i % 2 ? 0xff9ac0 : 0xe0a35a, [2.2 + Math.cos(i * 2.1) * 0.1, 0.83 + i * 0.03, -2.95 + Math.sin(i * 2.1) * 0.1], [0.18, 0.5, 0.18]]),
+  // the shelf behind the counter: boosters on top, single cards below
+  ["box", 0x33233f, [0, 1.36, -4.3], [5.5, 1.5, 0.05]],
+  ...pair((s) => ["box", WOOD, [s * 2.78, 1.36, -4.14], [0.08, 1.56, 0.36]]),
+  ...SHELVES.flatMap((y): Part[] => [["box", 0x8a6a6a, [0, y - 0.03, -4.14], [5.5, 0.06, 0.36]], ["box", COLORS.lamp, [0, y - 0.03, -3.95], [5.5, 0.025, 0.02], undefined, 1.3]]),
   // hanging sign: a moon in a cup
   ["ring", COLORS.lamp, [0, 2.35, -4.2], [0.8, 0.5, 0.8], [Math.PI / 2, 0, 0], 1.6],
   ["ball", CREAM, [0, 2.35, -4.2], [0.36, 0.36, 0.2], undefined, 1],
@@ -250,6 +269,52 @@ export function createLobby(view: View3D) {
   cashier.position.set(CASHIER.x, 0.18, -3.72);
   root.addChild(cashier);
 
+  // --- what the cashier sells ---
+  let art: CardArt | null = null;
+  const pictures = new Map<string, FlatMaterial>();
+  const picture = (key: string, draw: () => Texture) => {
+    let material = pictures.get(key);
+    if (!material) { pictures.set(key, material = new FlatMaterial({ baseColorTexture: draw(), alphaMode: "mask" })); }
+    return material;
+  };
+  const wares = new Container3D({ parent: root });
+  let shown: { id: string; node: Container3D; spot: typeof WARE_SPOTS[number] }[] = [];
+  let stock: Record<string, number> = {};
+  let restocked = false;
+
+  function standing(material: FlatMaterial, width: number, height: number, copies: number) {
+    const node = new Container3D();
+    for (let i = 0; i < copies; i++) {
+      const mesh = new Mesh3D({ geometry: PICTURE, material, castShadow: false, parent: node });
+      mesh.scale.set(width, height, 1);
+      mesh.position.set(i * 0.025, height / 2, -i * 0.02);
+      mesh.rotation.z = -i * 0.05;
+    }
+    node.rotation.x = -0.16;
+    return node;
+  }
+  /** Puts single cards out, the rarest first. New pictures are drawn one per frame, so nothing stalls. */
+  function arrangeWares() {
+    if (!restocked || !art) { return; }
+    const ids = Object.keys(stock).sort((a, b) => RARITIES.indexOf(CARDS[a].rarity) - RARITIES.indexOf(CARDS[b].rarity) || (a < b ? -1 : 1)).slice(0, WARE_SPOTS.length);
+    const fresh = ids.find((id) => !pictures.has(id));
+    if (fresh) { picture(fresh, () => art.photo(art.view(fresh), CARD_WIDTH, CARD_HEIGHT)); return; }
+    restocked = false;
+    for (const { node } of shown) { node.destroy({ children: true }); }
+    shown = ids.map((id, i) => {
+      const spot = WARE_SPOTS[i], { rarity } = CARDS[id];
+      const node = standing(pictures.get(id), WARE.width, WARE.height, Math.min(3, stock[id]));
+      node.position.set(spot.x, spot.y, spot.z);
+      if (spot.counter) { node.scale.set(1.12, 1.12, 1.12); }
+      if (rarity === "rare" || rarity === "super") {
+        // a glowing stand, so they stand out
+        node.addChild(build([["box", rarity === "super" ? 0xb56bff : COLORS.lamp, [0, 0.012, 0.03], [WARE.width, 0.024, 0.07], undefined, 1.6]]));
+      }
+      wares.addChild(node);
+      return { id, node, spot };
+    });
+  }
+
   const note = (size: number, fill = COLORS.text) => {
     const text = label("", size, { fontWeight: "800", fill, align: "center", stroke: { color: COLORS.space, width: 6 } });
     text.anchor.set(0.5, 1);
@@ -273,6 +338,8 @@ export function createLobby(view: View3D) {
   let badgeTable = -1, badgeSize = 0, pointed = false;
   const cashierNote = note(16, COLORS.lamp);
   let remark = "", remarkTime = 0;
+  const wareNote = note(17);
+  wareNote.zIndex = 3;
 
   const hoop = (color: number, size: number) => {
     const mesh = build([["hoop", color, [0, 0.03, 0], [size, 1, size], undefined, 1.6]]).children[0] as Mesh3D;
@@ -543,6 +610,32 @@ export function createLobby(view: View3D) {
       return pointed ? table : -1;
     },
 
+    /** Fills the shelf with boosters, once cards can be drawn. */
+    furnish(cards: CardArt) {
+      art = cards;
+      PLANET_IDS.forEach((id, i) => {
+        const pack = picture(`pack/${id}`, () => { const g = new Graphics(); drawPack(g, id); return art.photo(g, 256, 356); });
+        for (const side of [-1, 1]) {
+          const node = standing(pack, 0.36, 0.5, 2);
+          node.position.set([-2.05, -0.95, 0.95, 2.05][i] + side * 0.24, SHELVES[2], -4.06);
+          wares.addChild(node);
+        }
+      });
+    },
+    /** How many of each single card the cashier has. */
+    setStock(next: Record<string, number>) { stock = next; restocked = true; },
+    /** Names the single card on the shelf or counter under the mouse. Returns whether there is one. */
+    wareUnder(global: Point | null): boolean {
+      const found = global && shown.find(({ spot: { x, y, z } }) => {
+        const middle = view.worldToScreen(scratch.set(x, y + WARE.height / 2, z), screen)?.clone();
+        const corner = view.worldToScreen(scratch.set(x + WARE.width / 2, y + WARE.height, z), screen);
+        return middle && corner && Math.abs(global.x - middle.x) < Math.abs(corner.x - middle.x) && Math.abs(global.y - middle.y) < Math.abs(corner.y - middle.y);
+      });
+      wareNote.text = found ? `${CARDS[found.id].name}\n${stock[found.id] ?? 0} left · ${CARD_PRICE[CARDS[found.id].rarity]} coins` : "";
+      if (found) { place(wareNote, found.spot.x, found.spot.y + WARE.height, found.spot.z); } else { wareNote.visible = false; }
+      return !!found;
+    },
+
     /** What's under a screen position: something to use, or a spot on the floor. */
     under(global: Point): { target: Target | null; spot: Spot } | null {
       const ray = view.screenToRay(global);
@@ -579,6 +672,8 @@ export function createLobby(view: View3D) {
     update(dt: number) {
       time += dt;
       moveMe(dt);
+      arrangeWares();
+      for (const { node, spot, id } of shown) { if (spot.counter) { node.rotation.y = Math.sin(time * 1.1 + id.length) * 0.22; } }
       if (state) { for (const [id, guest] of guests) { animate(id, guest, dt); } }
       updateSpeech(dt);
       const s = self();
@@ -625,7 +720,7 @@ export function createLobby(view: View3D) {
       remarkTime = Math.max(0, remarkTime - dt);
       cashier.position.y = 0.18 + Math.abs(Math.sin(time * 9)) * (remarkTime > 3 ? 0.1 : 0);
       cashier.rotation.y = Math.max(-0.7, Math.min(0.7, Math.atan2(me.x, me.z + 3.7)));
-      cashierNote.text = remarkTime > 0 ? remark : "Cashier";
+      cashierNote.text = remarkTime > 0 ? remark : near()?.kind === "cashier" ? "" : "Cashier"; // up close it would cover the shelf
       place(cashierNote, 0, 1.36, -3.72);
     },
 

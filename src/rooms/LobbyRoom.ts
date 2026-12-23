@@ -3,7 +3,8 @@ import { Room, matchMaker, type Client } from "colyseus";
 import type { CafeRoom } from "./CafeRoom.js";
 import { GuestState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
 import { AccountError, discordName, loadProfile, login, logout, playerOf, register, signInWithDiscord, updateProfile } from "../profiles.js";
-import { BOOSTER_PRICE, CARD_PRICE, COPIES, DECK_MAX, isCard, isPlanet, openBooster, starterDeck, whyNotDeck, type Profile } from "../shared/collection.js";
+import { BOOSTER_PRICE, CARD_PRICE, DECK_MAX, SELL_COINS, isCard, isPlanet, openBooster, sellable, starterDeck, whyNotDeck, type Profile } from "../shared/collection.js";
+import { restock, stock } from "../shop.js";
 import { CARDS } from "../shared/cards.js";
 import { activeSeat } from "../shared/rules.js";
 import { GUEST_NAMES, LOBBY_CLIENTS, TABLES, chairSpot, cleanChat, clearSpot, isNameOf, step, uniqueName, writePreview, type Walker } from "../shared/lobby.js";
@@ -107,7 +108,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         if (profile.starter) { return "You already have your starter deck"; }
         profile.starter = true;
         profile.deck = starterDeck(planets);
-        for (const id of profile.deck) { profile.cards[id] = Math.min(COPIES, (profile.cards[id] ?? 0) + 1); }
+        for (const id of profile.deck) { profile.cards[id] = (profile.cards[id] ?? 0) + 1; }
       });
     },
     /**
@@ -124,9 +125,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         if (!profile.starter) { return "Take your free starter deck first"; }
         if (profile.unopened) { return; }
         if (profile.packs > 0) { profile.packs--; } else if (profile.coins >= BOOSTER_PRICE) { profile.coins -= BOOSTER_PRICE; } else { return "Not enough coins"; }
-        const pulls = openBooster(planet, profile.cards, Math.random);
-        for (const { coins } of pulls) { profile.coins += coins; }
-        profile.unopened = { id: randomUUID(), planet, pulls };
+        profile.unopened = { id: randomUUID(), planet, pulls: openBooster(planet, profile.cards, Math.random) };
       });
     },
     /** All cards of a booster are turned over. */
@@ -135,17 +134,32 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         if (profile.unopened?.id === data?.id) { profile.unopened = null; }
       });
     },
-    /** Buys one copy of a card. */
+    /** Buys one copy of a card that players sold. */
     buy: (client: Client, data: any) => {
       const id = data?.card;
       if (!isCard(id)) { return; }
       this.change(client, (profile) => {
         if (!profile.starter) { return "Take your free starter deck first"; }
-        if ((profile.cards[id] ?? 0) >= COPIES) { return `${COPIES} copies are all you can use`; }
+        if (!stock.get(id)) { return "The cashier has none of it. Someone has to sell one first"; }
         if (profile.coins < CARD_PRICE[CARDS[id].rarity]) { return "Not enough coins"; }
         profile.coins -= CARD_PRICE[CARDS[id].rarity];
         profile.cards[id] = (profile.cards[id] ?? 0) + 1;
+        restock(id, -1);
       });
+      this.showStock();
+    },
+    /** Sells copies of a card to the cashier, who sells them on. Those in the deck stay. */
+    sell: (client: Client, data: any) => {
+      const { card: id, count } = data ?? {};
+      if (!isCard(id) || !Number.isInteger(count) || count < 1) { return; }
+      this.change(client, (profile) => {
+        if (count > sellable(profile, id)) { return "You can only sell cards that aren't in your deck"; }
+        profile.coins += SELL_COINS[CARDS[id].rarity] * count;
+        profile.cards[id] -= count;
+        if (!profile.cards[id]) { delete profile.cards[id]; }
+        restock(id, count);
+      });
+      this.showStock();
     },
     deck: (client: Client, data: any) => {
       const deck = data?.cards;
@@ -172,7 +186,8 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
 
   onCreate() {
     this.setTimestep((ms) => this.walk(ms / 1000), 50);
-    this.clock.setInterval(() => this.watchTables(), 250);
+    this.showStock();
+    this.clock.setInterval(() => { this.watchTables(); this.showStock(); }, 250);
     this.clock.setInterval(() => this.drawPreviews(), PREVIEW_MS);
   }
 
@@ -222,6 +237,12 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     this.players.delete(client.sessionId);
     this.desserts.delete(client.sessionId);
     this.state.guests.delete(client.sessionId);
+  }
+
+  /** What the cashier has, which guests of other floors change too. */
+  private showStock() {
+    for (const id of [...this.state.stock.keys()]) { if (!stock.has(id)) { this.state.stock.delete(id); } }
+    for (const [id, count] of stock) { if (this.state.stock.get(id) !== count) { this.state.stock.set(id, count); } }
   }
 
   private sendProfile(client: Client) {

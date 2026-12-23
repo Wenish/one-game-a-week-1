@@ -143,7 +143,7 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
         const badge = new Container({ visible: false, position: { x: 0, y: CARD_HEIGHT / 2 + 26 } });
         // the same card can come twice in one booster
         const copy = (owned[card] ?? 0) - pulls.slice(i + 1).filter((later) => later.card === card && !later.coins).length;
-        const text = label(coins ? `Spare: +${coins} coins` : copy > 1 ? "2nd copy" : "New!", 30, { fontWeight: "900", fill: coins ? COLORS.lamp : copy > 1 ? COLORS.text : COLORS.teal });
+        const text = label(coins ? `Spare: +${coins} coins` : copy > 1 ? `Copy ${copy}` : "New!", 30, { fontWeight: "900", fill: coins ? COLORS.lamp : copy > 1 ? COLORS.text : COLORS.teal });
         text.anchor.set(0.5);
         badge.addChild(new Graphics().roundRect(-text.width / 2 - 20, -24, text.width + 40, 48, 24).fill(COLORS.panel).stroke({ width: 3, color: COLORS.line }), text);
         node.addChild(back, front, badge);

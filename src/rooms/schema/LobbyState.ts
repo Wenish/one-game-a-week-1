@@ -33,6 +33,8 @@ export type TableState = SchemaType<typeof TableState>;
 export const LobbyState = schema({
   guests: t.map(GuestState),
   tables: t.array(TableState),
+  /** How many of each single card the cashier has, by card id. */
+  stock: t.map("uint32"),
 }, "LobbyState");
 export type LobbyState = SchemaType<typeof LobbyState>;
 

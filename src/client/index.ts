@@ -195,6 +195,7 @@ async function main() {
   const menu = createMenu(tooltip, saved, {
     act: () => use(usable()),
     browse: () => browse(null),
+    trade: () => browse(null, true),
     starter: (planets) => {
       floor?.send("starter", { planets });
       scene.lobby.remark(`${planets.map((id) => PLANETS[id].name).join(" and ")}, enjoy!`);
@@ -225,6 +226,7 @@ async function main() {
   const deckView = createDeckView(art, {
     save: (cards) => floor?.send("deck", { cards }),
     buy: (card) => floor?.send("buy", { card }),
+    sell: (card, count) => floor?.send("sell", { card, count }),
     say: (text, color) => say(text, color),
   });
   const booster = createBooster(art, {
@@ -271,6 +273,17 @@ async function main() {
     const problem = await account.signIn();
     if (problem && !signInDue) { signingIn = false; say(`${problem}. You're a guest for now`, COLORS.danger); }
   }
+  /** The stock last shown, to notice when it changes. */
+  let stockShown = "";
+  function showStock(state: LobbyState) {
+    const stock: Record<string, number> = {};
+    state.stock?.forEach((count, id) => { if (isCard(id)) { stock[id] = count; } });
+    const key = JSON.stringify(stock);
+    if (key === stockShown) { return; }
+    stockShown = key;
+    scene.lobby.setStock(stock);
+    deckView.setStock(stock);
+  }
   function setProfile(next: OwnProfile) {
     profile = next;
     menu.setProfile(next);
@@ -293,6 +306,7 @@ async function main() {
     const mine = canAct();
     deckView.setStatus(`${mine ? "Your move" : "Their move"} · ${room.state.seconds}s`, room.state.seconds < ALARM_SECONDS ? COLORS.danger : sideColor(mine));
   }
+  scene.lobby.furnish(art);
   const showdownPanel = createShowdownPanel(tooltip, art);
   hud.root.addChildAt(showdownPanel.root, 0);
   ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, deckView.root, booster.root, over);
@@ -326,6 +340,7 @@ async function main() {
         joined.reconnection.minUptime = 0;
         joined.onStateChange((state: LobbyState) => {
           scene.lobby.sync(state, joined.sessionId);
+          showStock(state);
           const { name } = state.guests.get(joined.sessionId) ?? {};
           if (GUEST_NAMES.includes(name) && name !== regular.name) { regular.name = name; saveRegular(regular); }
         });
@@ -556,10 +571,10 @@ async function main() {
     const sitter = near?.kind === "table" && lobby.sitter(near.table);
     const eye = !near && lobby.watchable() !== -1;
     menu.advise(
-      near?.kind === "cashier" ? (menu.offer() === "starter" ? "Get my starter deck" : "Get boosters") : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
+      near?.kind === "cashier" ? (menu.offer() === "starter" ? "Get my starter deck" : "Shop") : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
       !hasWalked ? (touch ? "Tap where you want to go" : "Walk with WASD, the arrow keys or a click")
         : eye ? `${touch ? "Tap" : "Click"} the eye to watch this match`
-        : near?.kind === "cashier" ? (menu.offer() === "starter" ? "It's free, and you have coins for two boosters" : "New cards for your deck")
+        : near?.kind === "cashier" ? (menu.offer() === "starter" ? "It's free, and you have coins for two boosters" : "Boosters, and single cards to buy and sell")
         : near ? (sitter ? `${sitter} is waiting for an opponent` : "Sit down and someone can join you")
         : menu.offer() === "starter" ? "Your free starter deck is waiting at the counter in the back"
         : menu.offer() === "free" ? "You have a free booster at the counter"
@@ -1230,7 +1245,8 @@ async function main() {
     if (held !== null) { scene.hold(held, pointer); }
     scene.update(dt, held);
     app.canvas.style.cursor = drag ? "grabbing" : "";
-    app.stage.cursor = walking() && scene.lobby.eyeUnder(pointer) !== -1 ? "pointer" : drag ? "grabbing" : watching ? "default" : hovered.card || hovered.monster !== undefined ? "grab" : "default";
+    const ware = scene.lobby.wareUnder(walking() && !touch ? pointer : null);
+    app.stage.cursor = ware || (walking() && scene.lobby.eyeUnder(pointer) !== -1) ? "pointer" : drag ? "grabbing" : watching ? "default" : hovered.card || hovered.monster !== undefined ? "grab" : "default";
 
     if (match) {
       const quiet = lastPhase === "finisher" || lastPhase === "over";

@@ -4,10 +4,11 @@ import { loadProfile, playerOf, updateProfile } from "../src/profiles.js";
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import { CARDS, PLANET_IDS, type PlanetId } from "../src/shared/cards.js";
 import {
-  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, SPARE_COINS, STAMPS, SUPER_CHANCE, START_COINS, autoDeck, freshProfile, openBooster, payMatch,
-  planetsOf, starterDeck, whyNotAdd, whyNotDeck, type OwnProfile,
+  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, SELL_COINS, STAMPS, SUPER_CHANCE, START_COINS, autoDeck, boosterPool, freshProfile, openBooster, payMatch,
+  planetsOf, sellable, starterDeck, whyNotAdd, whyNotDeck, type OwnProfile,
 } from "../src/shared/collection.js";
-import { savePlayer } from "../src/storage.js";
+import { restock, stock } from "../src/shop.js";
+import { db, savePlayer } from "../src/storage.js";
 import { colyseus, until } from "./server.js";
 
 const count = (deck: string[]) => deck.reduce<Record<string, number>>((all, id) => ({ ...all, [id]: (all[id] ?? 0) + 1 }), {});
@@ -24,30 +25,30 @@ describe("collecting", () => {
     }
   });
 
-  it("fills boosters with what's missing, and pays for spares less than a booster costs", () => {
+  it("fills boosters with the planet's cards, without a limit and missing ones more often", () => {
     const owned: Record<string, number> = {};
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 300; i++) {
       const pulls = openBooster("mosshara", owned, Math.random);
       assert.deepStrictEqual(pulls.map(({ card }) => CARDS[card].rarity === "super" ? "rare" : CARDS[card].rarity), BOOSTER);
-      for (const { card, coins } of pulls) {
-        assert.ok(owned[card] <= COPIES);
-        const missing = (c: { id: string }) => (owned[c.id] ?? 0) < COPIES;
-        const others = Object.values(CARDS).filter((c) => c.rarity === CARDS[card].rarity && !c.id.startsWith("cafe-m"));
-        if (coins) { assert.ok(!others.some(missing), "no third copy while something is missing"); }
-        if (i < 2) { assert.ok([undefined, "mosshara"].includes(CARDS[card].planet), "its own planet first"); }
-      }
+      assert.ok(pulls.every(({ card }) => [undefined, "mosshara"].includes(CARDS[card].planet)));
     }
-    assert.ok(BOOSTER.reduce((sum, rarity) => sum + SPARE_COINS[rarity], 0) < BOOSTER_PRICE);
-    assert.strictEqual(Object.keys(owned).filter((id) => CARDS[id].rarity !== "super").length, Object.keys(CARDS).length - 5, "all but the café's own monsters");
+    assert.strictEqual(Object.values(owned).reduce((sum, count) => sum + count), 300 * BOOSTER.length);
+    assert.ok(Object.values(owned).some((count) => count > COPIES));
+    // the one that's missing takes as much of the roll as three others
+    const pool = boosterPool("cindra", "uncommon");
+    const most = Object.fromEntries(pool.slice(0, -1).map((card) => [card.id, COPIES]));
+    const at = (random: number) => openBooster("cindra", { ...most }, () => random)[3].card;
+    assert.strictEqual(at((pool.length - 1) / (pool.length + 2) + 0.01), pool.at(-1).id);
+    assert.ok(BOOSTER.reduce((sum, rarity) => sum + SELL_COINS[rarity], 0) < BOOSTER_PRICE, "opening boosters to sell doesn't pay");
+    for (const rarity of BOOSTER) { assert.ok(SELL_COINS[rarity] < CARD_PRICE[rarity]); }
   });
 
-  it("puts a super rare in a booster with luck, until both copies are found", () => {
+  it("puts a super rare in a booster with luck", () => {
     const owned: Record<string, number> = {};
     const last = (random: number) => openBooster("cindra", owned, () => random).at(-1).card;
     assert.strictEqual(CARDS[last(SUPER_CHANCE)].rarity, "rare");
-    assert.deepStrictEqual([last(0), last(0)], ["cafe-lotus", "cafe-lotus"]);
-    assert.strictEqual(CARDS[last(0)].rarity, "rare");
-    assert.strictEqual(owned["cafe-lotus"], COPIES);
+    assert.deepStrictEqual([last(0), last(0), last(0)], ["cafe-lotus", "cafe-lotus", "cafe-lotus"]);
+    assert.strictEqual(owned["cafe-lotus"], 3);
   });
 
   it("only takes decks of owned cards, two planets and two copies", () => {
@@ -153,6 +154,36 @@ describe("collecting in the café", () => {
     await until("it's opened", () => !loadProfile(playerOf(key)).unopened);
   });
 
+  it("buys spare cards from players, and sells only those", async () => {
+    const seller = await enter(), buyer = await enter();
+    for (const { lobby, got } of [seller, buyer]) {
+      lobby.send("starter", { planets: ["cindra", "nocthra"] });
+      await until("the deck is there", () => got.profile.starter);
+    }
+    const card = "vitrix-m6", before = stock.get(card) ?? 0;
+    assert.strictEqual(before, 0);
+    buyer.lobby.send("buy", { card });
+    await until("nobody sold one yet", () => buyer.got.denied.length === 1);
+    updateProfile(playerOf(seller.key), (profile) => { profile.cards[card] = 5; });
+    seller.lobby.send("sell", { card, count: -1 });
+    seller.lobby.send("sell", { card, count: 6 });
+    await until("more than they have is refused", () => seller.got.denied.length === 1);
+    seller.lobby.send("sell", { card: seller.got.profile.deck[0], count: 1 });
+    await until("cards in the deck stay", () => seller.got.denied.length === 2);
+    seller.lobby.send("sell", { card, count: 3 });
+    await until("the shelf shows them", () => buyer.lobby.state.stock.get(card) === 3 && seller.got.profile.cards[card] === 2);
+    assert.strictEqual(seller.got.profile.coins, START_COINS + SELL_COINS.rare * 3);
+    buyer.lobby.send("buy", { card });
+    await until("one is bought", () => buyer.got.profile.cards[card] === 1 && buyer.lobby.state.stock.get(card) === 2);
+    assert.strictEqual(buyer.got.profile.coins, START_COINS - CARD_PRICE.rare);
+    assert.strictEqual(db.prepare("SELECT count FROM stock WHERE card = ?").get(card).count, 2, "it's saved");
+    updateProfile(playerOf(buyer.key), (profile) => { profile.coins = 1000; });
+    for (let i = 0; i < 3; i++) { buyer.lobby.send("buy", { card }); }
+    await until("it's sold out", () => buyer.got.denied.length === 2 && !buyer.lobby.state.stock.has(card));
+    assert.strictEqual(buyer.got.profile.cards[card], 3, "more than two can be owned");
+    assert.strictEqual(sellable(buyer.got.profile, card), 3);
+  });
+
   it("sells single cards, and saves only decks of owned cards", async () => {
     const { lobby, got } = await enter();
     lobby.send("starter", { planets: ["cindra", "nocthra"] });
@@ -161,6 +192,7 @@ describe("collecting in the café", () => {
     const better = [...deck.slice(0, DECK_MIN - 1), "cindra-m6"];
     lobby.send("deck", { cards: better });
     await until("a card they don't own is refused", () => got.denied.length === 1);
+    restock("cindra-m6", 1);
     lobby.send("buy", { card: "constructor" });
     lobby.send("buy", { card: "cindra-m6" });
     await until("the card is bought", () => got.profile.cards["cindra-m6"] === 1);

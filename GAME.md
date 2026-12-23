@@ -14,8 +14,9 @@ The first version is built. "Later" lists what isn't yet.
 - **Play** takes you straight to a table where someone waits, else to a free one. With all tables taken, the match is played off the floor ("in a match").
 - **Watching** (asked for by Hector): walk up to a table where a match is on and a round eye floats over it. Click or tap it to watch, against a bot too. Spectators see everything the players both see, live, but never a hand, only how many cards are in it. Players aren't told and nothing changes for them. "Stop watching" or Escape goes back to the floor, and so does everyone when the last player leaves.
 - **From across the room** a table shows its match in miniature, redrawn every 2 seconds: cards for each hand, a pawn per monster in its planet's color, and a ring around held moons in the color of the holder's mug. Whoever's move it is leans in, with a hop as it starts. A robot sits there for a bot.
-- **Cashier:** gives you your free starter deck and sells boosters (see Collecting).
-- The main button says what it does where you stand: Play, Sit here, Play (name), Get my starter deck or Get boosters.
+- **Cashier:** gives you your free starter deck, sells boosters, and buys and sells single cards (see Collecting).
+- **The shelf** behind the counter (asked for by wenish) shows what the cashier has: boosters of each planet on top, and every single card in stock below, rarest first, with a glowing stand for rares. The three rarest stand on the counter. Up to 3 copies show as a small stack, and pointing at a card tells its name, how many are left and the price. There's room for 25 different cards; the shop screen lists all.
+- The main button says what it does where you stand: Play, Sit here, Play (name), Get my starter deck or Shop.
 - **Chat** (asked for by wenish): press T or the Chat button, write up to 80 characters and press Enter. Everyone on the floor sees it in a speech bubble over your head. It also works at a table until the match starts, not in a match.
   - Bubbles pop up, follow whoever spoke and have their hoodie's color (yours is teal). A guest's last 3 stack (2 on phones), and bubbles make room for each other instead of overlapping. They go after 5 to 10 seconds, longer for longer texts.
   - Three dots show who is writing. One to three emoji alone are drawn large. You can walk by clicking while you write.
@@ -26,14 +27,14 @@ The first version is built. "Later" lists what isn't yet.
 
 **Collecting** (asked for by endel): every card is something you own, and your deck is made of those. All numbers are in `src/shared/collection.ts`.
 - **Start:** pick two planets at the cashier for a free starter deck: two of each of their 1st century commons and of the café's own monsters, 20 cards. You also have 200 coins, enough for two boosters. Whoever sits down without a deck plays with a borrowed starter deck of two random planets.
-- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. In 8 of 100 the rare is a **super rare** instead, until you have both copies. They only hold cards you have fewer than 2 of, from that planet if possible, else from another. Only with every card of a rarity complete do spares come, and they turn into coins (10, 20 or 30). About 66 boosters complete everything but the super rares.
+- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. In 8 of 100 the rare is a **super rare** instead. Every card is from that planet or the café, and can come again: there's no limit to how many copies you own (asked for by wenish). Cards you have fewer than 2 of are three times as likely as the others. It takes about 24 boosters to have 2 of everything of one planet and 98 for all four (it was 66 when boosters skipped what you had), less with the coins from spares and the cashier's single cards.
 - **A booster you paid for is always yours** (asked for by wenish): it's saved until you've turned over all its cards. After a lost connection, a reload or a match it opens by itself in the café, and no other can be bought before. A page from before an update with new cards is asked to reload, and pays nothing.
-- **Single cards** can be bought in the deck browser: 30, 60 or 120 coins by rarity (500 for a super rare), for the one you're after.
+- **Single cards** (asked for by wenish): sell any card that isn't in your deck to the cashier for 10, 20 or 30 coins by rarity (60 for a super rare). The cashier only has the single cards players sold, as many as they sold, and sells them for 30, 60 or 120 coins (500 for a super rare). The stock is shared by everyone and survives updates. It's behind "Buy & sell cards" at the cashier: the first tab is what's for sale, the others are your own cards.
 - **Coins:** 50 for beating a player, 20 for losing to one, 30 and 10 against a bot, and 60 more for the first win of the day (UTC). That's more for playing with people, and something for everyone.
 - **Stamp card:** each finished match is a stamp, won or lost, and 5 are a free booster.
 - A match pays only who stays until the end and made at least 3 plays or moves. Leaving pays nothing.
 - Bots play a starter deck against decks with up to 2 rares, and a full one (`buildDeck`) against better ones, with random cards of all centuries.
-- Coins can't be bought with money, and cards can't be traded or lost.
+- Coins can't be bought with money, and cards only change hands through the cashier.
 
 **Accounts** (asked for by endel): everyone starts as a guest, whose collection is kept in this browser. "Log in" at the top creates an account from it, with a name and a password, which works on any device. Only you see that name: in the café you keep your dessert name. No email is asked for, so a lost password can't be reset. Logging in to another account leaves the guest's collection in the browser until you log out.
 
@@ -44,7 +45,7 @@ The first version is built. "Later" lists what isn't yet.
 - Logged in with a password, "Connect Discord" adds it to that account. Two collections are never merged.
 - Everyone in the café and in matches sees your Discord name, and the button says so first.
 
-**Deck browser** (asked for by endel): the Deck button in the café and in a match, or Browse cards at the cashier.
+**Deck browser** (asked for by endel): the Deck button in the café and in a match. The cashier's single cards use the same screen.
 - **Building:** click a card, then − and + change how many are in the deck. It's saved whenever it can be played; until then you play with the last one. "Build it for me" makes a good deck of your planets from what you own: the rarest cards first, on a curve of costs, with about 7 Tricks and Gear (`pickDeck` in `src/shared/collection.ts`). Clear it first to switch planets. In a match it's only for reading.
 - Tabs: your deck, each planet and the café cards. Cards are sorted by cost, up to 18 on a page (12 on phones), with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean. **Keywords** opens the glossary (see Cards); on phones its triggers are a page of their own.
 - **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's two sets of 40 are the 2nd and 3rd.

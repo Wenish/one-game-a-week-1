@@ -571,6 +571,17 @@ export function createCardArt(app: Application) {
   });
 
   return {
+    /** A still picture of something drawn around its middle, which is destroyed after. For the 3D scene. */
+    photo(node: Container, width: number, height: number): Texture {
+      const texture = RenderTexture.create({ width, height, antialias: true, autoGenerateMipmaps: true });
+      const holder = new Container();
+      node.position.set(width / 2, height / 2);
+      holder.addChild(node);
+      app.renderer.render({ container: holder, target: texture, clearColor: [0, 0, 0, 0] });
+      texture.source.updateMipmaps();
+      holder.destroy({ children: true });
+      return texture;
+    },
     /** Whether its picture is already drawn. */
     has: (id: string) => cards.has(id),
     /** A card to put on screen. Destroy it with its parent, or it stays in memory. */
