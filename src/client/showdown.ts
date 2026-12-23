@@ -1,7 +1,9 @@
 import { Container, Graphics } from "pixi.js";
+import { readLook } from "../shared/grading.js";
 import type { Showdown } from "../shared/rules.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { COLORS, label, sideColor } from "./theme.js";
+import { caseFit } from "./wear.js";
 import type { Tooltip } from "./widgets.js";
 
 const WIDTH = 212;
@@ -51,7 +53,8 @@ export function createShowdownPanel(tooltip: Tooltip, art: CardArt) {
       const top = 102;
       chain.forEach((item, i) => {
         const card = new Container({ scale: SCALE, x: (WIDTH - CARD_WIDTH * SCALE) / 2, y: top + i * STEP });
-        const face = art.view(item.card);
+        const copy = readLook(item.look), face = art.view(item.card, copy);
+        face.scale.set(caseFit(copy));
         face.position.set(CARD_WIDTH / 2, CARD_HEIGHT / 2);
         card.addChild(
           new Graphics().roundRect(-8, -8, CARD_WIDTH + 16, CARD_HEIGHT + 16, 30).fill(sideColor(item.seat === seat)),

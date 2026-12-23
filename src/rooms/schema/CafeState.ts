@@ -17,6 +17,9 @@ export const MonsterState = schema({
   pinned: t.boolean(),
   acts: t.uint8().default(0),
   gearActs: t.uint8().default(0),
+  /** The condition of its card and of its Gear, see `lookOf` in `src/shared/grading.ts`. */
+  look: t.string().default(""),
+  gearLook: t.string().default(""),
 }, "MonsterState");
 export type MonsterState = SchemaType<typeof MonsterState>;
 
@@ -36,6 +39,7 @@ export const ChainState = schema({
   moon: t.int8().default(-1),
   /** Who uses it, when it's an Action. -1 for Tricks. */
   source: t.int32().default(-1),
+  look: t.string().default(""),
 }, "ChainState");
 export type ChainState = SchemaType<typeof ChainState>;
 

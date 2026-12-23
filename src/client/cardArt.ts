@@ -1,11 +1,11 @@
 import { DirectionalLight, View3D, type Container3D } from "@pixi/3d";
 import { Container, FillGradient, Graphics, Mesh, Point, RenderTexture, Sprite, Texture, type Application } from "pixi.js";
 import { CARDS, PLANETS, TRIGGERS, abilitiesOf, effectText, keywordName, recycled, type Card } from "../shared/cards.js";
-import { TOP_GRADE, type Copy } from "../shared/grading.js";
+import { TOP_GRADE, WEAR_LOOKS, type Copy } from "../shared/grading.js";
 import { LEAN, createFoil, foilGeometry, hasFoil } from "./foil.js";
 import { buildModel, hasModel } from "./models.js";
 import { COLORS, label, term, termTags } from "./theme.js";
-import { WEAR_LOOKS, drawCase, drawWear } from "./wear.js";
+import { drawCase, drawWear } from "./wear.js";
 
 /** Card pictures are drawn once at this size, then shown at any scale. */
 export const CARD_WIDTH = 300;

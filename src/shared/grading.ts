@@ -45,6 +45,15 @@ export function gradeAt(grade: number, random: () => number): number {
   return grade;
 }
 
+/** How many ways there are to be worn for each grade. Which one a copy has comes from its id. */
+export const WEAR_LOOKS = 6;
+/** How a copy looks, for a match: "7/3", or "7g/3" with a grade. "" is a card that's like new. */
+export const lookOf = ({ id, grade, graded }: Copy) => `${grade}${graded ? "g" : ""}/${id % WEAR_LOOKS}`;
+export function readLook(look: string | undefined): Copy | null {
+  const found = /^(\d+)(g?)\/(\d+)$/.exec(look ?? "");
+  return found && { id: Number(found[3]), grade: Number(found[1]), graded: found[2] === "g" };
+}
+
 /** What the cashier has is counted by card and condition: "cindra-m1/7", or "cindra-m1/7g" with a grade. */
 export const wareKey = (card: string, { grade, graded }: Copy) => `${card}/${grade}${graded ? "g" : ""}`;
 /** Reads a `wareKey`. All of a kind look the same on the shelf, so they share an id. Null when it isn't one. */

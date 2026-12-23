@@ -13,7 +13,7 @@ function copy(match: Match, seat: number): Match {
   return {
     ...match,
     sides: match.sides.map((side, i) => ({
-      ...side, deck: side.deck.map(() => UNKNOWN),
+      ...side, deck: side.deck.map(() => UNKNOWN), looks: {},
       hand: i === seat ? [...side.hand] : [], looking: i === seat ? [...side.looking] : [],
     })),
     moons: match.moons.map((moon) => ({ ...moon })),

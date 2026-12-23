@@ -1,6 +1,9 @@
 import assert from "assert";
 
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
+import { updateProfile } from "../src/profiles.js";
+import { addCopy, starterDeck } from "../src/shared/collection.js";
+import { readLook } from "../src/shared/grading.js";
 import type { HandCard } from "../src/shared/rules.js";
 import { colyseus, until } from "./server.js";
 
@@ -53,6 +56,33 @@ describe("CafeRoom", () => {
     assert.strictEqual(room.match.turn, turn);
     clients[turn].send("endTurn");
     await until("the turn passes", () => waiting.state.turn === 1 - turn && waiting.state.phase === "playing");
+  });
+
+  it("shows everyone the condition of a card once it's played, and the owner before", async () => {
+    const room = await colyseus.createRoom("cafe", {}) as unknown as CafeRoom;
+    const player = "tester-with-worn-cards";
+    updateProfile(player, (profile) => {
+      profile.deck = starterDeck(["cindra", "vitrix"]);
+      profile.deck.forEach((card, id) => addCopy(profile, card, { id, grade: 1 + (id % 10), graded: id % 2 === 1 }));
+    });
+    const owner = await colyseus.connectTo(room as any, { player });
+    const other = await colyseus.connectTo(room as any, {});
+    let hand: HandCard[] = [];
+    owner.onMessage("hand", (data: any) => { hand = data.cards; });
+    for (const client of [owner, other]) { client.onMessage("*", () => {}); }
+    owner.send("ready");
+    await until("the hand arrives", () => hand.length > 0);
+    assert.ok(hand.every((c) => readLook(c.look)), "each has a condition");
+    if (room.match.turn !== 0) {
+      other.send("endTurn");
+      await until("it's the owner's turn", () => room.match.turn === 0 && room.state.phase === "playing");
+    }
+    const side = room.match.sides[0];
+    side.energy = 9;
+    side.hand[0].card = "vitrix-m1";
+    const [{ id, look }] = side.hand;
+    owner.send("act", { type: "play", card: id });
+    await until("the other player sees it", () => [...other.state.monsters.values()].some((m: any) => m.look === look));
   });
 
   it("shows the Stacked Coffee cards only to who played it, and adds the pick to their hand", async () => {

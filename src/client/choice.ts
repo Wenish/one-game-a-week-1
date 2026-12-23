@@ -1,8 +1,10 @@
 import { Container, Graphics } from "pixi.js";
+import { readLook } from "../shared/grading.js";
 import type { HandCard } from "../shared/rules.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { audio } from "./sound.js";
 import { COLORS, label } from "./theme.js";
+import { caseFit } from "./wear.js";
 
 const SCALE = 0.66;
 const GAP = 26;
@@ -19,7 +21,7 @@ export function createChoice(art: CardArt, onPick: (id: number) => void) {
   note.anchor.set(0.5);
   root.addChild(dim, title, note);
   let cards: { id: number; node: Container; glow: Graphics; hovered: boolean }[] = [];
-  let press: { card: string; x: number; y: number; time: number; since: number } | null = null;
+  let press: { card: string; look?: string; x: number; y: number; time: number; since: number } | null = null;
 
   return {
     root,
@@ -28,16 +30,18 @@ export function createChoice(art: CardArt, onPick: (id: number) => void) {
       if (looking.map((c) => c.id).join() === cards.map((c) => c.id).join()) { return; }
       for (const { node } of cards) { node.destroy({ children: true }); }
       press = null;
-      cards = looking.map(({ id, card }) => {
+      cards = looking.map(({ id, card, look }) => {
         const node = new Container({ eventMode: "static", cursor: "pointer", scale: SCALE * 0.6 });
         const glow = new Graphics().roundRect(-CARD_WIDTH / 2 - 9, -CARD_HEIGHT / 2 - 9, CARD_WIDTH + 18, CARD_HEIGHT + 18, 32).fill(COLORS.lamp);
-        node.addChild(glow, art.view(card));
+        const copy = readLook(look), face = art.view(card, copy);
+        face.scale.set(caseFit(copy));
+        node.addChild(glow, face);
         const entry = { id, node, glow, hovered: false };
         node.on("pointerover", () => { entry.hovered = true; audio.play("cardHover"); });
         node.on("pointerout", () => { entry.hovered = false; });
         node.on("pointerdown", (e) => {
           e.stopPropagation();
-          press = e.pointerType === "touch" ? { card, x: e.global.x, y: e.global.y, time: 0, since: (e.nativeEvent as PointerEvent).timeStamp } : null;
+          press = e.pointerType === "touch" ? { card, look, x: e.global.x, y: e.global.y, time: 0, since: (e.nativeEvent as PointerEvent).timeStamp } : null;
         });
         node.on("pointertap", (e) => {
           // by the browser's clock: slow frames must not turn a tap into a hold

@@ -3,8 +3,6 @@ import { PRIZED, TOP_GRADE, type Copy } from "../shared/grading.js";
 import { COLORS, label } from "./theme.js";
 
 const W = 300, H = 416;
-/** Different places for the same amount of wear. */
-export const WEAR_LOOKS = 6;
 
 const quad = new MeshGeometry({
   positions: new Float32Array([0, 0, W, 0, W, H, 0, H]),
@@ -66,10 +64,12 @@ float inside(vec2 p) {
   vec2 q = abs(p - CARD * 0.5) - CARD * 0.5 + 24.0;
   return 24.0 - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
 }
+/** How much coffee went into the card here. Bare paper takes its color. */
+float soaked = 0.0;
 /** The card's bare fibers, greyer the more it went through. */
 vec3 paper(vec2 p) {
   float fiber = noise(turn(0.5) * p * vec2(0.25, 1.1)) * 0.6 + noise(p * 0.9) * 0.4;
-  return mix(vec3(0.98, 0.94, 0.86), vec3(0.8, 0.7, 0.58), fiber * 0.45 + uLost * 0.03 * fbm(p * 0.06 + 40.0));
+  return mix(vec3(0.98, 0.94, 0.86), vec3(0.8, 0.7, 0.58), fiber * 0.45 + uLost * 0.03 * fbm(p * 0.06 + 40.0)) * mix(vec3(1), vec3(0.72, 0.5, 0.31), soaked);
 }
 
 /** How far past the rubbed-off border a point is, in pixels: above 0 the print is gone. */
@@ -118,24 +118,56 @@ void scratch(vec2 p, vec2 at, float angle, float len, float bend, float wide, fl
   lay(mix(vec3(0.86, 0.84, 0.88), paper(p), deep), deep * press * grain * ramp(w + 0.7, w * 0.25, abs(far)));
 }
 
-void coffee(vec2 p, vec2 at, float r, float strength) {
+/** Joins two shapes like drops that touch. Both are depths: above 0 inside. */
+float join(float a, float b, float soft) { float t = clamp(0.5 + 0.5 * (a - b) / soft, 0.0, 1.0); return mix(b, a, t) + soft * t * (1.0 - t); }
+/** How deep inside the spill a point is, in pixels, below 0 outside: what a dripping cup left of its foot, and the puddle that ran out of it. */
+float spill(vec2 p, vec2 at, float r) {
   vec2 q = p - at;
-  float a = atan(q.y, q.x);
-  float d = length(q) + (fbm(q * 0.028 + place()) - 0.5) * 9.0 - r;
-  float grain = 0.75 + 0.5 * fbm(p * 0.11 + 8.0);
-  // most of it dried where the cup stood lowest, and it broke off somewhere
-  float heavy = 0.35 + 0.65 * ramp(-0.8, 0.8, sin(a + pick(30.0, 3.0, 0.0, 6.28)));
-  heavy *= 0.25 + 0.75 * ramp(0.28, 0.5, fbm(q * 0.022 + place() + 3.0));
-  vec3 brown = mix(vec3(0.5, 0.29, 0.13), vec3(0.34, 0.17, 0.07), heavy);
-  lay(vec3(0.46, 0.26, 0.11), strength * 0.06 * ramp(3.0, -5.0, d) * grain);
-  float band = ramp(3.5, 0.0, d) * ramp(-9.0 - 4.0 * heavy, -4.0, d);
-  lay(brown, strength * grain * heavy * (band * 0.62 + ramp(2.6, 0.0, abs(d - 0.4)) * 0.3));
+  q += (vec2(fbm(p * 0.011 + place() + 20.0), fbm(p * 0.011 + place() + 63.0)) - 0.5) * r * 0.75;
+  float way = pick(20.0, 6.0, 0.0, 6.28);
+  vec2 k = turn(-way) * q; // the puddle is on the right of it
+  // it was pushed a little and never stood flat, so its foot is no circle, and open where it stayed dry
+  float foot = length(k * vec2(0.93, 1.1)) - r;
+  float wet = ramp(-1.5, 0.3, k.x / r + (fbm(p * 0.02 + place() + 5.0) - 0.5) * 3.0);
+  float ring = mix(-3.5, 3.8, wet) - abs(foot);
+  vec2 pool = k - vec2(r * 0.72, r * 0.25);
+  float puddle = r * 0.62 - length(pool * vec2(1.05, 0.8));
+  float deep = join(puddle, ring, 10.0);
+  // the fibers drew it further in some places than in others
+  return deep + (fbm(p * 0.05 + 31.0) - 0.5) * 6.0 + (fbm(turn(0.5) * p * vec2(0.12, 0.4)) - 0.5) * 2.0;
 }
-/** A dried drop: pale in the middle, dark where its edge was. */
-void drop(vec2 p, vec2 at, float r, float strength) {
-  float d = length(p - at) + (noise(p * 0.14 + at) - 0.5) * r * 0.7 - r;
-  if (d > 2.0) { return; }
-  lay(vec3(0.36, 0.18, 0.07), strength * (0.3 * ramp(1.0, -1.0, d) + 0.45 * ramp(2.2, 0.2, abs(d + 1.2))));
+/** One edge a puddle left as it dried: sharp outside, fading inwards, and paler in places. */
+float tide(float deep, float wide, float n, vec2 p) {
+  float strong = ramp(0.3, 0.62, fbm(p * 0.018 + place() + n * 13.0));
+  return ramp(-0.9, 0.9, deep) * exp(-max(deep, 0.0) / wide) * (0.3 + 0.7 * strong);
+}
+/** Coffee that went into the card. It darkens the print from below instead of lying on it, and the paper swelled. */
+void coffee(vec2 p, vec2 at, float r) {
+  float deep = spill(p, at, r);
+  // droplets that landed around it
+  for (float i = 0.0; i < (uLost > 7.5 ? 9.0 : 5.0); i++) {
+    float a = pick(i + 21.0, 1.0, 0.0, 6.28), size = 1.8 + 6.0 * pow(pick(i + 21.0, 3.0, 0.0, 1.0), 3.0);
+    vec2 q = p - at - vec2(cos(a), sin(a)) * r * pick(i + 21.0, 2.0, 1.3, 2.2);
+    deep = max(deep, size - length(q + (vec2(noise(p * 0.09 + a), noise(p * 0.09 + a + 9.0)) - 0.5) * size * 0.8));
+  }
+  // damp around it, and under the cup: barely there
+  lay(vec3(0.3, 0.16, 0.06), 0.14 * ramp(-24.0, 0.0, deep));
+  if (deep < -3.0) { return; }
+  soaked = ramp(-1.5, 3.0, deep);
+  float cloud = fbm(p * 0.022 + place() + 70.0), grain = 0.85 + 0.3 * fbm(turn(0.5) * p * vec2(0.12, 0.45));
+  // wet through: the colors go brown and dark, and the print shows through
+  lay(vec3(0.42, 0.22, 0.08), soaked * (0.2 + 0.2 * ramp(0.35, 0.65, cloud)) * grain);
+  lay(vec3(0.12, 0.055, 0.02), soaked * (0.04 + 0.16 * ramp(0.6, 0.35, cloud)) * grain);
+  // it swelled and dried wavy
+  float wave = fbm(p * 0.03 + place()) - fbm(p * 0.03 + place() + vec2(0.13, 0.16));
+  shade(clamp(wave * 1.5, -0.2, 0.12) * soaked);
+  // it dried from the outside in, and stopped a few times
+  float drift = (fbm(p * 0.025 + 90.0) - 0.5) * 10.0;
+  lay(vec3(0.17, 0.075, 0.02), 0.8 * tide(deep, 2.6, 1.0, p) * grain);
+  lay(vec3(0.2, 0.09, 0.03), 0.28 * tide(deep - 9.0 + drift, 3.5, 2.0, p) * grain);
+  lay(vec3(0.2, 0.09, 0.03), 0.2 * tide(deep - 19.0 + drift * 1.3, 5.0, 3.0, p) * grain);
+  // a few grounds
+  lay(vec3(0.1, 0.05, 0.02), 0.5 * soaked * ramp(0.86, 0.94, noise(p * 0.55 + 14.0)));
 }
 
 void main() {
@@ -154,15 +186,9 @@ void main() {
     lay(vec3(0.16, 0.1, 0.06), much * 0.17 * ramp(0.66, 0.8, noise(p * 0.5)) * ramp(0.4, 0.65, fbm(p * 0.03 + 50.0)));
   }
 
-  // 4 and below: a coffee ring from the café
+  // 4 and below: a coffee spilled at the café
   if (uLost > 5.5) {
-    vec2 at = vec2(pick(20.0, 1.0, 80.0, 220.0), pick(20.0, 2.0, 100.0, 190.0));
-    coffee(p, at, pick(20.0, 3.0, 56.0, 68.0), 0.95);
-    float drops = uLost > 7.5 ? 9.0 : 3.0;
-    for (float i = 0.0; i < drops; i++) {
-      float a = pick(i + 21.0, 1.0, 0.0, 6.28);
-      drop(p, at + vec2(cos(a), sin(a)) * pick(i + 21.0, 2.0, 74.0, 120.0), 1.5 + 7.0 * pow(pick(i + 21.0, 3.0, 0.0, 1.0), 3.0), 0.9);
-    }
+    coffee(p, vec2(pick(20.0, 1.0, 70.0, 230.0), pick(20.0, 2.0, 100.0, 195.0)), pick(20.0, 3.0, 50.0, 62.0));
   }
 
   // hairlines from sliding over tables: you only see them where the light is right
@@ -257,6 +283,8 @@ export const gradeColor = (grade: number) => (grade === TOP_GRADE ? 0xffd166 : g
 
 /** How far a graded card's case sticks out on each side. */
 export const CASE_EDGE = 32;
+/** How much smaller to draw a card so its case takes about the room of a card without one. */
+export const caseFit = (copy: Copy | null) => (copy?.graded ? (W + 12) / (W + CASE_EDGE * 2) : 1);
 /** The clear case around a graded card, around its middle, with the grade on top. */
 export function drawCase({ grade }: Copy): Graphics {
   const color = gradeColor(grade), x = -W / 2 - 13, y = -H / 2 - 13;

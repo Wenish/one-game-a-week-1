@@ -17,7 +17,7 @@ function table(): Match {
 function put(match: Match, owner: number, card: string, zone: number, extra = {}) {
   const id = match.nextId++;
   match.monsters.push({
-    id, owner, card, zone, order: id, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0, ...extra,
+    id, owner, card, zone, order: id, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0, look: "", gearLook: "", ...extra,
   });
   return id;
 }
@@ -49,6 +49,29 @@ describe("rules", () => {
       assert.ok(deck.every((id) => !CARDS[id].planet || [a, b].includes(CARDS[id].planet)));
       for (const id of deck) { assert.ok(deck.filter((other) => other === id).length <= 2); }
     }
+  });
+
+  it("keeps the condition of a card with it, from the deck to the table and back to the hand", () => {
+    const deck = ["nocthra-m1", "cafe-t1", "nocthra-m1", ...Array(5).fill("cindra-m1")];
+    const match = createMatch([["cindra", "nocthra"], ["mosshara", "vitrix"]], [deck, []], 0, undefined, [{ "nocthra-m1": ["3/1", "9g/2"] }, {}]);
+    startTurn(match);
+    const side = match.sides[0];
+    side.energy = 20;
+    fund(side, "nocthra");
+    assert.ok(side.hand.every((c) => c.look === ""), "a card without a condition is like new");
+    act(match, 0, { type: "play", card: give(match, 0, "cafe-t1") });
+    assert.deepStrictEqual(side.looking.map((c) => c.look), ["9g/2", "", "3/1"]);
+    const [kept] = side.looking;
+    act(match, 0, { type: "pick", card: kept.id });
+    assert.deepStrictEqual(side.looks["nocthra-m1"], ["3/1"], "the other one is back in the deck");
+    const [played] = act(match, 0, { type: "play", card: kept.id });
+    assert.strictEqual(played.type === "play" && played.look, "9g/2");
+    const [monster] = match.monsters;
+    assert.strictEqual(monster.look, "9g/2");
+    monster.damage = 9;
+    act(match, 0, { type: "play", card: give(match, 0, "vitrix-m1") });
+    act(match, 0, { type: "play", card: give(match, 0, "nocthra-echo") });
+    assert.strictEqual(side.hand.find((c) => c.card === "nocthra-m1").look, "9g/2");
   });
 
   it("puts every card in a known century", () => {
@@ -200,7 +223,7 @@ describe("rules", () => {
     assert.strictEqual(movesLeft(find(match, dewdrop)), 0);
     const events = act(match, 0, { type: "play", card: give(match, 0, "cindra-g"), monster: dewdrop });
     assert.strictEqual(movesLeft(find(match, dewdrop)), 1);
-    assert.deepStrictEqual(events.at(-1), { type: "trigger", monster: dewdrop, seat: 0, card: "vitrix-m1", trigger: "played", ability: "ambush" });
+    assert.deepStrictEqual(events.at(-1), { type: "trigger", monster: dewdrop, seat: 0, card: "vitrix-m1", look: "", trigger: "played", ability: "ambush" });
   });
 
   it("pins a monster until its owner's turn is over, and Ready doesn't undo it", () => {
@@ -226,7 +249,7 @@ describe("rules", () => {
     assert.ok(match.showdown);
     assert.strictEqual(find(match, first), undefined);
     assert.strictEqual(find(match, golem).damage, 0);
-    assert.deepStrictEqual(events.filter((e) => e.type === "trigger"), [{ type: "trigger", monster: golem, seat: 0, card: "cindra-m4", trigger: "attacking" }]);
+    assert.deepStrictEqual(events.filter((e) => e.type === "trigger"), [{ type: "trigger", monster: golem, seat: 0, card: "cindra-m4", look: "", trigger: "attacking" }]);
   });
 
   it("starts a showdown on attack, then gives the turn back", () => {
@@ -317,7 +340,7 @@ describe("rules", () => {
     const hand = match.sides[0].hand;
     const unicorn = put(match, 0, "mosshara-m4b", DOCK, { gear: "vitrix-g" }); // Drift: two moves
     const events = act(match, 0, { type: "move", monster: unicorn, to: 0 });
-    assert.deepStrictEqual(events, [{ type: "trigger", monster: unicorn, seat: 0, card: "mosshara-m4b", trigger: "moving" }]);
+    assert.deepStrictEqual(events, [{ type: "trigger", monster: unicorn, seat: 0, card: "mosshara-m4b", look: "", trigger: "moving" }]);
     assert.strictEqual(hand.length, 1);
     act(match, 0, { type: "move", monster: unicorn, to: DOCK });
     assert.strictEqual(hand.length, 2);

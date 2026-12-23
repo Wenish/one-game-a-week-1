@@ -1,6 +1,6 @@
 import { CARDS, PLANETS, PLANET_IDS, totalCost, type Card, type PlanetId, type Rarity } from "./cards.js";
 import { PLANET_PILE } from "./constants.js";
-import { GRADE_WORTH, newCopy, type Copy } from "./grading.js";
+import { GRADE_WORTH, lookOf, newCopy, type Copy } from "./grading.js";
 
 /** What each player collects: cards, coins and a deck made of the cards they own. The server keeps it, see `src/profiles.ts`. */
 export interface Profile {
@@ -91,9 +91,14 @@ export function takeCopy(profile: Pick<Profile, "cards" | "copies">, card: strin
   if (--profile.cards[card] <= 0) { delete profile.cards[card]; delete profile.copies[card]; }
   return copy;
 }
-/** The copy to show for a card: the one with the best grade, else the one that looks best. */
-export const bestCopy = (profile: Profile, card: string): Copy | null =>
-  [...profile.copies[card] ?? []].sort((a, b) => Number(b.graded) - Number(a.graded) || b.grade - a.grade)[0] ?? null;
+/** The copies of a card, the best first: those with a grade, then what looks best. */
+const bestCopies = (profile: Pick<Profile, "copies">, card: string): Copy[] =>
+  [...profile.copies[card] ?? []].sort((a, b) => Number(b.graded) - Number(a.graded) || b.grade - a.grade);
+/** The copy to show for a card. */
+export const bestCopy = (profile: Profile, card: string): Copy | null => bestCopies(profile, card)[0] ?? null;
+/** How the cards of a deck look in a match, by card: it's played with your best copies. */
+export const deckLooks = (profile: Pick<Profile, "copies">, deck: string[]): Record<string, string[]> =>
+  Object.fromEntries([...new Set(deck)].map((id) => [id, bestCopies(profile, id).slice(0, copiesIn(deck, id)).map(lookOf)]));
 /** The copies nobody misses: without a grade, the most worn first, as long as enough are left for a deck. */
 export const spares = (profile: Profile, card: string): Copy[] =>
   (profile.copies[card] ?? []).filter((copy) => !copy.graded).sort((a, b) => a.grade - b.grade).slice(0, Math.max(0, (profile.cards[card] ?? 0) - useful(CARDS[card])));

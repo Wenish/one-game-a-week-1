@@ -4,11 +4,11 @@ import { loadProfile, playerOf, updateProfile } from "../src/profiles.js";
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import { CARDS, PLANET_IDS, type PlanetId } from "../src/shared/cards.js";
 import {
-  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, ENERGY_BOOSTER_PRICE, ENERGY_UPGRADES, SELL_COINS, STAMPS, SUPER_CHANCE, START_COINS, addCopy, autoDeck, autoEnergy, boosterPool, buyPrice, changeEnergy, copiesIn, fitEnergy, freshProfile, isEnergy, openBooster, openEnergyBooster, payMatch,
+  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, ENERGY_BOOSTER_PRICE, ENERGY_UPGRADES, SELL_COINS, STAMPS, SUPER_CHANCE, START_COINS, addCopy, deckLooks, autoDeck, autoEnergy, boosterPool, buyPrice, changeEnergy, copiesIn, fitEnergy, freshProfile, isEnergy, openBooster, openEnergyBooster, payMatch,
   planetsOf, sellPrice, sellable, spares, starterDeck, whyNotAdd, whyNotDeck, type OwnProfile,
 } from "../src/shared/collection.js";
 import { PLANET_PILE } from "../src/shared/constants.js";
-import { AGAIN_CHANCE, GRADE_WORTH, GRADING_FEE, NEW_GRADES, gradeAt, improveChance, newCopy, readWare, wareKey, type Copy } from "../src/shared/grading.js";
+import { AGAIN_CHANCE, GRADE_WORTH, GRADING_FEE, NEW_GRADES, gradeAt, improveChance, newCopy, readLook, readWare, wareKey, type Copy } from "../src/shared/grading.js";
 import { loadStock, restock, stock } from "../src/shop.js";
 import { db, savePlayer } from "../src/storage.js";
 import { colyseus, until } from "./server.js";
@@ -170,6 +170,14 @@ describe("collecting", () => {
     const copy: Copy = { id: 0, grade: 10, graded: true };
     assert.deepStrictEqual(readWare(wareKey("cafe-lotus", copy)), { card: "cafe-lotus", copy });
     assert.strictEqual(readWare("cindra-m1"), null);
+  });
+
+  it("plays a deck with its owner's best copies", () => {
+    const profile = { ...freshProfile(), cards: {}, copies: {} };
+    ([[2, true], [9, false], [3, false], [10, true]] as [number, boolean][]).forEach(([grade, graded], id) => addCopy(profile, "cindra-m1", { id, grade, graded }));
+    assert.deepStrictEqual(deckLooks(profile, ["cindra-m1", "cindra-m1", "vitrix-m1"]), { "cindra-m1": ["10g/3", "2g/0"], "vitrix-m1": [] });
+    assert.deepStrictEqual(readLook("10g/3"), { id: 3, grade: 10, graded: true });
+    assert.strictEqual(readLook(""), null);
   });
 
   it("gives cards from before there were grades a condition, and keeps it", () => {

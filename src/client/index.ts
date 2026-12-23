@@ -10,12 +10,13 @@ import {
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
 import { STAMPS, isCard, type BoosterKind, type OwnProfile, type Reward } from "../shared/collection.js";
-import { readWare } from "../shared/grading.js";
+import { readLook, readWare } from "../shared/grading.js";
 import { GUEST_NAMES, SIPS, type Drink } from "../shared/lobby.js";
 import { createAccount } from "./account.js";
 import { createActionPanel } from "./actions.js";
 import { createBooster } from "./booster.js";
 import { CARD_HEIGHT, CARD_WIDTH, createCardArt, type CardView } from "./cardArt.js";
+import { CASE_EDGE } from "./wear.js";
 import { createChat } from "./chat.js";
 import { inDiscord } from "./discord.js";
 import { createChoice } from "./choice.js";
@@ -76,7 +77,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: Ha
       deck: Array.from({ length: side.deck }, () => ""),
       hand: i === seat ? hand : [],
       looking: i === seat ? looking : [],
-      energies: [...side.energies], pile: [...side.pile], energy: side.energy, score: side.score, lost: side.lost,
+      energies: [...side.energies], pile: [...side.pile], energy: side.energy, score: side.score, lost: side.lost, looks: {},
     })),
     moons: [...state.moons].map(({ holder, heldAtStart, shadow }) => ({ holder, heldAtStart, shadow })),
     monsters: [...state.monsters.values()].map((m) => m.toJSON() as Monster),
@@ -84,7 +85,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: Ha
   };
 }
 
-interface HandSprite { id: number; card: string; sprite: CardView; x: number; y: number; scale: number; }
+interface HandSprite { id: number; card: string; look?: string; sprite: CardView; x: number; y: number; scale: number; }
 type PlayAction = Extract<Action, { type: "play" }>;
 /** `side` is how fast it flies sideways. Damage numbers do, and land with a pop. */
 interface Floater { text: Text; life: number; side: number; pop: number; }
@@ -104,8 +105,10 @@ async function main() {
   const handLayer = new Container({ eventMode: "none" });
   const preview = new Container({ eventMode: "none", visible: false });
   const previewCard = art.view();
-  const showPreview = (id: string, scale: number) => {
-    previewCard.show(id);
+  /** How far the case of a graded card sticks out on each side, 0 without one. */
+  const caseEdge = (look: string | undefined, scale: number) => (readLook(look)?.graded ? CASE_EDGE * scale : 0);
+  const showPreview = (id: string, look: string | undefined, scale: number) => {
+    previewCard.show(id, readLook(look));
     previewCard.scale.set(scale);
     previewCard.position.set((CARD_WIDTH * scale) / 2, (CARD_HEIGHT * scale) / 2);
   };
@@ -937,11 +940,11 @@ async function main() {
   function showCauses(events: GameEvent[]) {
     if (!match) { return; }
     const theirs = (who: number) => who !== seat || watching;
-    const show = (event: { seat: number; card: string; monster?: number; moon?: number }, caption: string) => {
+    const show = (event: { seat: number; card: string; look?: string; monster?: number; moon?: number }, caption: string) => {
       const { monster, moon } = event;
       const spot: Spot | null = monster === undefined && moon === undefined ? null
         : { monster, moon, last: (monster !== undefined ? scene.pieceOnScreen(monster, 0.3) : scene.moonOnScreen(moon))?.clone() ?? null };
-      played.show({ card: event.card, caption, color: sideColor(event.seat === seat), spot });
+      played.show({ card: event.card, look: event.look, caption, color: sideColor(event.seat === seat), spot });
     };
     const reacted = new Set<string>();
     for (const event of events) {
@@ -978,13 +981,13 @@ async function main() {
       }
     }
     let drawn = 0;
-    for (const { id, card } of hand) {
+    for (const { id, card, look } of hand) {
       if (handSprites.some((h) => h.id === id)) { continue; }
       audio.play("cardDraw", { delay: drawn++ * 0.12 });
-      const sprite = art.view(card);
+      const sprite = art.view(card, readLook(look));
       sprite.position.set(size.width + 120, size.height);
       handLayer.addChild(sprite);
-      handSprites.push({ id, card, sprite, x: 0, y: 0, scale: CARD_SCALE });
+      handSprites.push({ id, card, look, sprite, x: 0, y: 0, scale: CARD_SCALE });
     }
     for (const h of handSprites) { h.sprite.tint = playable(h) ? 0xffffff : 0x8a8098; }
   }
@@ -1350,7 +1353,7 @@ async function main() {
         h.y -= 36; // the readable one is next to the finger
       } else if (hovered.card === h && !drag) {
         h.scale = 0.84;
-        h.y = size.height - (CARD_HEIGHT * h.scale) / 2 - 10;
+        h.y = size.height - (CARD_HEIGHT * h.scale) / 2 - 10 - caseEdge(h.look, h.scale) / 2;
         angle = 0;
       }
       h.sprite.zIndex = held || hovered.card === h ? 100 : i;
@@ -1377,10 +1380,10 @@ async function main() {
   }
 
   /** A card as large as fits above, below or beside the finger, whichever is largest. */
-  function placeTouchPreview(id: string, note: string, finger: { x: number; y: number }) {
+  function placeTouchPreview(id: string, look: string | undefined, note: string, finger: { x: number; y: number }) {
     const { width, height } = size;
     const at = ui.toLocal(finger);
-    const gap = FINGER / ui.scale.x, edge = 16;
+    const rim = caseEdge(look, 1), gap = FINGER / ui.scale.x + rim, edge = 16 + rim;
     previewNote.visible = false; // it goes in the box beside the card
     const fit = (w: number, h: number) => Math.max(0.5, Math.min(TOUCH_SCALE, w / CARD_WIDTH, h / CARD_HEIGHT));
     const right = at.x < width / 2;
@@ -1393,13 +1396,13 @@ async function main() {
     let y = Math.max(edge, Math.min(height - edge - h, at.y - h / 2));
     if (scale === above || scale === below) {
       // room for the explanation on its right
-      x = Math.max(edge, Math.min(width - 262 - w, at.x - w / 2));
+      x = Math.max(edge, Math.min(width - 262 - rim - w, at.x - w / 2));
       y = scale === above ? at.y - gap - h : at.y + gap;
     }
     preview.visible = true;
     preview.position.set(x, y);
-    showPreview(id, scale);
-    placeTerms(id, x, x + w, y, note);
+    showPreview(id, look, scale);
+    placeTerms(id, x - rim, x + w + rim, y, note);
     terms.y = y;
   }
 
@@ -1412,11 +1415,11 @@ async function main() {
 
   function placePreview() {
     const reading = choice.reading();
-    if (reading) { return placeTouchPreview(reading.card, "", reading); }
+    if (reading) { return placeTouchPreview(reading.card, reading.look, "", reading); }
     if (touch) {
       const m = match?.monsters.find((m) => m.id === hovered.monster);
       const id = hovered.card?.card ?? m?.card;
-      if (press && id) { return placeTouchPreview(id, m ? describe(m) : lostNote(id), press); }
+      if (press && id) { return placeTouchPreview(id, hovered.card ? hovered.card.look : m.look, m ? describe(m) : lostNote(id), press); }
       preview.visible = terms.visible = false;
       return;
     }
@@ -1424,16 +1427,17 @@ async function main() {
     const m = !drag && !hovered.card && hovered.monster !== undefined && match?.monsters.find((m) => m.id === hovered.monster);
     preview.visible = !!m;
     if (!m) {
-      const half = (CARD_WIDTH * 0.84) / 2;
+      const half = (CARD_WIDTH * 0.84) / 2 + (card ? caseEdge(card.look, 0.84) : 0);
       return placeTerms(card ? card.card : null, card ? card.x - half : 0, card ? card.x + half : 0, size.height - 24, card ? lostNote(card.card) : "");
     }
-    showPreview(m.card, 0.76);
+    showPreview(m.card, m.look, 0.76);
+    const rim = caseEdge(m.look, 0.76);
     previewNote.visible = true;
     previewNote.text = describe(m);
-    previewNote.position.set(0, CARD_HEIGHT * 0.76 + 10);
+    previewNote.position.set(0, CARD_HEIGHT * 0.76 + 10 + rim);
     const x = ui.toLocal(pointer).x;
     preview.position.set(x > size.width / 2 ? 24 : size.width - 252, 112);
-    placeTerms(m.card, preview.x, preview.x + CARD_WIDTH * 0.76, 112 + CARD_HEIGHT * 0.76);
+    placeTerms(m.card, preview.x - rim, preview.x + CARD_WIDTH * 0.76 + rim, 112 + CARD_HEIGHT * 0.76);
   }
 
   /** Shakes and swells a label that was just hit. */

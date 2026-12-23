@@ -1,6 +1,8 @@
 import { Container, Graphics, type Point } from "pixi.js";
+import { readLook } from "../shared/grading.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { COLORS, label } from "./theme.js";
+import { caseFit } from "./wear.js";
 
 const SCALE = 0.7;
 const WIDTH = CARD_WIDTH * SCALE, HEIGHT = CARD_HEIGHT * SCALE;
@@ -14,7 +16,7 @@ const CAPTION = 34;
 
 /** Where on the table a card did something. `last` is where that was, in case it's gone by now. */
 export interface Spot { monster?: number; moon?: number; last: Point | null; }
-export interface Played { card: string; caption: string; color: number; spot: Spot | null; }
+export interface Played { card: string; look?: string; caption: string; color: number; spot: Spot | null; }
 interface Entry extends Played { root: Container; life: number; age: number; }
 
 /** The cards behind what just happened on the table, at the left, the latest in front. */
@@ -35,8 +37,8 @@ export function createPlayedCards(art: CardArt) {
     root,
     show(played: Played) {
       const card = new Container({ x: -WIDTH * 1.5 });
-      const face = art.view(played.card);
-      face.scale.set(SCALE);
+      const copy = readLook(played.look), face = art.view(played.card, copy);
+      face.scale.set(SCALE * caseFit(copy));
       card.addChild(new Graphics().roundRect(-WIDTH / 2 - 6, -HEIGHT / 2 - 6, WIDTH + 12, HEIGHT + 12, 22).fill(played.color), face);
       stack.addChild(card);
       entries.push({ ...played, root: card, life: LIFE, age: 0 });

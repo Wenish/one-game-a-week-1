@@ -3,7 +3,7 @@ import { CafeState, ChainState, MonsterState, MoonState, SideState, type Phase }
 import { nextAction } from "../shared/bot.js";
 import { discordName, loadProfile, updateProfile } from "../profiles.js";
 import { CARDS, PLANET_IDS, type PlanetId } from "../shared/cards.js";
-import { MIN_ACTIONS, autoEnergy, buildDeck, payMatch, planetsOf, starterDeck, whyNotDeck } from "../shared/collection.js";
+import { MIN_ACTIONS, autoEnergy, buildDeck, deckLooks, payMatch, planetsOf, starterDeck, whyNotDeck } from "../shared/collection.js";
 import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, SHOWDOWN_SECONDS, SPECTATORS, TURN_SECONDS } from "../shared/constants.js";
 import { BOT_NAME, GUEST_NAMES, isNameOf, uniqueName } from "../shared/lobby.js";
 import {
@@ -73,6 +73,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   private decks: string[][] = [[], []];
   /** The energy deck that goes with each. */
   private energies: string[][] = [[], []];
+  /** The conditions of the cards in each deck. Borrowed and bots' cards have none, so they look new. */
+  private looks: Record<string, string[]>[] = [{}, {}];
   /** Cards and moves made in this match, per seat. */
   private actions = [0, 0];
   /** This match began with a bot, so it pays less. */
@@ -196,7 +198,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   private startMatch() {
     this.lock();
     this.maxClients = 2 + SPECTATORS;
-    this.seats.forEach((_, seat) => { [this.decks[seat], this.energies[seat]] = this.personalDecks(seat); });
+    this.seats.forEach((_, seat) => { [this.decks[seat], this.energies[seat], this.looks[seat]] = this.personalDecks(seat); });
     this.state.sides.forEach((side, seat) => {
       side.rematch = false;
       if (side.bot) {
@@ -213,7 +215,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     this.againstBot = this.state.sides.some((side) => side.bot);
     this.actions = [0, 0];
     const planets = this.state.sides.map((side) => [...side.planets] as PlanetId[]);
-    this.match = createMatch(planets, this.decks.map((deck) => shuffle([...deck])), this.first, this.energies.map((cards) => shuffle([...cards])));
+    this.match = createMatch(planets, this.decks.map((deck) => shuffle([...deck])), this.first, this.energies.map((cards) => shuffle([...cards])),
+      this.looks.map((looks) => Object.fromEntries(Object.entries(looks).map(([card, copies]) => [card, shuffle([...copies])]))));
     this.match.sides.forEach(({ energies }, seat) => {
       this.state.sides[seat].energies.clear();
       this.state.sides[seat].energies.push(...energies);
@@ -222,14 +225,14 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     this.beginTurn();
   }
 
-  /** The deck a player made and its energy deck, or borrowed ones when they have none. */
-  private personalDecks(seat: number): [deck: string[], energy: string[]] {
+  /** The deck a player made, its energy deck and how its cards look, or borrowed ones when they have none. */
+  private personalDecks(seat: number): [deck: string[], energy: string[], looks: Record<string, string[]>] {
     if (this.players[seat]) {
-      const { deck, cards, energy } = loadProfile(this.players[seat]);
-      if (whyNotDeck(deck, cards) === null) { return [deck, energy]; }
+      const profile = loadProfile(this.players[seat]), { deck, cards, energy } = profile;
+      if (whyNotDeck(deck, cards) === null) { return [deck, energy, deckLooks(profile, deck)]; }
     }
     const deck = starterDeck(choosePlanets([...this.state.sides[seat].planets]));
-    return [deck, autoEnergy(deck, {})];
+    return [deck, autoEnergy(deck, {}), {}];
   }
 
   /** Coins and a stamp for who stayed until the end and took part. */
@@ -369,8 +372,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     Object.assign(state.showdown, showdown);
     // Tricks and Actions are only ever added to and taken from the end
     while (state.showdown.chain.length > chain.length) { state.showdown.chain.pop(); }
-    for (const { id, seat, card, monster = -1, moon = -1, source } of chain.slice(state.showdown.chain.length)) {
-      state.showdown.chain.push(new ChainState({ id, seat, card, monster, moon, source }));
+    for (const { id, seat, card, monster = -1, moon = -1, source, look = "" } of chain.slice(state.showdown.chain.length)) {
+      state.showdown.chain.push(new ChainState({ id, seat, card, monster, moon, source, look }));
     }
     if (events.length > 0) { this.broadcast("events", events); }
     for (const client of this.clients) { this.sendHand(client); }
