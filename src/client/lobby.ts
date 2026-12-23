@@ -2,7 +2,7 @@ import { Box, Container3D, DirectionalLight, FlatMaterial, Mesh3D, PlaneGeometry
 import { Container, Graphics, Point, type Text, type Texture } from "pixi.js";
 import type { LobbyState } from "../rooms/schema/LobbyState.js";
 import {
-  CASHIER, GRADER, GUEST_NAMES, REACH, TABLES, TABLE_RADIUS, atGrader, chairSpot, clearSpot, distance, readPreview, step, type Preview, type Spot, type Walker,
+  CASHIER, COFFEE, COFFEE_TIMES, GRADER, GUEST_NAMES, REACH, SIP_SECONDS, SPOUTS, TABLES, TABLE_RADIUS, atCoffee, atGrader, chairSpot, clearSpot, distance, isBrewing, readPreview, step, type Preview, type Spot, type Walker,
 } from "../shared/lobby.js";
 import { CARDS, PLANETS, PLANET_IDS } from "../shared/cards.js";
 import { buyPrice } from "../shared/collection.js";
@@ -10,11 +10,12 @@ import { PRIZED, TOP_GRADE, gradeName, readWare } from "../shared/grading.js";
 import { drawPack } from "./booster.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { build, eyes, pair, type Part } from "./models.js";
+import { slurp } from "./sound.js";
 import { COLORS, label } from "./theme.js";
 import { CASE_EDGE, gradeColor } from "./wear.js";
 
 /** Something on the café floor a guest can walk up to and use. */
-export type Target = { kind: "table"; table: number } | { kind: "cashier" } | { kind: "grader" };
+export type Target = { kind: "table"; table: number } | { kind: "cashier" } | { kind: "grader" } | { kind: "coffee" };
 
 const INK = 0x1a1326, CREAM = 0xfff3e0, WOOD = 0x5a3a44, DARK = 0x2a1f3d;
 const HOODIES = [0xff7a5c, 0x4da3ff, 0x5fd068, 0x9b6bff, 0xffb866, 0xff8fc0, 0x58c9c0];
@@ -54,12 +55,15 @@ function guestParts(name: string): Part[] {
     ["tube", hoodie, [0, 0.26, 0], [0.34, 0.3, 0.3]],
     ["ball", hoodie, [0, 0.4, 0], [0.36, 0.2, 0.32]],
     ["box", CREAM, [0, 0.24, 0.15], [0.16, 0.09, 0.02]],
-    ...pair((s) => ["ball", hoodie, [s * 0.2, 0.3, 0.03], [0.12, 0.26, 0.14], [0, 0, s * 0.35]]),
+    ["ball", hoodie, [-0.2, 0.3, 0.03], [0.12, 0.26, 0.14], [0, 0, -0.35]],
     ["ball", skin, [0, 0.66, 0], [0.44, 0.4, 0.4]],
     ...eyes(0.66, 0.18, 0.1, 0.075),
     ...HATS[i % HATS.length](hoodie, skin),
   ];
 }
+/** The arm that holds a cup, hanging from its shoulder. */
+const ARM = (name: string): Part[] => [["ball", hoodieOf(name), [0, -0.1, 0], [0.12, 0.26, 0.14]]];
+const SHOULDER = { x: 0.166, y: 0.394, z: 0.03 }, ARM_LENGTH = 0.2, ARM_REST = 0.35;
 const FEET = (side: number): Part[] => [["ball", 0x3a2c50, [side * 0.09, 0.06, 0.03], [0.14, 0.12, 0.2]]];
 
 /** Barista Bot: the cashier, and whoever sits down when nobody else does. */
@@ -116,6 +120,93 @@ const GRADING: Part[] = [
   ...pair((s) => ["box", COLORS.teal, [0, 2.1 + s * 0.43, -1.18], [0.68, 0.04, 0.06], undefined, 1.6]),
   ...[0, 1, 2, 3, 4].map((i): Part => ["cone", 0xffd166, [Math.sin(i * Math.PI * 0.4) * 0.12, 2.1 + Math.cos(i * Math.PI * 0.4) * 0.12, -1.15], [0.15, 0.2, 0.04], [0, 0, -i * Math.PI * 0.4], 1.3]),
 ];
+
+/** The coffee machine around its middle, on the counter: two spouts over a drip tray, cups to warm on top, and beans. */
+const STEEL = 0xcfc4d8, CHROME = 0x8a7a99, RED = 0xc9462f, BEAN = 0x4a2618;
+/** Where a cup stands under a spout, and where the coffee comes out. */
+const TRAY = { y: 0.865, z: -2.76 }, SPOUT_Y = 1.12;
+const MACHINE: Part[] = [
+  ["box", INK, [0, 0.755, -0.02], [1.14, 0.05, 0.62]],
+  ["box", RED, [0, 0.8, 0.02], [1.18, 0.08, 0.6]],
+  // the drip tray
+  ["box", INK, [0, 0.845, 0.2], [1.02, 0.02, 0.24]],
+  ...Array.from({ length: 13 }, (_, i): Part => ["box", STEEL, [i * 0.08 - 0.48, 0.856, 0.2], [0.03, 0.014, 0.23]]),
+  // the back, and the head that hangs over the tray
+  ["box", STEEL, [0, 1.02, -0.12], [1.02, 0.4, 0.32]],
+  ...pair((s) => ["box", RED, [s * 0.56, 1.06, -0.1], [0.07, 0.5, 0.42]]),
+  ["box", RED, [0, 1.32, -0.06], [1.18, 0.2, 0.46]],
+  ["box", COLORS.lamp, [0, 1.225, 0.175], [1.12, 0.02, 0.02], undefined, 1.4],
+  // a pressure gauge between two pairs of buttons
+  ["tube", CREAM, [0, 1.325, 0.18], [0.16, 0.03, 0.16], [Math.PI / 2, 0, 0]],
+  ["ring", CHROME, [0, 1.325, 0.195], [0.17, 0.6, 0.17], [Math.PI / 2, 0, 0]],
+  ["box", COLORS.danger, [0.02, 1.345, 0.2], [0.015, 0.07, 0.01], [0, 0, -0.6]],
+  ...SPOUTS.flatMap((x) => pair((s) => ["ball", s > 0 ? COLORS.teal : COLORS.pink, [x + s * 0.06, 1.325, 0.175], [0.07, 0.07, 0.04], undefined, 1.2])),
+  // each spout: the group, the filter holder with its black handle, and two little pipes
+  ...SPOUTS.flatMap((x): Part[] => [
+    ["tube", CHROME, [x, 1.2, 0.2], [0.2, 0.08, 0.2]],
+    ["tube", STEEL, [x, 1.155, 0.24], [0.17, 0.05, 0.17]],
+    ["tube", INK, [x + 0.09, 1.15, 0.4], [0.055, 0.2, 0.055], [Math.PI / 2, 0, -0.4]],
+    ...pair((s) => ["tube", CHROME, [x + s * 0.025, 1.125, 0.32], [0.025, 0.05, 0.025]]),
+  ]),
+  // steam wands
+  ...pair((s) => ["tube", STEEL, [s * 0.54, 1.06, 0.26], [0.03, 0.34, 0.03], [-0.25, 0, s * 0.12]]),
+  ...pair((s) => ["ball", INK, [s * 0.54, 1.25, 0.2], [0.08, 0.08, 0.08]]),
+  // cups upside down on top, inside a rail
+  ["box", STEEL, [0, 1.43, -0.06], [1.14, 0.03, 0.44]],
+  ["box", CHROME, [-0.16, 1.5, 0.14], [0.8, 0.02, 0.02]],
+  ...[-0.55, 0.23].map((x): Part => ["tube", CHROME, [x, 1.47, 0.14], [0.02, 0.08, 0.02]]),
+  ...Array.from({ length: 8 }, (_, i): Part => ["cone", i % 3 ? CREAM : 0xff9ac0, [(i % 4) * 0.19 - 0.45, 1.51, i < 4 ? 0.02 : -0.18], [0.16, 0.22, 0.16]]),
+  ...Array.from({ length: 8 }, (_, i): Part => ["tube", i % 3 ? CREAM : 0xff9ac0, [(i % 4) * 0.19 - 0.45, 1.5, i < 4 ? 0.02 : -0.18], [0.13, 0.11, 0.13]]),
+  // the beans
+  ["cone", CHROME, [0.4, 1.5, -0.06], [0.3, 0.2, 0.3], [Math.PI, 0, 0]],
+  ["tube", BEAN, [0.4, 1.62, -0.06], [0.28, 0.16, 0.28]],
+  ...Array.from({ length: 7 }, (_, i): Part => ["ball", i % 2 ? 0x6b3a1c : BEAN, [0.4 + Math.cos(i * 2.4) * 0.028 * i / 2, 1.7, -0.06 + Math.sin(i * 2.4) * 0.028 * i / 2], [0.09, 0.06, 0.06], [0, i, 0]]),
+  ["ring", STEEL, [0.4, 1.7, -0.06], [0.3, 0.4, 0.3]],
+];
+
+const GLASS = new FlatMaterial({ baseColor: 0xffe8d0, alphaMode: "blend", alpha: 0.05 });
+const STEAM = new FlatMaterial({ baseColor: CREAM, alphaMode: "blend", alpha: 0.4 });
+const CUP_HEIGHT = 0.18;
+/** A glass cup of coffee, standing on its origin. */
+function createCup(parent: Container3D) {
+  const node = new Container3D({ parent });
+  const coffee = build([["tube", 0x7a2c08, [0, 0.5, 0], [0.142, 1, 0.142], undefined, 0.55]]);
+  const foam = build([["tube", 0xe88a3c, [0, 0, 0], [0.144, 0.014, 0.144], undefined, 0.7]]);
+  const stream = build(pair((s) => ["tube", 0x7a2c08, [s * 0.025, 0.5, 0], [0.02, 1, 0.02], undefined, 0.55]));
+  const steam = build([0, 1, 2].map((): Part => ["ball", CREAM, [0, 0, 0], [0.05, 0.05, 0.05]]));
+  const glass = build([["tube", CREAM, [0, CUP_HEIGHT / 2, 0], [0.16, CUP_HEIGHT, 0.16]]]);
+  node.addChild(
+    build([["tube", CREAM, [0, 0.008, 0], [0.16, 0.016, 0.16]], ["ring", CREAM, [0, CUP_HEIGHT, 0], [0.155, 0.16, 0.155]], ["ring", CREAM, [0.1, 0.095, 0], [0.1, 0.3, 0.1], [Math.PI / 2, 0, 0]]]),
+    coffee, foam, stream, steam, glass,
+  );
+  (glass.children[0] as Mesh3D).material = GLASS;
+  for (const puff of steam.children as Mesh3D[]) { puff.material = STEAM; }
+  for (const part of [glass, steam, stream]) { for (const mesh of part.children as Mesh3D[]) { mesh.castShadow = false; } }
+  coffee.position.y = 0.016;
+  return {
+    node,
+    /** `level` is how full it is. `pour` is whether coffee runs into it, and `hot` 0 to 1 how much it steams. */
+    show(level: number, pour: boolean, hot: number, time: number) {
+      const height = Math.max(0.001, level * 0.14);
+      coffee.visible = foam.visible = level > 0.01;
+      coffee.scale.y = height;
+      foam.position.y = 0.016 + height;
+      stream.visible = pour;
+      stream.position.y = 0.016 + height;
+      stream.scale.y = SPOUT_Y - TRAY.y - 0.016 - height;
+      steam.visible = hot > 0.02;
+      steam.children.forEach((puff, i) => {
+        const rise = (time * 0.6 + i / 3) % 1, size = Math.sin(rise * Math.PI) * 0.075 * hot;
+        (puff as Mesh3D).position.set(Math.sin(time * 2 + i * 2) * 0.03, CUP_HEIGHT + rise * 0.26, 0);
+        (puff as Mesh3D).scale.set(size, size, size);
+      });
+    },
+  };
+}
+type Cup = ReturnType<typeof createCup>;
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** 0 before `from` and 1 after `to`, smoothly. */
+const ramp = (from: number, to: number, at: number) => { const k = Math.max(0, Math.min(1, (at - from) / (to - from))); return k * k * (3 - 2 * k); };
 
 const CAFE_TABLE: Part[] = [
   ["tube", COLORS.table, [0, 0.42, 0], [0.96, 0.07, 0.96]],
@@ -190,7 +281,7 @@ const SHELVES = [0.66, 1.2, 1.74];
 /** Where single cards stand, the best places first: on the counter, then on the shelf. */
 const WARE_SPOTS = [
   ...[-1, -0.5, 0].map((x) => ({ x, y: 0.73, z: -2.84, counter: true })),
-  // the espresso machine hides the left of the lower board
+  // the coffee machine hides the left of the lower board
   ...[1, 0].flatMap((row) => Array.from({ length: 13 }, (_, i) => ({ x: (i - 6) * 0.41, y: SHELVES[row], z: -4.06, counter: false })).filter(({ x }) => row === 1 || x > -1)),
 ];
 const WARE = { width: 0.32, height: 0.32 * (CARD_HEIGHT / CARD_WIDTH) };
@@ -222,13 +313,6 @@ const INTERIOR: Part[] = [
   ["box", 0x3de0d0, [0.62, 0.84, -2.95], [0.4, 0.2, 0.32]],
   ["box", INK, [0.62, 1.02, -3.02], [0.34, 0.2, 0.06], [-0.3, 0, 0]],
   ["box", COLORS.lamp, [0.62, 1.03, -2.98], [0.26, 0.12, 0.02], [-0.3, 0, 0], 1.2],
-  // espresso machine
-  ["box", 0xc9462f, [-1.7, 1.0, -3.08], [0.95, 0.54, 0.46]],
-  ["box", 0xcfc4d8, [-1.7, 1.3, -3.08], [1.0, 0.07, 0.5]],
-  ["box", 0xcfc4d8, [-1.7, 0.76, -2.82], [0.8, 0.05, 0.2]],
-  ...pair((s) => ["tube", INK, [-1.7 + s * 0.2, 0.98, -2.82], [0.12, 0.08, 0.12]]),
-  ...pair((s) => ["tube", CREAM, [-1.7 + s * 0.2, 0.83, -2.82], [0.12, 0.1, 0.12]]),
-  ...[-0.3, 0, 0.3].map((x): Part => ["tube", x ? COLORS.pink : COLORS.teal, [-1.7 + x, 1.4, -3.08], [0.16, 0.13, 0.16]]),
   // cakes
   ["tube", CREAM, [1.55, 0.77, -2.95], [0.5, 0.05, 0.5]],
   ["tube", 0x6e3a2c, [1.55, 0.88, -2.95], [0.36, 0.18, 0.36]],
@@ -277,6 +361,12 @@ interface Guest {
   node: Container3D;
   body: Container3D;
   feet: Container3D[];
+  arm: Container3D;
+  cup: Cup | null;
+  /** `coffee` as last seen in the state, when it was ordered in `performance.now()` time, and the sips heard. */
+  coffee: number;
+  orderedAt: number;
+  sips: number;
   name: Text;
   look: string;
   turn: number;
@@ -311,7 +401,9 @@ export function createLobby(view: View3D) {
   const expert = build(EXPERT), grading = build(GRADING);
   expert.position.set(GRADER.x - 0.05, 0.18, -3.72);
   grading.position.set(GRADER.x, 0, -3);
-  root.addChild(cashier, expert, grading);
+  const machine = build(MACHINE);
+  machine.position.set(COFFEE.x, 0, -3);
+  root.addChild(cashier, expert, grading, machine);
 
   // --- what the cashier sells ---
   let art: CardArt | null = null;
@@ -419,6 +511,7 @@ export function createLobby(view: View3D) {
   let badgeTable = -1, badgeSize = 0, pointed = false;
   const cashierNote = note(16, COLORS.lamp);
   const expertNote = note(16, COLORS.teal);
+  const coffeeNote = note(16, COLORS.lamp);
   let remark = "", remarkTime = 0;
   const wareNote = note(17);
   wareNote.zIndex = 3;
@@ -450,6 +543,7 @@ export function createLobby(view: View3D) {
 
   function near(): Target | null {
     if (!self() || seated()) { return null; }
+    if (atCoffee(me)) { return { kind: "coffee" }; }
     if (distance(me, CASHIER) < REACH) { return { kind: "cashier" }; }
     if (atGrader(me)) { return { kind: "grader" }; }
     let best = -1;
@@ -501,12 +595,16 @@ export function createLobby(view: View3D) {
     const node = new Container3D({ parent: root });
     const body = build(guestParts(name));
     const feet = [-1, 1].map((side) => build(FEET(side)));
+    const arm = build(ARM(name));
+    arm.position.copyFrom(SHOULDER);
+    arm.rotation.z = ARM_REST;
+    body.addChild(arm);
     node.addChild(body, ...feet);
     node.position.set(at.x, 0, at.z);
     const speech = new Container(), tail = new Graphics();
     tails.addChild(tail);
     speeches.addChild(speech);
-    return { speech, tail, bubbles: [], dots: null, lift: 0, talk: 0, node, body, feet, mood: calm(), name: note(16), look: name, turn: 0, gait: 0, stride: 0 };
+    return { speech, tail, bubbles: [], dots: null, lift: 0, talk: 0, node, body, feet, arm, cup: null, coffee: 0, orderedAt: 0, sips: 0, mood: calm(), name: note(16), look: name, turn: 0, gait: 0, stride: 0 };
   }
   function removeGuest(id: string) {
     const guest = guests.get(id);
@@ -600,6 +698,12 @@ export function createLobby(view: View3D) {
     const server = self();
     if (!server || server.away) { me.goal = null; return; }
     if (seated()) { me.x = server.x; me.z = server.z; me.goal = null; return; }
+    if (isBrewing(server.coffee)) {
+      const pull = 1 - Math.exp(-10 * dt);
+      me.x += (server.x - me.x) * pull;
+      me.z += (server.z - me.z) * pull;
+      return;
+    }
     const moving = me.dx || me.dz || me.goal;
     step(me, dt);
     still = moving ? 0 : still + dt;
@@ -608,6 +712,63 @@ export function createLobby(view: View3D) {
     const pull = gap > 2 ? 1 : 1 - Math.exp(-dt * (still > 0.3 ? 8 : gap > 0.9 ? 3 : 0));
     me.x += (server.x - me.x) * pull;
     me.z += (server.z - me.z) * pull;
+  }
+
+  /** The cup under the spout, then in the guest's hand, and the sips. Runs on the clock, so it's in time on slow devices too. */
+  function updateCoffee(guest: Guest, coffee: number) {
+    const { full, taken, sip, empty } = COFFEE_TIMES;
+    const now = performance.now();
+    let t = (now - guest.orderedAt) / 1000;
+    if (coffee !== guest.coffee) {
+      // the last moments play out by themselves
+      if (coffee || t < empty - 1) {
+        t = isBrewing(coffee) ? 0 : coffee ? guest.cup ? Math.max(t, taken) : taken : empty;
+        guest.orderedAt = now - t * 1000;
+        guest.sips = 0;
+      }
+      guest.coffee = coffee;
+      if (coffee) { guest.cup ??= createCup(guest.node); }
+    }
+    const { cup, node, body, arm } = guest;
+    if (!cup) { return; }
+    if (t >= empty) {
+      cup.node.destroy({ children: true });
+      guest.cup = null;
+      arm.rotation.set(0, 0, ARM_REST);
+      arm.scale.y = 1;
+      return;
+    }
+
+    const count = Math.floor((t - sip) / SIP_SECONDS), into = (t - sip) - count * SIP_SECONDS;
+    const raised = t < sip ? 0 : ramp(0, 0.5, into) - ramp(1.5, SIP_SECONDS, into);
+    const drunk = t < sip ? 0 : (count + ramp(0.5, 1.5, into)) / 2;
+    if (t >= sip && into > 0.45 && guest.sips <= count) {
+      guest.sips = count + 1;
+      if (labels.visible) { slurp(Math.max(0, 1 - distance(me, node.position) / 6), 1.1); }
+    }
+    cup.show(ramp(0, 1, t / full) * (1 - drunk), t > 0.25 && t < full - 0.1, ramp(1, full, t) * (1 - drunk), time);
+
+    // in the hand, or at the mouth
+    const bob = body.position.y;
+    const at = { x: mix(0.2, 0.03, raised), y: mix(0.27, 0.5, raised) + bob, z: mix(0.27, 0.31, raised) };
+    const held = isBrewing(coffee) || t < taken ? ramp(full, taken, t) : 1;
+    if (held < 1) {
+      const dx = COFFEE.x + SPOUTS[isBrewing(coffee) ? coffee - 1 : node.position.x < COFFEE.x ? 0 : 1] - node.position.x, dz = TRAY.z - node.position.z;
+      const cos = Math.cos(guest.turn), sin = Math.sin(guest.turn);
+      at.x = mix(dx * cos - dz * sin, at.x, held);
+      at.y = mix(TRAY.y, at.y, held);
+      at.z = mix(dx * sin + dz * cos, at.z, held);
+    }
+    cup.node.position.copyFrom(at);
+    cup.node.rotation.set(-0.75 * raised, held < 1 ? -guest.turn * (1 - held) : 0, 0);
+    body.rotation.x -= raised * 0.12;
+
+    // the arm points at the cup, and stretches a little to get there
+    const reach = ramp(full - 0.35, full, t);
+    const dx = at.x + 0.03 - SHOULDER.x, dy = at.y + 0.07 - bob - SHOULDER.y, dz = at.z - 0.06 - SHOULDER.z;
+    const length = Math.hypot(dx, dy, dz);
+    arm.rotation.set(reach * Math.atan2(-dz, -dy), 0, mix(ARM_REST, Math.asin(dx / length), reach));
+    arm.scale.y = mix(1, Math.min(2.2, length / ARM_LENGTH), reach);
   }
 
   function animate(id: string, guest: Guest, dt: number) {
@@ -621,7 +782,9 @@ export function createLobby(view: View3D) {
     const speed = sitting || ease === 1 && id !== myId ? 0 : Math.hypot(dx, dz) / Math.max(dt, 0.001);
     node.position.set(from.x + dx, sitting ? 0.2 : 0, from.z + dz);
     let heading = guest.turn;
-    if (sitting) { heading = s.chair ? -Math.PI / 2 : Math.PI / 2; } else if (speed > 0.4) { heading = Math.atan2(dx, dz); }
+    if (sitting) { heading = s.chair ? -Math.PI / 2 : Math.PI / 2; } else if (isBrewing(s.coffee)) { heading = Math.PI; } else if (speed > 0.4) { heading = Math.atan2(dx, dz); }
+    // whoever just took their cup turns to the room, so everyone sees them drink
+    else if (guest.cup && atCoffee(node.position)) { heading = 0; }
     const turn = Math.atan2(Math.sin(heading - guest.turn), Math.cos(heading - guest.turn));
     guest.turn += turn * (1 - Math.exp(-12 * dt));
     node.rotation.y = guest.turn;
@@ -638,9 +801,11 @@ export function createLobby(view: View3D) {
       const side = i ? 1 : -1;
       foot.position.set(0, Math.max(0, swing * side) * 0.08, sitting ? 0.12 : swing * side * 0.12);
     });
+    updateCoffee(guest, s.coffee);
     guest.name.text = s.away ? `${s.name}\nin a match` : s.name;
     guest.name.style.fill = id === myId ? COLORS.teal : COLORS.text;
-    place(guest.name, node.position.x, sitting ? 1.4 : 1.18, node.position.z);
+    // names would cover the cup under the spout, so they go above the machine
+    if (isBrewing(s.coffee)) { place(guest.name, node.position.x, 1.66 + s.coffee * 0.2, -3); } else { place(guest.name, node.position.x, sitting ? 1.4 : 1.18, node.position.z); }
   }
 
   return {
@@ -661,6 +826,8 @@ export function createLobby(view: View3D) {
       if (s && !known) { Object.assign(me, { x: s.x, z: s.z, goal: null }); }
     },
 
+    /** Whether your guest waits at the machine, or has a coffee in hand. */
+    coffee: () => { const { coffee = 0 } = self() ?? {}; return isBrewing(coffee) ? "brewing" : coffee ? "drinking" : null; },
     /** Whether your guest is in the café. */
     joined: () => self() !== undefined,
 
@@ -672,6 +839,7 @@ export function createLobby(view: View3D) {
     approach(target: Target): Spot {
       if (target.kind === "cashier") { return CASHIER; }
       if (target.kind === "grader") { return GRADER; }
+      if (target.kind === "coffee") { return COFFEE; }
       const t = TABLES[target.table];
       const d = Math.max(0.1, distance(me, t));
       return { x: t.x + ((me.x - t.x) / d) * TABLE_RADIUS * 0.9, z: t.z + ((me.z - t.z) / d) * TABLE_RADIUS * 0.9 };
@@ -735,6 +903,7 @@ export function createLobby(view: View3D) {
       const table = TABLES.findIndex((t) => distance(t, top) < 0.95);
       if (table !== -1) { return { target: { kind: "table", table }, spot }; }
       if (top.z < -2.5 && Math.abs(top.x - GRADER.x) < 1.4) { return { target: { kind: "grader" }, spot }; }
+      if (top.z < -2.5 && Math.abs(top.x - COFFEE.x) < 0.65) { return { target: { kind: "coffee" }, spot }; }
       return { target: top.z < -2.5 && Math.abs(top.x) < 2.7 ? { kind: "cashier" } : null, spot };
     },
 
@@ -782,7 +951,7 @@ export function createLobby(view: View3D) {
       const target = near();
       usable.visible = target !== null;
       if (target) {
-        const at = target.kind === "table" ? TABLES[target.table] : { x: target.kind === "grader" ? GRADER.x : 0, z: -2.1 };
+        const at = target.kind === "table" ? TABLES[target.table] : { x: target.kind === "grader" ? GRADER.x : target.kind === "coffee" ? COFFEE.x : 0, z: -2.1 };
         const size = target.kind === "table" ? 2.2 : 0.9;
         usable.position.set(at.x, 0.03, at.z);
         usable.scale.set(size, 1, size);
@@ -823,6 +992,8 @@ export function createLobby(view: View3D) {
       expert.rotation.y = Math.max(-0.7, Math.min(0.7, Math.atan2(me.x - GRADER.x, me.z + 3.7)));
       expertNote.text = near()?.kind === "grader" ? "" : "Card grading";
       place(expertNote, GRADER.x, 1.4, -3.72);
+      coffeeNote.text = near()?.kind === "coffee" || [...guests.values()].some((g) => isBrewing(g.coffee)) ? "" : "Free coffee";
+      place(coffeeNote, COFFEE.x, 1.8, -3);
     },
 
     /** Follows your guest, and comes closer once you sit. */

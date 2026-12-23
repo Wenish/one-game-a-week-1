@@ -45,6 +45,17 @@ export const CASHIER = { x: 0, z: FLOOR.back };
 export const GRADER = { x: -5.25, z: FLOOR.back };
 /** Whether someone stands at the grading counter. The table in front of it is close, so its reach is short. */
 export const atGrader = ({ x, z }: Spot) => Math.abs(x - GRADER.x) < 1.5 && z < FLOOR.back + 0.5;
+/** The coffee machine, left of the cashier, and its two spouts from its middle. */
+export const COFFEE = { x: -1.8, z: FLOOR.back };
+export const SPOUTS = [-0.28, 0.28];
+/** Whether someone stands at the coffee machine. It's within the cashier's reach, so ask this first. */
+export const atCoffee = ({ x, z }: Spot) => Math.abs(x - COFFEE.x) < 0.65 && z < FLOOR.back + 0.6;
+/** What `coffee` of a guest is: 0 for none, 1 or 2 while it's made at that spout, or this with the cup in hand. */
+export const CUP_IN_HAND = 3;
+export const isBrewing = (coffee: number) => coffee > 0 && coffee < CUP_IN_HAND;
+/** Seconds after ordering: the cup is full, it's in the guest's hand, the first sip, and it's empty after the second. */
+export const COFFEE_TIMES = { full: 3, taken: 3.4, sip: 4, empty: 8 };
+export const SIP_SECONDS = 2;
 /** From a table's middle to a chair, and to where guests walk around it. */
 export const CHAIR = 0.78;
 export const TABLE_RADIUS = 1.15;

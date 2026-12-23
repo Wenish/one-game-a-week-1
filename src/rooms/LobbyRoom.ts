@@ -9,7 +9,7 @@ import { restock, stock } from "../shop.js";
 import { CARDS } from "../shared/cards.js";
 import { PLANET_PILE } from "../shared/constants.js";
 import { activeSeat } from "../shared/rules.js";
-import { GUEST_NAMES, LOBBY_CLIENTS, TABLES, chairSpot, cleanChat, clearSpot, isNameOf, step, uniqueName, writePreview, type Walker } from "../shared/lobby.js";
+import { COFFEE, COFFEE_TIMES, CUP_IN_HAND, GUEST_NAMES, LOBBY_CLIENTS, REACH, SPOUTS, TABLES, chairSpot, cleanChat, clearSpot, distance, isBrewing, isNameOf, step, uniqueName, writePreview, type Walker } from "../shared/lobby.js";
 
 /** The browser closed or reloaded the page: that guest isn't coming back under the same session. */
 const PAGE_GONE = 1001;
@@ -64,6 +64,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       this.enqueue(async () => {
         const guest = this.state.guests.get(client.sessionId);
         if (!guest || guest.table !== -1 || guest.away) { return; }
+        if (isBrewing(guest.coffee)) { client.send("refused", { ticket, reason: "Your coffee is almost ready" }); return; }
         try {
           client.send("seat", { ticket, reservation: await this.seat(client.sessionId, guest, table) });
         } catch {
@@ -84,6 +85,22 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
           client.send("refused", { ticket, reason: "That match can't be watched right now" });
         }
       });
+    },
+    /** A free coffee from the machine. They stand there until the cup is in their hand. */
+    coffee: (client: Client) => {
+      const guest = this.state.guests.get(client.sessionId);
+      const walker = this.walkers.get(client.sessionId);
+      // a page can be a few steps ahead of the server
+      if (!guest || guest.table !== -1 || guest.away || guest.coffee || distance(walker, COFFEE) > REACH) { return; }
+      const others = [...this.state.guests.values()];
+      const spout = SPOUTS.findIndex((_, i) => !others.some((g) => g.coffee === i + 1));
+      if (spout === -1) { client.send("denied", "Both spouts are taken. One moment"); return; }
+      Object.assign(walker, { x: COFFEE.x + SPOUTS[spout], z: COFFEE.z, goal: null });
+      guest.x = walker.x;
+      guest.z = walker.z;
+      guest.coffee = spout + 1;
+      this.clock.setTimeout(() => { guest.coffee = CUP_IN_HAND; }, COFFEE_TIMES.taken * 1000);
+      this.clock.setTimeout(() => { guest.coffee = 0; }, COFFEE_TIMES.empty * 1000);
     },
     /** Says something to everyone on the floor. It isn't kept anywhere. */
     chat: (client: Client, data: any) => {
@@ -325,7 +342,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   private walk(dt: number) {
     for (const [id, walker] of this.walkers) {
       const guest = this.state.guests.get(id);
-      if (!guest || guest.table !== -1 || guest.away) { continue; }
+      if (!guest || guest.table !== -1 || guest.away || isBrewing(guest.coffee)) { continue; }
       step(walker, dt);
       guest.x = walker.x;
       guest.z = walker.z;

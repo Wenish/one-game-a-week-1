@@ -12,6 +12,8 @@ export const GuestState = schema({
   away: t.boolean().default(false),
   /** Writing something to say. */
   typing: t.boolean().default(false),
+  /** Their coffee: 0 for none, 1 or 2 while it's made at that spout, 3 with the cup in hand. */
+  coffee: t.uint8().default(0),
 }, "GuestState");
 export type GuestState = SchemaType<typeof GuestState>;
 

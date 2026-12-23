@@ -3,7 +3,7 @@ import assert from "assert";
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import type { LobbyRoom } from "../src/rooms/LobbyRoom.js";
 import { CARDS } from "../src/shared/cards.js";
-import { CHAT_LENGTH, TABLES, TABLE_RADIUS, cleanChat, clearSpot, distance, readPreview, step, type Walker } from "../src/shared/lobby.js";
+import { CHAT_LENGTH, COFFEE, CUP_IN_HAND, SPOUTS, TABLES, TABLE_RADIUS, cleanChat, clearSpot, distance, readPreview, step, type Walker } from "../src/shared/lobby.js";
 import { colyseus, until } from "./server.js";
 
 describe("walking", () => {
@@ -66,6 +66,39 @@ describe("LobbyRoom", () => {
     await until("b sees a arrive", () => Math.abs(b.lobby.state.guests.get(a.id).z + 2) < 0.01);
     await a.lobby.leave();
     await until("a is gone", () => b.lobby.state.guests.size === 1);
+  });
+
+  it("makes free coffee: guests wait at the machine, then walk off with the cup until it's empty", async () => {
+    const room = await create();
+    const guests = [await enter(room), await enter(room), await enter(room)];
+    const [a, b, c] = guests;
+    const denied: string[] = [];
+    for (const { lobby } of guests) { lobby.onMessage("profile", () => {}); lobby.onMessage("denied", (reason: string) => denied.push(reason)); }
+    const of = (guest: typeof a) => room.state.guests.get(guest.id);
+    a.lobby.send("coffee"); // too far away
+    for (const { lobby } of guests) { lobby.send("walk", COFFEE); }
+    await until("all are at the machine", () => guests.every((g) => distance(of(g), COFFEE) < 0.01));
+    assert.strictEqual(of(a).coffee, 0);
+    a.lobby.send("coffee");
+    await until("b sees a's coffee being made", () => b.lobby.state.guests.get(a.id).coffee === 1);
+    const ordered = Date.now();
+    b.lobby.send("coffee");
+    await until("the other spout is used", () => of(b).coffee === 2);
+    c.lobby.send("coffee");
+    await until("c has to wait", () => denied.length === 1);
+    assert.strictEqual(of(c).coffee, 0);
+    const spot = { x: COFFEE.x + SPOUTS[0], z: COFFEE.z };
+    a.lobby.send("sit", { table: 0, ticket: 5 });
+    await until("a can't sit down yet", () => a.refusals.some((r) => r.ticket === 5));
+    a.lobby.send("walk", { x: 0, z: 3 });
+    await until("the cup is in a's hand", () => {
+      if (of(a).coffee === 1) { assert.deepStrictEqual({ x: of(a).x, z: of(a).z }, spot); }
+      return of(a).coffee === CUP_IN_HAND;
+    });
+    assert.ok(Date.now() - ordered > 3000);
+    await until("a walks off with it", () => of(a).z > 0 && of(a).coffee === CUP_IN_HAND);
+    await until("the cup is gone", () => of(a).coffee === 0);
+    assert.ok(Date.now() - ordered > 7500);
   });
 
   it("lets guests talk to everyone on the floor, but not flood it", async () => {

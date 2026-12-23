@@ -27,12 +27,14 @@ import type { Target } from "./lobby.js";
 import { createMenu } from "./menu.js";
 import { createPlayedCards, type Spot } from "./played.js";
 import { createScene } from "./scene.js";
+import { allowSound } from "./sound.js";
 import { createShowdownPanel } from "./showdown.js";
 import { ALARM_SECONDS, COLORS, label, sideColor, explainText, termTags } from "./theme.js";
 import { createTooltip } from "./widgets.js";
 
 const client = new ColyseusSDK<typeof server>(endpoint);
 const loading = createLoading();
+allowSound();
 const TOKEN = "moonhold-seat";
 /** Hand cards on screen, before the window's own scale. */
 const CARD_SCALE = 0.42;
@@ -552,6 +554,10 @@ async function main() {
   /** Does what the primary button says: sit down here, order here, or find any table. */
   function use(target: Target | null) {
     errand = null;
+    if (target?.kind === "coffee" || scene.lobby.coffee() === "brewing") {
+      if (!scene.lobby.coffee()) { floor?.send("coffee"); }
+      return;
+    }
     if (target?.kind === "cashier") {
       halt();
       return menu.showPicker();
@@ -605,6 +611,13 @@ async function main() {
     }
     const sitter = near?.kind === "table" && lobby.sitter(near.table);
     const eye = !near && lobby.watchable() !== -1;
+    if (near?.kind === "coffee" || lobby.coffee() === "brewing") {
+      const coffee = lobby.coffee();
+      return menu.advise(
+        coffee === "brewing" ? "Brewing…" : coffee ? "Enjoy!" : "Get a coffee",
+        coffee === "brewing" ? "Your coffee is on its way" : coffee ? "You can walk around with it" : "It's on the house",
+      );
+    }
     menu.advise(
       near?.kind === "cashier" ? (menu.offer() === "starter" ? "Get my starter deck" : "Shop") : near?.kind === "grader" ? "Grade my cards" : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
       !hasWalked ? (touch ? "Tap where you want to go" : "Walk with WASD, the arrow keys or a click")
