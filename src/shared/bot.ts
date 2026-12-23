@@ -1,7 +1,7 @@
 import { CARDS, totalCost } from "./cards.js";
 import { HOLD_CAP, MOONS } from "./constants.js";
 import {
-  DOCK, act, activeSeat, at, clash, finishTurn, movesLeft, other, abilityOf, passThrough, powerOf, whyNot, whyNotCard,
+  DOCK, act, activeSeat, at, clash, finishTurn, flippedOf, movesLeft, other, abilityOf, passThrough, powerOf, whyNot, whyNotCard,
   type Action, type HandCard, type Match,
 } from "./rules.js";
 
@@ -29,7 +29,7 @@ function judge(before: Match, seat: number): number {
   for (const s of [0, 1]) {
     const sign = s === seat ? 1 : -1;
     const side = match.sides[s];
-    value += sign * (side.score * 9 + side.flipped * 1.5);
+    value += sign * (side.score * 9 + flippedOf(side).length * 1.5);
     match.moons.forEach((moon, i) => {
       if (moon.holder === s) {
         value += sign * (side.score >= HOLD_CAP ? 4 : 8);
@@ -84,10 +84,11 @@ function plans(match: Match, seat: number): Action[][] {
 
 /** The bot's next action, a pass in a showdown, or null to end the turn. Ask again after each action. */
 export function nextAction(match: Match, seat: number): Action | null {
-  const { looking, flipped } = match.sides[seat];
+  const { looking } = match.sides[seat];
   if (looking.length > 0) {
     // the biggest card it can pay for next turn, or else the cheapest
-    const worth = ({ card }: HandCard) => (totalCost(CARDS[card]) <= flipped + 1 ? totalCost(CARDS[card]) : -totalCost(CARDS[card]));
+    const energy = flippedOf(match.sides[seat]).length + 1;
+    const worth = ({ card }: HandCard) => (CARDS[card].cost <= energy ? totalCost(CARDS[card]) : -totalCost(CARDS[card]));
     return { type: "pick", card: [...looking].sort((a, b) => worth(b) - worth(a))[0].id };
   }
   let best: Action | null = match.showdown ? { type: "pass" } : null;

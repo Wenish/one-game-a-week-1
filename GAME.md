@@ -66,7 +66,7 @@ The first version is built. "Later" lists what isn't yet.
 - **Trick:** a one-time effect.
 - **Gear:** stays on one monster. A monster wears one at most.
 
-**Planets** are the resource cards, in a separate pile of 8. One flips automatically each turn and glows until it is spent, once per turn: for 1 energy of any color, or for 1 Power of its own color (see Power costs). The second player starts with one extra. Energy refills at the start of your turn; what you keep can pay for Showdown Tricks on the enemy's turn.
+**Planets** are the resource cards, in a separate pile of 8. One flips automatically each turn. Each one face up gives 1 energy per turn, whatever its color, and glows until that is spent. Power costs destroy planets (see there). The second player starts with one extra. Energy refills at the start of your turn; what you keep can pay for Showdown Tricks on the enemy's turn.
 
 **Your turn (45 seconds; the enemy can only act in showdowns):**
 1. Score 1 point per moon you hold.
@@ -120,14 +120,14 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 | Nocthra, violet | TrES-2 b | Shell 2 | Pin an enemy | Your monsters on a moon get +2 Power each until your next turn |
 
 **Power costs** (asked for by wenish): a card can cost Power of its planet's color besides energy. The code calls it `recycle`, so it isn't mixed up with the Power of monsters; players read "2 Cindra Power".
-- **Planets on the table:** flipped ones alternate between the deck's two colors, a column each. One that can still be spent floats and glows in its color; a spent one lies dark. Both players see both piles, and dots at the side of the screen repeat them. That is how much energy someone has left, and which Power.
-- **Paying:** each glowing planet pays 1 energy, or is recycled for 1 Power of its own color, never both. So a card with 3 energy and 2 Power takes five planets, two of them of its color. All of them glow again on their owner's next turn: recycling uses the way energy always worked, and nobody loses planets for good.
-- **Which planets pay energy** is chosen by the game (`pay` in `rules.ts`): so that as many cards as possible in the hand can still be paid. Which color stays lit can be a hint of what someone holds.
-- **Gained energy** (Cinder Boar, Eclipse Pact and others) lights up dark planets first, so it can bring Power back. What's left over has no color: sparks next to the pile, spent first, only for energy.
-- A deck of one planet has all eight in its color. In a deck of two, 3 Power needs five or six flipped planets.
+- **Planets on the table:** flipped ones alternate between the deck's two colors, a column each. One that can still pay energy floats and glows in its color; a spent one lies dark, and a destroyed one bursts and leaves its place empty. Both players see both piles, and dots at the side of the screen repeat them. That is how much energy and which Power someone has.
+- **Paying:** energy and Power are paid apart, as in Riftbound (asked for by wenish; before, a planet paid only one of them). First the energy, then each Power destroys one planet of its color, dark or glowing. With a blue and a red planet you can play a card for 2 energy and 1 Vitrix Power: both go dark and the blue one is destroyed. Destroying takes no energy away: what the planet gave this turn stays.
+- **Destroyed planets** go to the bottom of the pile and flip again once the others have. Until then their owner has less energy each turn, so Power is the lasting price and energy the one that comes back.
+- **Gained energy** (Cinder Boar, Eclipse Pact and others) lights up dark planets. Energy beyond the planets face up shows as sparks next to the pile.
+- A deck of one planet has all eight in its color. In a deck of two, 3 Power needs five or six flipped planets, if none was destroyed.
 - Costs of two colors work in the rules, but no card has one: it would only fit one of the six pairs of planets.
 
-**The 3rd century** (asked for by wenish) adds 10 more to each planet, 5 commons, 3 uncommons and 2 rares, and all of them have a Power cost. They're stronger for the energy they show, about even for the planets they take. No monster is plain.
+**The 3rd century** (asked for by wenish) adds 10 more to each planet, 5 commons, 3 uncommons and 2 rares, and all of them have a Power cost. They're stronger for the energy they show, and pay for it with planets. No monster is plain.
 
 *Cindra: attack and destruction. Damage from every side, and bigger turns for each Power card played.*
 
@@ -190,9 +190,9 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 | Total Eclipse, rare | Trick | 3 | 3 |  | Destroy all monsters but the strongest one of each player. |
 
 - **Build around it:** On Recycle rewards a deck full of Power costs (Magma Mole, Ember Hyena, Lens Turtle, Orchard Otter, Hex Hedgehog).
-- **With older cards:** Midnight Empress and Ink Slime feed Dark Roast and Umbra Cat. Eclipse Pact and Cinder Boar light planets up for a second Power card. Garden Path fills moons for Bramble Marshal, Pollen Bee likes Drift Fins, Backdraft prepares Last Bite, and Overbloom doubles a Great Grove Bear.
+- **With older cards:** Midnight Empress and Ink Slime feed Dark Roast and Umbra Cat. Eclipse Pact and Cinder Boar give back energy after planets were destroyed, and Moonbloom flips a new one. Garden Path fills moons for Bramble Marshal, Pollen Bee likes Drift Fins, Backdraft prepares Last Bite, and Overbloom doubles a Great Grove Bear.
 - **Colors checked by what a card does:** no card had to change its color. Eclipse Pact makes energy, but out of a sacrifice, so it's violet and not green. Puppet Spider moves an enemy, but keeps it, so it isn't blue.
-- **Balance**, bot against bot with decks of all three centuries: Cindra 53%, Vitrix 47%, Mosshara 51%, Nocthra 50%. The 3rd century goes from Beetroot Badger (+2.9) to Dark Bargain (-3.6), which the bot plays badly like Dark Roast: about the range of the older cards, so none of those is obsolete.
+- **Balance**, bot against bot with decks of all three centuries, since Power destroys planets: Cindra 50%, Vitrix 47%, Mosshara 52%, Nocthra 51%, 9 rounds. The 3rd century goes from Puppet Spider (+3.5) to Orchard Otter (-3.9) and Ink Slime (-5.2). Losing a planet hurts cheap cards most, early on. Costs weren't changed.
 
 **The 2nd century** (asked for by wenish) adds 10 cards to each planet: 5 commons, 3 uncommons and 2 rares. They come from boosters or as single cards; starter decks stay as they were.
 

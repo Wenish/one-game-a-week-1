@@ -1,7 +1,7 @@
 import { Container, Graphics } from "pixi.js";
 import { PLANETS } from "../shared/cards.js";
 import { HOLD_CAP, LAST_ROUND, PLANET_PILE, SHOWDOWN_SECONDS, TURN_SECONDS, WIN_SCORE } from "../shared/constants.js";
-import { activeSeat, glowing, isGlowing, planetAt, type Match, type Side } from "../shared/rules.js";
+import { activeSeat, flippedOf, glowing, planetAt, type Match, type Side } from "../shared/rules.js";
 import { ALARM_SECONDS, COLORS, label, sideColor } from "./theme.js";
 import { Button, panel, type Tooltip } from "./widgets.js";
 
@@ -29,8 +29,8 @@ const HOW_TO = [
   "Moving onto a moon with enemies starts a showdown. Drag in more monsters to attack together, then pass.",
   "In a showdown you both can play Showdown Tricks. When both pass, total Power clashes with total Power and the stronger side stays. Then the turn goes on.",
   "Cards use keywords, like Drift, and say when they work, like \"On Attack\". Hover a card, or hold your finger on it, to read what that means. All of them are listed in Deck, under Keywords.",
-  "Your planets lie next to your dock. Each glowing one pays for 1 energy, or for 1 Power of its color, and then stays dark until your next turn.",
-  "Colored planets under a card's cost are its Power cost. It takes that many glowing planets of that color, besides the energy.",
+  "Your planets lie next to your dock. Each one gives 1 energy every turn, whatever its color: it goes dark when that's spent and glows again on your next turn.",
+  "Colored planets under a card's cost are its Power cost. After the energy is paid, that many of your planets of that color are destroyed, dark ones too. They go to the bottom of your planet pile.",
   "The 8th point must come from a capture.",
 ].map((line) => `• ${line}`).join("\n");
 
@@ -95,7 +95,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   energy.addChild(panel(212, 92), energyText, energyLabel, energyPips);
   tooltip.attach(energy, () => ({
     title: "Energy",
-    text: "Each glowing planet pays for 1 energy, whatever its color, or for 1 Power of its own color, which some cards cost too. Then it's dark until your next turn, when one more flips. Energy is paid with the planets your hand needs least. Some monsters give more: it lights up dark planets first. What you keep can pay for Showdown Tricks on their turn: keep the right color.",
+    text: "Each of your planets gives 1 energy per turn, whatever its color, and one more planet flips each turn. Some cards cost Power too, the colored planets under their cost: that destroys as many of your planets of that color, dark or glowing, and you keep the energy they gave this turn. What you don't spend can pay for Showdown Tricks on their turn.",
   }));
   const deck = label("", 15, { fill: COLORS.muted, lineHeight: 20 });
   deck.anchor.set(0, 1);
@@ -113,11 +113,12 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   const theirPips = new Graphics();
   /** A dot per planet: bright with a halo while it glows, an empty ring once it's spent. */
   function drawPips(g: Graphics, side: Side, x: number, y: number, step: number, r: number) {
+    const up = flippedOf(side), bright = glowing(side);
     g.clear();
     for (let n = 0; n < PLANET_PILE; n++) {
       const { color } = PLANETS[planetAt(side, n)], at = x + n * step;
-      if (isGlowing(side, n)) { g.circle(at, y, r * 1.4).fill({ color, alpha: 0.35 }).circle(at, y, r).fill(color).circle(at - r * 0.3, y - r * 0.3, r * 0.3).fill({ color: 0xffffff, alpha: 0.75 }); }
-      else if (n < side.flipped) { g.circle(at, y, r * 0.85).fill(0x2a2040).stroke({ width: 1.5, color, alpha: 0.6 }); }
+      if (bright.includes(n)) { g.circle(at, y, r * 1.4).fill({ color, alpha: 0.35 }).circle(at, y, r).fill(color).circle(at - r * 0.3, y - r * 0.3, r * 0.3).fill({ color: 0xffffff, alpha: 0.75 }); }
+      else if (up.includes(n)) { g.circle(at, y, r * 0.85).fill(0x2a2040).stroke({ width: 1.5, color, alpha: 0.6 }); }
       else { g.circle(at, y, r * 0.4).fill(0x40324f); }
     }
   }
@@ -213,13 +214,13 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
         timeLeft.roundRect(-76, 22, Math.max(10, 152 * Math.min(1, info.seconds / (showdown ? SHOWDOWN_SECONDS : TURN_SECONDS))), 10, 5).fill(timeColor);
       }
 
-      energyText.text = `${mine.energy}/${mine.flipped}`;
+      energyText.text = `${mine.energy}/${flippedOf(mine).length}`;
       energyLabel.position.set(energyText.x + energyText.width + 9, 29);
       const extra = mine.energy - glowing(mine).length;
       energyLabel.text = extra > 0 ? `energy (${extra} extra)` : "energy";
       drawPips(energyPips, mine, 28, 70, 22, 8);
       deck.text = watching ? `${info.connected[seat] ? "" : "Disconnected\n"}${info.hands[seat]} cards\nDeck ${mine.deck.length}` : `Deck ${mine.deck.length}`;
-      theirs.text = `${info.names[1 - seat]}\n${[...new Set(them.planets)].map((id) => PLANETS[id].name).join(" + ")}\n${info.hands[1 - seat]} cards · ${them.energy}/${them.flipped} energy`
+      theirs.text = `${info.names[1 - seat]}\n${[...new Set(them.planets)].map((id) => PLANETS[id].name).join(" + ")}\n${info.hands[1 - seat]} cards · ${them.energy}/${flippedOf(them).length} energy`
         + (info.connected[1 - seat] ? "" : "\nDisconnected. A bot steps in soon");
       drawPips(theirPips, them, 25, theirs.y + theirs.height + 12, 15, 5.5);
       advice.text = advise;

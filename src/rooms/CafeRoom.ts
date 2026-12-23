@@ -338,8 +338,10 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     state.winner = match.winner;
     state.winMoon = match.winMoon;
     match.sides.forEach((side, seat) => {
-      const { flipped, energy, spent, score, lost } = side;
-      Object.assign(state.sides[seat], { flipped, energy, spent, score, lost, hand: side.hand.length, deck: side.deck.length });
+      const { pile, energy, score, lost } = side;
+      const shown = state.sides[seat].pile;
+      if (shown.join() !== pile.join()) { shown.clear(); shown.push(...pile); }
+      Object.assign(state.sides[seat], { energy, score, lost, hand: side.hand.length, deck: side.deck.length });
     });
     match.moons.forEach((moon, i) => Object.assign(state.moons[i], moon));
     const alive = new Set(match.monsters.map((m) => String(m.id)));

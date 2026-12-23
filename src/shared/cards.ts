@@ -27,7 +27,7 @@ export interface Card {
   type: CardType;
   /** Energy, from planets of any color. */
   cost: number;
-  /** Its Power cost: how many glowing planets of which color it recycles, besides those that pay its energy. */
+  /** Its Power cost: how many of its player's planets of which color it destroys, dark or not, besides its energy. */
   recycle?: Partial<Record<PlanetId, number>>;
   rarity: Rarity;
   aim: Aim;
@@ -120,14 +120,14 @@ export const keywordsOn = (card: Card): [Keyword, number][] => [
 
 /** A card's Power cost, color by color. */
 export const recycled = (card: Card) => Object.entries(card.recycle ?? {}) as [PlanetId, number][];
-/** How many planets a card takes in all: one for each energy and each Power. */
+/** How big a card is: its energy and its Power cost together. */
 export const totalCost = (card: Card) => recycled(card).reduce((sum, [, count]) => sum + count, card.cost);
 
 /** What its Power cost and each keyword and trigger on a card mean. */
 export const explain = (card: Card): Term[] => [
   ...recycled(card).map(([planet, count]) => ({
     name: `${count} ${PLANETS[planet].name} Power`,
-    meaning: `Besides its energy, it recycles ${count} glowing ${PLANETS[planet].name} planet${count > 1 ? "s" : ""}. They go dark until your next turn.`,
+    meaning: `Besides its energy, it destroys ${count} of your ${PLANETS[planet].name} planets. Planets that already paid energy count too. Destroyed ones go to the bottom of your planet pile.`,
   })),
   ...keywordsOn(card).map(([keyword, value]) => keywordTerm(keyword, value)),
   ...(card.trigger ? [TRIGGERS[card.trigger]] : []),
@@ -324,7 +324,7 @@ third("nocthra", "eclipse", "trick", "rare", 3, 3, 0, "Total Eclipse", { trigger
 export const CARDS: Record<string, Card> = Object.fromEntries(list.map((card) => [card.id, card]));
 
 /** Less energy than this, and no Trick can be played in a showdown. */
-export const CHEAPEST_RESPONSE = Math.min(...list.filter((card) => card.showdown).map(totalCost));
+export const CHEAPEST_RESPONSE = Math.min(...list.filter((card) => card.showdown).map((card) => card.cost));
 
 /** A card's planet color. Café cards have the lamp's. */
 export const colorOf = (card: Card) => (card.planet ? PLANETS[card.planet].color : 0xffb866);

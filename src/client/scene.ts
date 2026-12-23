@@ -5,7 +5,7 @@ import { BloomEffect } from "@pixi/3d/extras";
 import { Application, Point } from "pixi.js";
 import { CARDS, PLANETS, colorOf, totalCost } from "../shared/cards.js";
 import { MOONS, PLANET_PILE } from "../shared/constants.js";
-import { DOCK, at, glowing, isGlowing, other, planetAt, type Match, type Monster } from "../shared/rules.js";
+import { DOCK, at, flippedOf, glowing, other, planetAt, type Match, type Monster } from "../shared/rules.js";
 import { createLobby } from "./lobby.js";
 import { build, buildModel, paint, type Part } from "./models.js";
 import { COLORS, sideColor } from "./theme.js";
@@ -55,7 +55,7 @@ const DASH = 0.36, CONTACT = 0.48, RETURN = 0.64, LUNGE_END = 0.95;
 /** For people who asked their system for less motion. */
 const MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.15 : 1;
 
-/** A planet that has been spent: still its color, but without light. */
+/** A planet whose energy has been spent: still its color, but without light. */
 const dim = (color: number) => [16, 8, 0].reduce((out, shift) => out | (Math.round(((color >> shift) & 255) * 0.3 + 14) << shift), 0);
 
 /** How far toward the enemy a monster is, this many seconds into its attack. */
@@ -119,7 +119,7 @@ export async function createScene() {
   });
   /**
    * Planet piles: yours on the near left corner, theirs on the far right one, a column per color. A planet that can
-   * still be spent floats and glows in its color. A spent one lies dark on the table.
+   * still pay energy floats and glows in its color. A spent one lies dark on the table, and a destroyed one bursts.
    */
   const orbs = [1, -1].map((near) => Array.from({ length: PLANET_PILE }, (_, i): Orb => {
     const x = near * (-1.86 + (i % 2) * 0.23), z = near * (1.16 - Math.floor(i / 2) * 0.19);
@@ -132,6 +132,7 @@ export async function createScene() {
     world.addChild(socket, ball, halo, pool);
     return { ball, halo, pool, lit: false, flipped: false, glow: 0, pop: 0 };
   }));
+  let shownRound = 0;
   const lights = new Map<number, { ball: Material3D; pool: FlatMaterial }>();
   /** A glowing planet, which keeps its facets so each can be told apart, and the light it throws on the table. */
   function lightOf(color: number) {
@@ -364,20 +365,23 @@ export async function createScene() {
       match.moons.forEach((moon, i) => {
         moons[i].ring.material = moon.holder === -1 ? paint(0x8a7a99) : paint(sideColor(moon.holder === seat), 1.5);
       });
+      const fresh = match.round < shownRound; // another match: its piles start over
+      shownRound = match.round;
       [seat, other(seat)].forEach((s, row) => {
-        const side = match.sides[s];
+        const side = match.sides[s], up = flippedOf(side), bright = glowing(side);
         orbs[row].forEach((orb, i) => {
           const { color } = PLANETS[planetAt(side, i)];
-          const lit = isGlowing(side, i), flipped = i < side.flipped;
+          const lit = bright.includes(i), flipped = up.includes(i);
+          if (orb.flipped && !flipped && !fresh) { burst(new Vector3().copyFrom(orb.ball.position), color, 16, 1.3); }
           if (orb.lit && !lit && flipped) { burst(new Vector3().copyFrom(orb.ball.position), color, 6, 0.7); }
-          if (lit && !orb.lit) { orb.pop = 1; }
+          if (flipped && !orb.flipped || lit && !orb.lit) { orb.pop = 1; }
           orb.lit = lit;
           orb.flipped = flipped;
           orb.ball.material = lit ? lightOf(color).ball : flipped ? paint(dim(color)) : paint(0x55435c);
           orb.halo.material = paint(color, 1.2);
           orb.pool.material = lightOf(color).pool;
         });
-        extras[row].forEach((gem, i) => { gem.visible = i < side.energy - glowing(side).length; });
+        extras[row].forEach((gem, i) => { gem.visible = i < side.energy - bright.length; });
         decks[row].visible = side.deck.length > 0;
         decks[row].scale.y = Math.max(0.012, side.deck.length * 0.009);
       });
