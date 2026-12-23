@@ -119,8 +119,8 @@ export const explain = (card: Card): Term[] => [
 
 const list: Card[] = [];
 
-/** Costs 1, 2, 4 and 6. The 2 and the 6 have the planet's ability, the 4 an effect of its own. */
-function monsters(planet: PlanetId, names: [string, string, string, string], trigger: Trigger, effect: string) {
+/** Costs 1, 2, 4 and 6. The 2 and the 6 have the planet's ability, the 1 and the 4 something of their own. */
+function monsters(planet: PlanetId, names: [string, string, string, string], small: Partial<Card>, trigger: Trigger, effect: string) {
   const costs = [1, 2, 4, 6];
   const powers = [2, 3, 5, 8];
   names.forEach((name, i) => {
@@ -130,6 +130,7 @@ function monsters(planet: PlanetId, names: [string, string, string, string], tri
       rarity: i === 3 ? "rare" : i === 1 ? "uncommon" : "common", aim: "table",
       abilities: i === 1 || i === 3 ? { [ability]: value } : undefined,
       trigger: i === 2 ? trigger : undefined, effect: i === 2 ? effect : "",
+      ...(i === 0 ? small : {}),
     });
   });
 }
@@ -149,12 +150,12 @@ function gear(planet: PlanetId, name: string) {
   });
 }
 
-monsters("cindra", ["Sparkbean", "Cinder Fox", "Toaster Golem", "Kiln Drake"], "attacking", "Deal 2 damage to the enemy that arrived first.");
+monsters("cindra", ["Sparkbean", "Cinder Fox", "Toaster Golem", "Kiln Drake"], { trigger: "played", effect: "Deal 1 damage to the strongest enemy." }, "attacking", "Deal 2 damage to the enemy that arrived first.");
 trick("cindra", 2, "Flare Shot", "enemy", "Deal 3 damage to 1 enemy.", true);
 trick("cindra", 3, "Lava Spill", "moon", "Deal 2 damage to all enemies on 1 moon.", true);
 gear("cindra", "Rocket Kettle");
 
-monsters("vitrix", ["Dewdrop", "Glass Ray", "Storm Jelly", "Tempest Whale"], "capturing", "Draw 1 card.");
+monsters("vitrix", ["Dewdrop", "Glass Ray", "Storm Jelly", "Tempest Whale"], { trigger: "casting", effect: "{ready} this monster." }, "capturing", "Draw 1 card.");
 trick("vitrix", 2, "Cold Gust", "enemyOnMoon", "Send 1 enemy on a moon to its dock.", true);
 trick("vitrix", 3, "Second Wind", "ally", "{ready} 1 of your monsters and your strongest other one that can't move.");
 list.push({
@@ -163,7 +164,7 @@ list.push({
 });
 gear("vitrix", "Drift Fins");
 
-monsters("mosshara", ["Sproutling", "Moss Snail", "Fern Stag", "Canopy Titan"], "capturing", "Give this monster {boost:1}.");
+monsters("mosshara", ["Sproutling", "Moss Snail", "Fern Stag", "Canopy Titan"], { trigger: "destroyed", effect: "Give your weakest monster {boost:1}." }, "capturing", "Give this monster {boost:1}.");
 list.push({
   id: "mosshara-m4b", name: "Space Unicorn", century: 1, planet: "mosshara", type: "monster", cost: 4, power: 3, rarity: "uncommon", aim: "table",
   trigger: "moving", effect: "Draw 1 card.",
@@ -172,7 +173,7 @@ trick("mosshara", 2, "Rich Soil", "ally", "Give 1 of your monsters {boost:2}.", 
 trick("mosshara", 3, "Moonbloom", "table", "Flip 1 extra planet and gain its energy now.");
 gear("mosshara", "Vine Mantle");
 
-monsters("nocthra", ["Inkling", "Dusk Crab", "Night Owl", "Eclipse Tortoise"], "destroyed", "Draw 1 card.");
+monsters("nocthra", ["Inkling", "Dusk Crab", "Night Owl", "Eclipse Tortoise"], { trigger: "destroyed", effect: "{pin} the strongest enemy in their dock." }, "destroyed", "Draw 1 card.");
 trick("nocthra", 2, "Hush", "enemy", "{pin} 1 enemy.");
 trick("nocthra", 3, "Long Shadow", "moon", "Give your monsters on 1 moon +2 Power until your next turn.", true);
 gear("nocthra", "Obsidian Shell");
@@ -188,11 +189,16 @@ list.push({
 });
 
 /** The café's own monsters. Everyone starts with two of each, to fill the gaps until better cards come. */
-for (const [cost, power, name] of [[2, 3, "Sugar Mouse"], [3, 4, "Teapot Pup"], [5, 6, "Croissant Ram"], [6, 7, "Cake Colossus"]] as const) {
-  list.push({ id: `cafe-m${cost}`, name, century: 1, type: "monster", cost, power, rarity: "common", aim: "table", effect: "" });
+for (const [cost, power, name, trigger, effect] of [
+  [2, 3, "Sugar Mouse", "played", "Give your strongest other monster {surge:2}."],
+  [3, 4, "Teapot Pup", "played", "Give your weakest other monster {boost:1}."],
+  [5, 6, "Croissant Ram", "attacking", "Give this monster {surge:2}."],
+  [6, 7, "Cake Colossus", "destroyed", "Give all your monsters {boost:1}."],
+] as const) {
+  list.push({ id: `cafe-m${cost}`, name, century: 1, type: "monster", cost, power, rarity: "common", aim: "table", trigger, effect });
 }
 
-/** The 2nd century: ten more cards for each planet, 5 commons, 3 uncommons and 2 rares. None is plain. */
+/** The 2nd century: ten more cards for each planet, 5 commons, 3 uncommons and 2 rares. */
 function second(planet: PlanetId, id: string, type: CardType, rarity: Rarity, cost: number, power: number, name: string, rest: Partial<Card>) {
   list.push({ id: `${planet}-${id}`, name, century: 2, planet, type, cost, power, rarity, aim: "table", effect: "", ...rest });
 }

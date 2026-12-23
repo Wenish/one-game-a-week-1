@@ -304,6 +304,48 @@ function look(match: Match, seat: number, count: number): boolean {
 
 /** What monsters do when their card's trigger fires. */
 const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
+  "cindra-m1": (match, self, events) => {
+    const [target] = byPower(match, allOf(match, other(self.owner)));
+    if (!target) { return false; }
+    hit(target, 1, events);
+    return true;
+  },
+  "vitrix-m1": (_match, self) => {
+    if (!self.tired && self.used === 0) { return false; }
+    ready(self);
+    return true;
+  },
+  "mosshara-m1": (match, self) => {
+    const target = byPower(match, allOf(match, self.owner)).at(-1);
+    if (!target) { return false; }
+    boost(target, 1);
+    return true;
+  },
+  "nocthra-m1": (match, self) => {
+    const [target] = byPower(match, at(match, DOCK, other(self.owner)));
+    if (!target || target.pinned) { return false; }
+    pin(target);
+    return true;
+  },
+  "cafe-m2": (match, self) => {
+    const [target] = byPower(match, allOf(match, self.owner).filter((m) => m !== self));
+    if (!target) { return false; }
+    surge(target, 2);
+    return true;
+  },
+  "cafe-m3": (match, self) => {
+    const target = byPower(match, allOf(match, self.owner).filter((m) => m !== self)).at(-1);
+    if (!target) { return false; }
+    boost(target, 1);
+    return true;
+  },
+  "cafe-m5": (_match, self) => { surge(self, 2); return true; },
+  "cafe-m6": (match, self) => {
+    const friends = allOf(match, self.owner);
+    for (const m of friends) { boost(m, 1); }
+    return friends.length > 0;
+  },
+
   "cindra-m4": (match, self, events) => {
     const [first] = at(match, self.zone, other(self.owner));
     if (!first) { return false; }

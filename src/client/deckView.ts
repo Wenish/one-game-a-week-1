@@ -308,7 +308,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     big.show(id);
     const rarity = card.rarity === "super" ? "Super rare" : card.rarity[0].toUpperCase() + card.rarity.slice(1);
     facts.text = `${rarity} · ${CENTURIES.find((c) => c.id === card.century).name}`;
-    meaning.text = explainText(card) || "No effect, just Power.";
+    meaning.text = explainText(card);
     refresh();
   }
 

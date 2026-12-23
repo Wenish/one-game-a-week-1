@@ -1,5 +1,5 @@
 // Bot against bot, every planet pair against every other: pnpm exec tsx scripts/balance.ts [games per pairing]
-// One card against a plain Teapot Pup in its place: pnpm exec tsx scripts/balance.ts <games> <card id> [cost to try]
+// One card against a Teapot Pup in its place: pnpm exec tsx scripts/balance.ts <games> <card id> [cost to try]
 // Every card at once, by how much more often a random deck wins with it in: pnpm exec tsx scripts/balance.ts <games> cards
 import { CARDS, PLANET_IDS, type PlanetId } from "../src/shared/cards.js";
 import { DECK_MAX, buildDeck as randomDeck } from "../src/shared/collection.js";

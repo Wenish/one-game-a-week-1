@@ -87,7 +87,16 @@ The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only
 
 ## Cards
 
-In the 1st century each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
+In the 1st century each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 1- and 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
+
+**Every monster does something** (asked for by endel): each has a keyword or an effect that fits its color, and new ones must too. The 1-cost ones have a small one:
+
+| Monster | Text | Fits because |
+|---|---|---|
+| Sparkbean, red | On Play: 1 damage to the strongest enemy | damage opens the way, also for Last Bite |
+| Dewdrop, blue | On Trick: Ready this monster | Tricks, and being where it matters |
+| Sproutling, green | On Death: Boost 1 for your weakest | many that make each other bigger |
+| Inkling, violet | On Death: Pin the strongest enemy in their dock | losses that pay, and pinning |
 
 Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster costing 4 with 3 Power that draws a card whenever it moves. It shares the 4-cost place with Fern Stag.
 
@@ -100,7 +109,7 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 | Mosshara, green | K2-18 b | Grow 3 | Boost 2 | Flip an extra planet, with its energy right away |
 | Nocthra, violet | TrES-2 b | Shell 2 | Pin an enemy | Your monsters on a moon get +2 Power each until your next turn |
 
-**The 2nd century** (asked for by wenish) adds 10 cards to each planet: 5 commons, 3 uncommons and 2 rares. No monster in it is plain. They come from boosters or as single cards; starter decks stay as they were.
+**The 2nd century** (asked for by wenish) adds 10 cards to each planet: 5 commons, 3 uncommons and 2 rares. They come from boosters or as single cards; starter decks stay as they were.
 
 *Cindra, red: attack.* Surge makes its monsters strong only on the turn that counts, damage opens the way, and On Kill keeps a won clash going.
 
@@ -165,7 +174,7 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 - **Across planets:** Dark Roast sets off every On Death (Popcorn Toad, Compost Slug, Comet Phoenix), Drift Fins make Undertow Eel attack more, Shields save a Bramble Marshal, and any cheap Tricks feed Library Kraken.
 - **Colors checked by what a card does:** the Phoenix comes back like a violet card, but it's an Ambush attacker, so it's red. Pinning is violet's, but a whole dock standing still is control, so Absolute Zero is blue. Energy comes from kills in red, over time in green and from losses in violet.
 - **"Strongest" and "weakest"** go by Power, ties by who arrived first (last for the weakest). Sproutlings stop at 8 monsters in a dock. Monsters put into a dock have their keywords, but no On Play. "The last monster you lost" is one card, seen by hovering Night Echo or Nebula Ferryman; a Phoenix isn't lost.
-- **Balance**, bot against bot with random decks of both centuries: Cindra 52%, Vitrix 47%, Mosshara 51%, Nocthra 50%, 9 rounds. No card moves its deck's win rate by more than 3.5 points per copy, from Moonlit Invitation (+3.4) to Dark Roast (-2.3), which the bot plays badly.
+- **Balance**, bot against bot with random decks of both centuries: Cindra 52%, Vitrix 46%, Mosshara 53%, Nocthra 50%. No card moves its deck's win rate by more than about 3 points per copy, from Seed Bomb (+3.1) to Cold Gust (-2.8).
 
 **Keywords** (asked for by wenish): a mechanic that several cards share has one name and one definition, in `KEYWORDS` (`src/shared/cards.ts`). Cards show only the name, monsters as a label and texts in color. Hovering or holding a card explains it, and **Keywords** in the deck browser lists them all, with the triggers and an example card for each.
 
@@ -191,14 +200,14 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 
 | Trigger | Fires | Used by |
 |---|---|---|
-| On Play | once, as the card is played | every Trick; Ambush works then too |
+| On Play | once, as the card is played | every Trick, Sparkbean, Sugar Mouse, Teapot Pup; Ambush works then too |
 | Start of Turn | start of its owner's turn | Grow |
 | On Move | each time its owner moves it, to a moon or back to the dock; being sent away by a Trick doesn't count | Space Unicorn: draw 1 card |
-| On Attack | as it moves onto a moon with enemies, before anyone can respond | Toaster Golem: 2 damage to the enemy that arrived first |
+| On Attack | as it moves onto a moon with enemies, before anyone can respond | Toaster Golem: 2 damage to the enemy that arrived first. Croissant Ram: Surge 2 |
 | On Capture | it's on a moon as its owner captures it | Storm Jelly: draw 1 card. Fern Stag: Boost 1 |
-| On Trick | each time its owner plays a Trick, before that does anything | Static Shrimp, Library Kraken |
+| On Trick | each time its owner plays a Trick, before that does anything | Dewdrop, Static Shrimp, Library Kraken |
 | On Kill | it's still standing after a clash that destroyed an enemy, once per clash, on either turn | Cinder Boar, Caldera Bull, Solar Rhino |
-| On Death | it's destroyed or its Power is used up, on either turn | Night Owl: draw 1 card |
+| On Death | it's destroyed or its Power is used up, on either turn | Night Owl: draw 1 card. Sproutling, Inkling, Cake Colossus |
 | On Loss | another of its owner's monsters is destroyed | Umbra Cat, Midnight Raccoon |
 | End of Turn | end of its owner's turn, after captures | Rain Newt, Mushroom Queen |
 | On a Moon | lasting: while it stands on one | Bramble Marshal, Great Grove Bear |
@@ -206,10 +215,14 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 
 New ones follow the same pattern, like On Damage.
 
-Effect wording: start with a verb (Deal, Destroy, Draw, Give, Pin, Ready, Send, Flip, Put, Return, Take, Swap, Gain), say how many as a digit ("Deal 3 damage to 1 enemy."), and use "all" for everyone. New cards reuse these keywords, triggers and words; only the 1st century's 1-cost and the café's own monsters are without text.
+Effect wording: start with a verb (Deal, Destroy, Draw, Give, Pin, Ready, Send, Flip, Put, Return, Take, Swap, Gain), say how many as a digit ("Deal 3 damage to 1 enemy."), and use "all" for everyone. New cards reuse these keywords, triggers and words. A card without a keyword or an effect fails a test.
 
 **Café cards** belong to no planet and go with every deck, on top of the two planet colors:
-- **The café's own monsters** (common): Sugar Mouse (cost 2, Power 3), Teapot Pup (3, 4), Croissant Ram (5, 6) and Cake Colossus (6, 7). Everyone has two of each from the start and no booster holds them. They're plain on purpose: they fill a deck until something better comes.
+- **The café's own monsters** (common): everyone has two of each from the start and no booster holds them. They have no color, so they share: small gifts to whoever is with them, which go with any deck.
+  - Sugar Mouse (cost 2, Power 3): On Play: Surge 2 for your strongest other monster.
+  - Teapot Pup (3, 4): On Play: Boost 1 for your weakest other monster.
+  - Croissant Ram (5, 6): On Attack: Surge 2 for itself.
+  - Cake Colossus (6, 7): On Death: Boost 1 for all of yours, a slice for everyone.
 - **Stacked Coffee** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
 - **Dark Space Lotus** (super rare Trick, cost 1; asked for by wenish as "flips 1 moon", built as a planet, because planets are what flips in this game): flip 1 extra planet. Its energy comes from your next turn on, unlike Moonbloom's. Bots never have it.
 
