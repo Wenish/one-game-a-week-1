@@ -153,6 +153,7 @@ void main() {
   c += vec3(1.0, 0.96, 0.9) * (exp(-band * band * 14.0) * 0.11 + exp(-(band - 0.32) * (band - 0.32) * 260.0) * 0.1);
   vec4 wear = texture(uWear, vP / (CARD * 2.0) + 0.5);
   c = c * (1.0 - wear.a) + wear.rgb;
+  c += wear.rgb * exp(-band * band * 7.0) * 0.3; // scratches and bare edges catch it too
   float shape = ramp(smoothing * 0.5, -smoothing * 0.5, edge);
   result = vec4(clamp(c, 0.0, 1.0), 1) * shape * vColor;
 }

@@ -474,15 +474,12 @@ export function createCardArt(app: Application) {
     const key = `${grade}/${id % WEAR_LOOKS}`;
     let texture = wears.get(key);
     if (!texture) {
-      const holder = new Container();
-      const mask = new Graphics().roundRect(0, 0, CARD_WIDTH, CARD_HEIGHT, 24).fill(0xffffff);
       const wear = drawWear(grade, id % WEAR_LOOKS);
-      wear.mask = mask;
-      holder.addChild(mask, wear);
-      texture = RenderTexture.create({ width: CARD_WIDTH, height: CARD_HEIGHT, antialias: true, autoGenerateMipmaps: true });
-      app.renderer.render({ container: holder, target: texture as RenderTexture, clearColor: [0, 0, 0, 0] });
+      texture = RenderTexture.create({ width: CARD_WIDTH, height: CARD_HEIGHT, resolution: 1.5, autoGenerateMipmaps: true });
+      app.renderer.render({ container: wear, target: texture as RenderTexture, clearColor: [0, 0, 0, 0] });
       texture.source.updateMipmaps();
-      holder.destroy({ children: true });
+      wear.shader?.destroy();
+      wear.destroy();
       wears.set(key, texture);
     }
     return texture;
