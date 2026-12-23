@@ -84,7 +84,7 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
     if (rarity === "super") { title.text = "A super rare!"; burst(slot.root.x, slot.root.y, COLORS.lamp, 160, 900); }
     burst(slot.root.x, slot.root.y, color, rarity === "super" ? 160 : rarity === "rare" ? 90 : rarity === "uncommon" ? 26 : 8, rarity === "super" || rarity === "rare" ? 560 : 260);
     if (slots.every((s) => s.turned)) {
-      if (rarity !== "super") { title.text = "Added to your collection"; }
+      if (rarity !== "super") { title.text = "Yours! Does one look good enough to be graded?"; }
       actions.turned();
       buttons();
     }
@@ -134,12 +134,12 @@ export function createBooster(art: CardArt, actions: { again(planet: PlanetId): 
       title.text = `${PLANETS[from].name} booster`;
       pack.clear();
       drawPack(pack, from);
-      slots = pulls.map(({ card, coins }, i) => {
+      slots = pulls.map(({ card, coins, copy: pulled }, i) => {
         const node = new Container({ eventMode: "static", cursor: "pointer" });
         const { rarity } = CARDS[card];
         const back = cardBack(from, rarity === "super" ? VOID : rarity === "rare" ? COLORS.lamp : null);
         const front = new Container({ visible: false });
-        front.addChild(art.view(card));
+        front.addChild(art.view(card, pulled));
         const badge = new Container({ visible: false, position: { x: 0, y: CARD_HEIGHT / 2 + 26 } });
         // the same card can come twice in one booster
         const copy = (owned[card] ?? 0) - pulls.slice(i + 1).filter((later) => later.card === card && !later.coins).length;

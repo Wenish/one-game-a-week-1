@@ -41,6 +41,10 @@ export const FLOOR = { x: 6.7, back: -2.2, front: 4 };
 export const TABLES = [-0.4, 2.4].flatMap((z) => [-2, 2, -5, 5].map((x) => ({ x, z })));
 /** Where you order. */
 export const CASHIER = { x: 0, z: FLOOR.back };
+/** Where cards get graded: the counter on the left. */
+export const GRADER = { x: -5.25, z: FLOOR.back };
+/** Whether someone stands at the grading counter. The table in front of it is close, so its reach is short. */
+export const atGrader = ({ x, z }: Spot) => Math.abs(x - GRADER.x) < 1.5 && z < FLOOR.back + 0.5;
 /** From a table's middle to a chair, and to where guests walk around it. */
 export const CHAIR = 0.78;
 export const TABLE_RADIUS = 1.15;

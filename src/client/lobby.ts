@@ -2,17 +2,19 @@ import { Box, Container3D, DirectionalLight, FlatMaterial, Mesh3D, PlaneGeometry
 import { Container, Graphics, Point, type Text, type Texture } from "pixi.js";
 import type { LobbyState } from "../rooms/schema/LobbyState.js";
 import {
-  CASHIER, GUEST_NAMES, REACH, TABLES, TABLE_RADIUS, chairSpot, clearSpot, distance, readPreview, step, type Preview, type Spot, type Walker,
+  CASHIER, GRADER, GUEST_NAMES, REACH, TABLES, TABLE_RADIUS, atGrader, chairSpot, clearSpot, distance, readPreview, step, type Preview, type Spot, type Walker,
 } from "../shared/lobby.js";
 import { CARDS, PLANETS, PLANET_IDS } from "../shared/cards.js";
-import { CARD_PRICE } from "../shared/collection.js";
+import { buyPrice } from "../shared/collection.js";
+import { PRIZED, TOP_GRADE, gradeName, readWare } from "../shared/grading.js";
 import { drawPack } from "./booster.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { build, eyes, pair, type Part } from "./models.js";
 import { COLORS, label } from "./theme.js";
+import { CASE_EDGE, gradeColor } from "./wear.js";
 
 /** Something on the café floor a guest can walk up to and use. */
-export type Target = { kind: "table"; table: number } | { kind: "cashier" };
+export type Target = { kind: "table"; table: number } | { kind: "cashier" } | { kind: "grader" };
 
 const INK = 0x1a1326, CREAM = 0xfff3e0, WOOD = 0x5a3a44, DARK = 0x2a1f3d;
 const HOODIES = [0xff7a5c, 0x4da3ff, 0x5fd068, 0x9b6bff, 0xffb866, 0xff8fc0, 0x58c9c0];
@@ -72,6 +74,47 @@ const BARISTA: Part[] = [
   ...pair((s) => ["ball", 0x8a7a99, [s * 0.25, 0.3, 0.05], [0.12, 0.28, 0.14], [0, 0, s * 0.3]]),
   ["tube", 0x8a7a99, [0, 0.92, 0], [0.03, 0.12, 0.03]],
   ["ball", COLORS.pink, [0, 1.0, 0], [0.09, 0.09, 0.09], undefined, 1.6],
+];
+
+/** The grading counter's expert: an owl with a loupe, who has seen every card there is. */
+const EXPERT: Part[] = [
+  ["ball", 0x7a52d8, [0, 0.42, 0], [0.56, 0.72, 0.48]],
+  ["ball", CREAM, [0, 0.36, 0.1], [0.38, 0.5, 0.34]],
+  ["box", COLORS.teal, [0, 0.55, 0.25], [0.2, 0.07, 0.05]],
+  ["ball", 0x7a52d8, [0, 0.84, 0], [0.6, 0.48, 0.5]],
+  ...pair((s) => ["cone", 0x5a3aa8, [s * 0.2, 1.08, 0], [0.16, 0.26, 0.12], [0, 0, -s * 0.4]]),
+  ...pair((s) => ["ball", 0x5a3aa8, [s * 0.29, 0.42, 0.02], [0.13, 0.46, 0.3], [0, 0, s * 0.18]]),
+  ...pair((s) => ["ball", CREAM, [s * 0.13, 0.87, 0.18], [0.24, 0.24, 0.14]]),
+  ...pair((s) => ["ball", INK, [s * 0.13, 0.87, 0.245], [0.11, 0.12, 0.05]]),
+  ...pair((s) => ["ball", CREAM, [s * 0.13 + 0.025, 0.9, 0.265], [0.035, 0.035, 0.02], undefined, 1.2]),
+  ["cone", COLORS.lamp, [0, 0.78, 0.28], [0.09, 0.13, 0.09], [Math.PI, 0, 0]],
+  ["ring", COLORS.lamp, [0.13, 0.87, 0.26], [0.29, 0.5, 0.29], [Math.PI / 2, 0, 0], 1],
+  ["tube", COLORS.lamp, [0.28, 0.79, 0.24], [0.03, 0.16, 0.03], [0, 0, 0.6], 0.8],
+];
+/** The grading counter around its middle: a lens on an arm, a press for the cases, and its sign on the wall. */
+const GRADING: Part[] = [
+  ["box", WOOD, [0, 0.33, 0], [2.5, 0.66, 0.7]],
+  ...Array.from({ length: 5 }, (_, i): Part => ["box", 0x4a3a78, [i * 0.48 - 0.96, 0.33, 0.36], [0.38, 0.5, 0.03]]),
+  ["box", 0x8a6a6a, [0, 0.69, 0], [2.7, 0.08, 0.86]],
+  ["box", COLORS.teal, [0, 0.62, 0.42], [2.6, 0.03, 0.03], undefined, 1.6],
+  // a card under the lens
+  ["box", 0x241a38, [-0.75, 0.745, 0.08], [0.56, 0.03, 0.56]],
+  ["box", CREAM, [-0.75, 0.77, 0.08], [0.28, 0.02, 0.4]],
+  ["box", COLORS.pink, [-0.75, 0.785, 0.02], [0.2, 0.01, 0.18], undefined, 0.7],
+  ["tube", 0x8a7a99, [-1.14, 1.0, -0.12], [0.06, 0.56, 0.06]],
+  ["tube", 0x8a7a99, [-0.98, 1.24, -0.04], [0.05, 0.38, 0.05], [0.35, 0, -1.2]],
+  ["ring", COLORS.teal, [-0.75, 1.16, 0.08], [0.42, 0.7, 0.42], [0.35, 0, 0], 1.3],
+  // the press
+  ["box", 0xc9462f, [0.92, 0.82, -0.06], [0.5, 0.18, 0.44]],
+  ["box", 0xc9462f, [0.92, 1.2, -0.06], [0.5, 0.14, 0.44]],
+  ...pair((s) => ["tube", 0xcfc4d8, [0.92 + s * 0.2, 1.02, -0.18], [0.06, 0.3, 0.06]]),
+  ["box", 0xcfc4d8, [0.92, 1.07, 0.02], [0.28, 0.14, 0.26]],
+  ["tube", COLORS.lamp, [0.92, 1.34, -0.06], [0.1, 0.16, 0.1], undefined, 0.8],
+  // the sign: a card with a star
+  ["box", 0x241a38, [0, 2.1, -1.2], [0.62, 0.84, 0.06]],
+  ...pair((s) => ["box", COLORS.teal, [s * 0.32, 2.1, -1.18], [0.04, 0.9, 0.06], undefined, 1.6]),
+  ...pair((s) => ["box", COLORS.teal, [0, 2.1 + s * 0.43, -1.18], [0.68, 0.04, 0.06], undefined, 1.6]),
+  ...[0, 1, 2, 3, 4].map((i): Part => ["cone", 0xffd166, [Math.sin(i * Math.PI * 0.4) * 0.12, 2.1 + Math.cos(i * Math.PI * 0.4) * 0.12, -1.15], [0.15, 0.2, 0.04], [0, 0, -i * Math.PI * 0.4], 1.3]),
 ];
 
 const CAFE_TABLE: Part[] = [
@@ -146,14 +189,12 @@ const bench = (x: number): Part[] => [
 const SHELVES = [0.66, 1.2, 1.74];
 /** Where single cards stand, the best places first: on the counter, then on the shelf. */
 const WARE_SPOTS = [
-  ...[-1, -0.61, -0.22].map((x) => ({ x, y: 0.73, z: -2.84, counter: true })),
+  ...[-1, -0.5, 0].map((x) => ({ x, y: 0.73, z: -2.84, counter: true })),
   // the espresso machine hides the left of the lower board
   ...[1, 0].flatMap((row) => Array.from({ length: 13 }, (_, i) => ({ x: (i - 6) * 0.41, y: SHELVES[row], z: -4.06, counter: false })).filter(({ x }) => row === 1 || x > -1)),
 ];
 const WARE = { width: 0.32, height: 0.32 * (CARD_HEIGHT / CARD_WIDTH) };
 const PICTURE = new PlaneGeometry({ width: 1, height: 1, flipV: true });
-const RARITIES = ["super", "rare", "uncommon", "common"];
-
 const INTERIOR: Part[] = [
   ["box", 0x33254a, [0, -0.1, 0.1], [14.8, 0.2, 9.2]],
   ["box", COLORS.teal, [0, -0.03, 4.71], [14.8, 0.05, 0.03], undefined, 1.6],
@@ -171,7 +212,7 @@ const INTERIOR: Part[] = [
   ["box", DARK, [0, 3.0, -4.4], [14.8, 0.2, 0.16]],
   ["box", COLORS.teal, [0, 2.88, -4.36], [14.8, 0.03, 0.05], undefined, 1.6],
   ...[-7.3, -3.6, 3.6, 7.3].map((x): Part => ["box", DARK, [x, 1.5, -4.4], [0.16, 3, 0.16]]),
-  ...bench(-5.4), ...bench(5.4), ...plant(-3.6, -3.7), ...plant(3.6, -3.7),
+  ...bench(5.4), ...plant(-3.6, -3.7), ...plant(3.6, -3.7),
   // the counter
   ["box", WOOD, [0, 0.33, -3], [5.2, 0.66, 0.7]],
   ...Array.from({ length: 9 }, (_, i): Part => ["box", 0x6e4854, [i * 0.56 - 2.24, 0.33, -2.64], [0.44, 0.5, 0.03]]),
@@ -267,18 +308,24 @@ export function createLobby(view: View3D) {
   );
   const cashier = build(BARISTA);
   cashier.position.set(CASHIER.x, 0.18, -3.72);
-  root.addChild(cashier);
+  const expert = build(EXPERT), grading = build(GRADING);
+  expert.position.set(GRADER.x - 0.05, 0.18, -3.72);
+  grading.position.set(GRADER.x, 0, -3);
+  root.addChild(cashier, expert, grading);
 
   // --- what the cashier sells ---
   let art: CardArt | null = null;
-  const pictures = new Map<string, FlatMaterial>();
+  const pictures = new Map<string, { texture: Texture; material: FlatMaterial }>();
   const picture = (key: string, draw: () => Texture) => {
-    let material = pictures.get(key);
-    if (!material) { pictures.set(key, material = new FlatMaterial({ baseColorTexture: draw(), alphaMode: "mask" })); }
-    return material;
+    let entry = pictures.get(key);
+    if (!entry) {
+      const texture = draw();
+      pictures.set(key, entry = { texture, material: new FlatMaterial({ baseColorTexture: texture, alphaMode: "mask" }) });
+    }
+    return entry.material;
   };
   const wares = new Container3D({ parent: root });
-  let shown: { id: string; node: Container3D; spot: typeof WARE_SPOTS[number] }[] = [];
+  let shown: { ware: string; node: Container3D; sparks: Container3D | null; spot: typeof WARE_SPOTS[number] }[] = [];
   let stock: Record<string, number> = {};
   let restocked = false;
 
@@ -293,26 +340,60 @@ export function createLobby(view: View3D) {
     node.rotation.x = -0.16;
     return node;
   }
-  /** Puts single cards out, the rarest first. New pictures are drawn one per frame, so nothing stalls. */
+  const wareOf = (ware: string) => {
+    const { card, copy } = readWare(ware);
+    return { card, copy, prized: copy.graded && copy.grade >= PRIZED };
+  };
+  /** Puts single cards out: high grades first, then what costs the most. New pictures are drawn one per frame, so nothing stalls. */
   function arrangeWares() {
     if (!restocked || !art) { return; }
-    const ids = Object.keys(stock).sort((a, b) => RARITIES.indexOf(CARDS[a].rarity) - RARITIES.indexOf(CARDS[b].rarity) || (a < b ? -1 : 1)).slice(0, WARE_SPOTS.length);
-    const fresh = ids.find((id) => !pictures.has(id));
-    if (fresh) { picture(fresh, () => art.photo(art.view(fresh), CARD_WIDTH, CARD_HEIGHT)); return; }
+    const value = (ware: string) => { const { card, copy, prized } = wareOf(ware); return (prized ? copy.grade * 1e6 : 0) + buyPrice(card, copy); };
+    const wanted = Object.keys(stock).sort((a, b) => value(b) - value(a) || (a < b ? -1 : 1)).slice(0, WARE_SPOTS.length);
+    const fresh = wanted.find((ware) => !pictures.has(ware));
+    if (fresh) {
+      const { card, copy } = wareOf(fresh);
+      picture(fresh, () => art.photo(art.view(card, copy), CARD_WIDTH + CASE_EDGE * 2, CARD_HEIGHT + CASE_EDGE * 2));
+      return;
+    }
     restocked = false;
     for (const { node } of shown) { node.destroy({ children: true }); }
-    shown = ids.map((id, i) => {
-      const spot = WARE_SPOTS[i], { rarity } = CARDS[id];
-      const node = standing(pictures.get(id), WARE.width, WARE.height, Math.min(3, stock[id]));
+    const wide = 1 + (CASE_EDGE * 2) / CARD_WIDTH, high = 1 + (CASE_EDGE * 2) / CARD_HEIGHT;
+    shown = wanted.map((ware, i) => {
+      const spot = WARE_SPOTS[i], { card, copy, prized } = wareOf(ware), { rarity } = CARDS[card];
+      const node = new Container3D();
+      const cards = standing(pictures.get(ware).material, WARE.width * wide, WARE.height * high, copy.graded ? 1 : Math.min(3, stock[ware]));
+      // the picture has room for a case around the card, which one without a case would float above
+      cards.position.y = copy.graded ? 0 : -WARE.height * (high - 1) / 2;
+      node.addChild(cards);
       node.position.set(spot.x, spot.y, spot.z);
       if (spot.counter) { node.scale.set(1.12, 1.12, 1.12); }
-      if (rarity === "rare" || rarity === "super") {
+      let sparks: Container3D | null = null;
+      if (prized) {
+        // on a stand of its own, with a halo, and stars around a 10
+        const color = gradeColor(copy.grade), top = copy.grade === TOP_GRADE;
+        cards.position.y = 0.05;
+        node.addChild(build([
+          ["tube", 0x241a38, [0, 0.025, 0.02], [0.36, 0.05, 0.2]], ["tube", color, [0, 0.055, 0.02], [0.32, 0.015, 0.17], undefined, 1.8],
+          ["hoop", color, [0, 0.32, -0.11], [0.56, 2, 0.56], [Math.PI / 2 - 0.16, 0, 0], top ? 2 : 1.2],
+        ]));
+        if (top) {
+          sparks = build([0, 1, 2, 3].map((i): Part => ["gem", color, [Math.cos(i * Math.PI / 2) * 0.25, 0.12 + i * 0.13, Math.sin(i * Math.PI / 2) * 0.14], [0.045, 0.07, 0.045], undefined, 2]));
+          node.addChild(sparks);
+        }
+      } else if (rarity === "rare" || rarity === "super") {
         // a glowing stand, so they stand out
         node.addChild(build([["box", rarity === "super" ? 0xb56bff : COLORS.lamp, [0, 0.012, 0.03], [WARE.width, 0.024, 0.07], undefined, 1.6]]));
       }
       wares.addChild(node);
-      return { id, node, spot };
+      return { ware, node, spot, sparks };
     });
+    // there are too many kinds to keep all of their pictures
+    for (const [key, { texture, material }] of pictures) {
+      if (key.startsWith("pack/") || wanted.includes(key)) { continue; }
+      pictures.delete(key);
+      material.destroy();
+      texture.destroy(true);
+    }
   }
 
   const note = (size: number, fill = COLORS.text) => {
@@ -337,6 +418,7 @@ export function createLobby(view: View3D) {
   /** The table it's over, how far it has popped up, and whether the mouse is on it. */
   let badgeTable = -1, badgeSize = 0, pointed = false;
   const cashierNote = note(16, COLORS.lamp);
+  const expertNote = note(16, COLORS.teal);
   let remark = "", remarkTime = 0;
   const wareNote = note(17);
   wareNote.zIndex = 3;
@@ -369,6 +451,7 @@ export function createLobby(view: View3D) {
   function near(): Target | null {
     if (!self() || seated()) { return null; }
     if (distance(me, CASHIER) < REACH) { return { kind: "cashier" }; }
+    if (atGrader(me)) { return { kind: "grader" }; }
     let best = -1;
     TABLES.forEach((t, i) => {
       if (distance(t, me) < REACH && state.tables[i]?.status !== "playing" && (best === -1 || distance(t, me) < distance(TABLES[best], me))) { best = i; }
@@ -588,6 +671,7 @@ export function createLobby(view: View3D) {
     /** Where to stand to use something: the side you come from. */
     approach(target: Target): Spot {
       if (target.kind === "cashier") { return CASHIER; }
+      if (target.kind === "grader") { return GRADER; }
       const t = TABLES[target.table];
       const d = Math.max(0.1, distance(me, t));
       return { x: t.x + ((me.x - t.x) / d) * TABLE_RADIUS * 0.9, z: t.z + ((me.z - t.z) / d) * TABLE_RADIUS * 0.9 };
@@ -631,7 +715,10 @@ export function createLobby(view: View3D) {
         const corner = view.worldToScreen(scratch.set(x + WARE.width / 2, y + WARE.height, z), screen);
         return middle && corner && Math.abs(global.x - middle.x) < Math.abs(corner.x - middle.x) && Math.abs(global.y - middle.y) < Math.abs(corner.y - middle.y);
       });
-      wareNote.text = found ? `${CARDS[found.id].name}\n${stock[found.id] ?? 0} left · ${CARD_PRICE[CARDS[found.id].rarity]} coins` : "";
+      if (found) {
+        const { card, copy } = wareOf(found.ware);
+        wareNote.text = `${CARDS[card].name}\n${copy.graded ? `Grade ${copy.grade}, ${gradeName(copy.grade)}\n` : ""}${stock[found.ware] ?? 0} left · ${buyPrice(card, copy)} coins`;
+      }
       if (found) { place(wareNote, found.spot.x, found.spot.y + WARE.height, found.spot.z); } else { wareNote.visible = false; }
       return !!found;
     },
@@ -647,6 +734,7 @@ export function createLobby(view: View3D) {
       const spot = hit(0), top = hit(0.4);
       const table = TABLES.findIndex((t) => distance(t, top) < 0.95);
       if (table !== -1) { return { target: { kind: "table", table }, spot }; }
+      if (top.z < -2.5 && Math.abs(top.x - GRADER.x) < 1.4) { return { target: { kind: "grader" }, spot }; }
       return { target: top.z < -2.5 && Math.abs(top.x) < 2.7 ? { kind: "cashier" } : null, spot };
     },
 
@@ -673,7 +761,10 @@ export function createLobby(view: View3D) {
       time += dt;
       moveMe(dt);
       arrangeWares();
-      for (const { node, spot, id } of shown) { if (spot.counter) { node.rotation.y = Math.sin(time * 1.1 + id.length) * 0.22; } }
+      for (const { node, spot, ware, sparks } of shown) {
+        if (spot.counter) { node.rotation.y = Math.sin(time * 1.1 + ware.length) * 0.22; }
+        if (sparks) { sparks.rotation.y = time * 1.3; }
+      }
       if (state) { for (const [id, guest] of guests) { animate(id, guest, dt); } }
       updateSpeech(dt);
       const s = self();
@@ -685,7 +776,7 @@ export function createLobby(view: View3D) {
       const target = near();
       usable.visible = target !== null;
       if (target) {
-        const at = target.kind === "table" ? TABLES[target.table] : { x: 0, z: -2.1 };
+        const at = target.kind === "table" ? TABLES[target.table] : { x: target.kind === "grader" ? GRADER.x : 0, z: -2.1 };
         const size = target.kind === "table" ? 2.2 : 0.9;
         usable.position.set(at.x, 0.03, at.z);
         usable.scale.set(size, 1, size);
@@ -722,6 +813,10 @@ export function createLobby(view: View3D) {
       cashier.rotation.y = Math.max(-0.7, Math.min(0.7, Math.atan2(me.x, me.z + 3.7)));
       cashierNote.text = remarkTime > 0 ? remark : near()?.kind === "cashier" ? "" : "Cashier"; // up close it would cover the shelf
       place(cashierNote, 0, 1.36, -3.72);
+      expert.position.y = 0.18 + Math.sin(time * 1.7) * 0.015;
+      expert.rotation.y = Math.max(-0.7, Math.min(0.7, Math.atan2(me.x - GRADER.x, me.z + 3.7)));
+      expertNote.text = near()?.kind === "grader" ? "" : "Card grading";
+      place(expertNote, GRADER.x, 1.4, -3.72);
     },
 
     /** Follows your guest, and comes closer once you sit. */

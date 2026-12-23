@@ -1,4 +1,5 @@
 import { CARDS, PLANETS, PLANET_IDS, totalCost, type Card, type PlanetId, type Rarity } from "./cards.js";
+import { GRADE_WORTH, newCopy, type Copy } from "./grading.js";
 
 /** What each player collects: cards, coins and a deck made of the cards they own. The server keeps it, see `src/profiles.ts`. */
 export interface Profile {
@@ -7,6 +8,8 @@ export interface Profile {
   starter: boolean;
   /** Copies owned, by card id. There's no limit. */
   cards: Record<string, number>;
+  /** Each of those copies with its condition, by card id. Change both together, with `addCopy` and `takeCopy`. */
+  copies: Record<string, Copy[]>;
   deck: string[];
   /** Finished matches since the last free booster. */
   stamps: number;
@@ -34,8 +37,11 @@ export const COINS = { win: 50, botWin: 30, loss: 20, botLoss: 10, firstWin: 60 
 export const MIN_ACTIONS = 3;
 /** Buying the one card you're after, when the cashier has it: only cards that players sold. */
 export const CARD_PRICE: Record<Rarity, number> = { common: 30, uncommon: 60, rare: 120, super: 500 };
-/** What the cashier pays for a card. A whole booster has to sell for less than its price. */
+/** What the cashier pays for a card without a grade, however it looks. A whole booster has to sell for less than its price. */
 export const SELL_COINS: Record<Rarity, number> = { common: 10, uncommon: 20, rare: 30, super: 60 };
+/** Coins for selling this copy to the cashier, and for buying one like it. */
+export const sellPrice = (card: string, copy: Copy) => Math.round(SELL_COINS[CARDS[card].rarity] * (copy.graded ? GRADE_WORTH[copy.grade - 1] : 1));
+export const buyPrice = (card: string, copy: Copy) => Math.round(CARD_PRICE[CARDS[card].rarity] * (copy.graded ? GRADE_WORTH[copy.grade - 1] : 1));
 export const BOOSTER: Rarity[] = ["common", "common", "common", "uncommon", "rare"];
 /** How often a booster's rare is a super rare instead. */
 export const SUPER_CHANCE = 0.08;
@@ -44,13 +50,32 @@ export const MISSING_WEIGHT = 3;
 
 export const NAME_LENGTH = { min: 3, max: 20 }, PASSWORD_LENGTH = { min: 8, max: 100 };
 
-export const freshProfile = (): Profile => ({ coins: START_COINS, starter: false, cards: {}, deck: [], stamps: 0, packs: 0, unopened: null, lastWin: "" });
+export const freshProfile = (): Profile => ({ coins: START_COINS, starter: false, cards: {}, copies: {}, deck: [], stamps: 0, packs: 0, unopened: null, lastWin: "" });
 
 const all = Object.values(CARDS);
 export const isCard = (id: unknown): id is string => typeof id === "string" && Object.hasOwn(CARDS, id);
 export const isPlanet = (id: unknown): id is PlanetId => PLANET_IDS.includes(id as PlanetId);
 /** The café's own monsters: everyone has them from the start, so no booster holds them. */
 const isHouse = (card: Card) => !card.planet && card.rarity === "common";
+
+export function addCopy(profile: Pick<Profile, "cards" | "copies">, card: string, copy: Copy) {
+  profile.cards[card] = (profile.cards[card] ?? 0) + 1;
+  (profile.copies[card] ??= []).push(copy);
+}
+/** Takes a copy away from its owner, or returns undefined when they don't have it. */
+export function takeCopy(profile: Pick<Profile, "cards" | "copies">, card: string, id: number): Copy | undefined {
+  const i = profile.copies[card]?.findIndex((copy) => copy.id === id) ?? -1;
+  if (i === -1) { return undefined; }
+  const [copy] = profile.copies[card].splice(i, 1);
+  if (--profile.cards[card] <= 0) { delete profile.cards[card]; delete profile.copies[card]; }
+  return copy;
+}
+/** The copy to show for a card: the one with the best grade, else the one that looks best. */
+export const bestCopy = (profile: Profile, card: string): Copy | null =>
+  [...profile.copies[card] ?? []].sort((a, b) => Number(b.graded) - Number(a.graded) || b.grade - a.grade)[0] ?? null;
+/** The copies nobody misses: without a grade, the most worn first, as long as enough are left for a deck. */
+export const spares = (profile: Profile, card: string): Copy[] =>
+  (profile.copies[card] ?? []).filter((copy) => !copy.graded).sort((a, b) => a.grade - b.grade).slice(0, Math.max(0, (profile.cards[card] ?? 0) - COPIES));
 
 /** The free cards for two planets: two of each of their 1st century commons and of the café's. They're also a deck. */
 export const starterDeck = (planets: PlanetId[]) =>
@@ -145,22 +170,23 @@ export function autoDeck(owned: Record<string, number>, planets: PlanetId[]): st
 }
 
 /** One card from a booster. `coins` is only in boosters saved by older versions, which turned third copies into coins. */
-export interface Pull { card: string; coins?: number; }
+export interface Pull { card: string; coins?: number; copy?: Copy; }
 export interface Booster { id: string; planet: PlanetId; pulls: Pull[]; }
 
 /** What a planet's booster can hold. The café's rare and super rare are in all of them. */
 export const boosterPool = (planet: PlanetId, rarity: Rarity) =>
   all.filter((card) => card.rarity === rarity && (card.planet === planet || (!card.planet && !isHouse(card))));
 
-/** Opens a booster: adds its cards to `owned`, rarest last. Any card of the planet can come up again, but missing ones are likelier. */
-export function openBooster(planet: PlanetId, owned: Record<string, number>, random: () => number): Pull[] {
-  const weight = (card: Card) => ((owned[card.id] ?? 0) < COPIES ? MISSING_WEIGHT : 1);
+/** Opens a booster: adds its cards to the profile, rarest last. Any card of the planet can come up again, but missing ones are likelier. */
+export function openBooster(planet: PlanetId, profile: Pick<Profile, "cards" | "copies">, random: () => number): Pull[] {
+  const weight = (card: Card) => ((profile.cards[card.id] ?? 0) < COPIES ? MISSING_WEIGHT : 1);
   return BOOSTER.map((slot) => {
     const pool = boosterPool(planet, slot === "rare" && random() < SUPER_CHANCE ? "super" : slot);
     let roll = random() * pool.reduce((sum, card) => sum + weight(card), 0);
     const { id } = pool.find((card) => (roll -= weight(card)) < 0) ?? pool.at(-1);
-    owned[id] = (owned[id] ?? 0) + 1;
-    return { card: id };
+    const copy = newCopy(random);
+    addCopy(profile, id, copy);
+    return { card: id, copy };
   });
 }
 

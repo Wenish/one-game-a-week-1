@@ -3,7 +3,8 @@ import { Room, matchMaker, type Client } from "colyseus";
 import type { CafeRoom } from "./CafeRoom.js";
 import { GuestState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
 import { AccountError, discordName, loadProfile, login, logout, playerOf, register, signInWithDiscord, updateProfile } from "../profiles.js";
-import { BOOSTER_PRICE, CARD_PRICE, DECK_MAX, SELL_COINS, isCard, isPlanet, openBooster, sellable, starterDeck, whyNotDeck, type Profile } from "../shared/collection.js";
+import { BOOSTER_PRICE, DECK_MAX, addCopy, buyPrice, copiesIn, isCard, isPlanet, openBooster, sellPrice, starterDeck, takeCopy, whyNotDeck, type Profile } from "../shared/collection.js";
+import { GRADING_FEE, gradeAt, newCopy, newId, readWare, wareKey } from "../shared/grading.js";
 import { restock, stock } from "../shop.js";
 import { CARDS } from "../shared/cards.js";
 import { activeSeat } from "../shared/rules.js";
@@ -16,6 +17,9 @@ const RECONNECT_SECONDS = 20;
 const PREVIEW_MS = 2000;
 /** A guest can say one thing this often, and a few at once after a pause. */
 const CHAT_MS = 1500, CHAT_BURST = 4;
+
+/** What pages from before cards had a condition are told when they trade. */
+const OLD_PAGE = "Cards have grades now! Reload the page to trade";
 
 const isNumber = (value: unknown): value is number => Number.isFinite(value);
 const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
@@ -108,7 +112,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         if (profile.starter) { return "You already have your starter deck"; }
         profile.starter = true;
         profile.deck = starterDeck(planets);
-        for (const id of profile.deck) { profile.cards[id] = (profile.cards[id] ?? 0) + 1; }
+        for (const id of profile.deck) { addCopy(profile, id, newCopy(Math.random)); }
       });
     },
     /**
@@ -125,7 +129,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         if (!profile.starter) { return "Take your free starter deck first"; }
         if (profile.unopened) { return; }
         if (profile.packs > 0) { profile.packs--; } else if (profile.coins >= BOOSTER_PRICE) { profile.coins -= BOOSTER_PRICE; } else { return "Not enough coins"; }
-        profile.unopened = { id: randomUUID(), planet, pulls: openBooster(planet, profile.cards, Math.random) };
+        profile.unopened = { id: randomUUID(), planet, pulls: openBooster(planet, profile, Math.random) };
       });
     },
     /** All cards of a booster are turned over. */
@@ -134,32 +138,56 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         if (profile.unopened?.id === data?.id) { profile.unopened = null; }
       });
     },
-    /** Buys one copy of a card that players sold. */
+    /** Buys one of the cards that players sold, by its `wareKey`. */
     buy: (client: Client, data: any) => {
-      const id = data?.card;
-      if (!isCard(id)) { return; }
+      const key = data?.ware;
+      const ware = typeof key === "string" ? readWare(key) : null;
       this.change(client, (profile) => {
+        if (!ware || !isCard(ware.card)) { return OLD_PAGE; }
         if (!profile.starter) { return "Take your free starter deck first"; }
-        if (!stock.get(id)) { return "The cashier has none of it. Someone has to sell one first"; }
-        if (profile.coins < CARD_PRICE[CARDS[id].rarity]) { return "Not enough coins"; }
-        profile.coins -= CARD_PRICE[CARDS[id].rarity];
-        profile.cards[id] = (profile.cards[id] ?? 0) + 1;
-        restock(id, -1);
+        if (!stock.get(key)) { return "The cashier has none of it. Someone has to sell one first"; }
+        const price = buyPrice(ware.card, ware.copy);
+        if (profile.coins < price) { return "Not enough coins"; }
+        profile.coins -= price;
+        addCopy(profile, ware.card, { ...ware.copy, id: newId(Math.random) });
+        restock(key, -1);
       });
       this.showStock();
     },
-    /** Sells copies of a card to the cashier, who sells them on. Those in the deck stay. */
+    /** Sells copies of a card to the cashier, who sells them on. Enough for the deck have to stay. */
     sell: (client: Client, data: any) => {
-      const { card: id, count } = data ?? {};
-      if (!isCard(id) || !Number.isInteger(count) || count < 1) { return; }
+      const card = data?.card;
+      const ids: unknown[] = Array.isArray(data?.ids) ? [...new Set(data.ids)] : [];
       this.change(client, (profile) => {
-        if (count > sellable(profile, id)) { return "You can only sell cards that aren't in your deck"; }
-        profile.coins += SELL_COINS[CARDS[id].rarity] * count;
-        profile.cards[id] -= count;
-        if (!profile.cards[id]) { delete profile.cards[id]; }
-        restock(id, count);
+        if (!isCard(card) || !ids.length) { return OLD_PAGE; }
+        if (ids.length > (profile.cards[card] ?? 0) - copiesIn(profile.deck, card)) { return "You can only sell cards that aren't in your deck"; }
+        const sold = ids.map((id) => takeCopy(profile, card, id as number));
+        if (!sold.every((copy) => copy)) { return "You don't have that card anymore"; }
+        for (const copy of sold) {
+          profile.coins += sellPrice(card, copy);
+          restock(wareKey(card, copy), 1);
+        }
       });
       this.showStock();
+    },
+    /** Has a copy graded, for good. Answers "graded" with what it was and what it became. */
+    grade: (client: Client, data: any) => {
+      const { card, id } = data ?? {};
+      if (!isCard(card)) { return; }
+      let result: { card: string; id: number; from: number; grade: number };
+      this.change(client, (profile) => {
+        const copy = profile.copies[card]?.find((other) => other.id === id);
+        if (!copy) { return "You don't have that card anymore"; }
+        if (copy.graded) { return "It has its grade already, and keeps it"; }
+        const fee = GRADING_FEE[CARDS[card].rarity];
+        if (profile.coins < fee) { return "Not enough coins"; }
+        profile.coins -= fee;
+        const from = copy.grade;
+        copy.grade = gradeAt(from, Math.random);
+        copy.graded = true;
+        result = { card, id, from, grade: copy.grade };
+      });
+      if (result) { client.send("graded", result); }
     },
     deck: (client: Client, data: any) => {
       const deck = data?.cards;

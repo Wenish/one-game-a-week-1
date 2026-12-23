@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { NAME_LENGTH, PASSWORD_LENGTH, freshProfile, isCard, type OwnProfile, type Profile } from "./shared/collection.js";
+import { newCopy, type Copy } from "./shared/grading.js";
 import { readDiscordTicket } from "./discord.js";
 import { cleanName } from "./shared/lobby.js";
 import { db, loadPlayer, savePlayer } from "./storage.js";
@@ -32,8 +33,19 @@ export function playerOf(key: unknown): string {
   return (sessionPlayer.get(hash)?.player as string | undefined) ?? hash;
 }
 
+/** A copy from before there were grades. Its condition comes from whose it is, so it's the same until it's saved. */
+function oldCopy(player: string, card: string, i: number): Copy {
+  const hash = createHash("sha256").update(`${player}/${card}/${i}`).digest();
+  let at = 0;
+  return newCopy(() => hash.readUInt32LE(4 * at++) / 2 ** 32);
+}
+
 export function loadProfile(player: string): OwnProfile {
   const profile: Profile = { ...freshProfile(), ...loadPlayer<Partial<Profile>>(player) };
+  for (const [card, count] of Object.entries(profile.cards)) {
+    const copies = profile.copies[card] ?? [];
+    if (copies.length !== count) { profile.copies[card] = Array.from({ length: count }, (_, i) => copies[i] ?? oldCopy(player, card, i)); }
+  }
   // cards can be taken out of the game
   profile.deck = profile.deck.filter(isCard);
   if (!profile.unopened?.pulls.every(({ card }) => isCard(card))) { profile.unopened = null; }

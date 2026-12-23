@@ -4,10 +4,11 @@ import { loadProfile, playerOf, updateProfile } from "../src/profiles.js";
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import { CARDS, PLANET_IDS, type PlanetId } from "../src/shared/cards.js";
 import {
-  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, SELL_COINS, STAMPS, SUPER_CHANCE, START_COINS, autoDeck, boosterPool, freshProfile, openBooster, payMatch,
-  planetsOf, sellable, starterDeck, whyNotAdd, whyNotDeck, type OwnProfile,
+  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, SELL_COINS, STAMPS, SUPER_CHANCE, START_COINS, addCopy, autoDeck, boosterPool, buyPrice, freshProfile, openBooster, payMatch,
+  planetsOf, sellPrice, sellable, spares, starterDeck, whyNotAdd, whyNotDeck, type OwnProfile,
 } from "../src/shared/collection.js";
-import { restock, stock } from "../src/shop.js";
+import { AGAIN_CHANCE, GRADE_WORTH, GRADING_FEE, NEW_GRADES, gradeAt, improveChance, newCopy, readWare, wareKey, type Copy } from "../src/shared/grading.js";
+import { loadStock, restock, stock } from "../src/shop.js";
 import { db, savePlayer } from "../src/storage.js";
 import { colyseus, until } from "./server.js";
 
@@ -26,9 +27,9 @@ describe("collecting", () => {
   });
 
   it("fills boosters with the planet's cards, without a limit and missing ones more often", () => {
-    const owned: Record<string, number> = {};
+    const profile = freshProfile(), owned = profile.cards;
     for (let i = 0; i < 300; i++) {
-      const pulls = openBooster("mosshara", owned, Math.random);
+      const pulls = openBooster("mosshara", profile, Math.random);
       assert.deepStrictEqual(pulls.map(({ card }) => CARDS[card].rarity === "super" ? "rare" : CARDS[card].rarity), BOOSTER);
       assert.ok(pulls.every(({ card }) => [undefined, "mosshara"].includes(CARDS[card].planet)));
     }
@@ -37,15 +38,15 @@ describe("collecting", () => {
     // the one that's missing takes as much of the roll as three others
     const pool = boosterPool("cindra", "uncommon");
     const most = Object.fromEntries(pool.slice(0, -1).map((card) => [card.id, COPIES]));
-    const at = (random: number) => openBooster("cindra", { ...most }, () => random)[3].card;
+    const at = (random: number) => openBooster("cindra", { cards: { ...most }, copies: {} }, () => random)[3].card;
     assert.strictEqual(at((pool.length - 1) / (pool.length + 2) + 0.01), pool.at(-1).id);
     assert.ok(BOOSTER.reduce((sum, rarity) => sum + SELL_COINS[rarity], 0) < BOOSTER_PRICE, "opening boosters to sell doesn't pay");
     for (const rarity of BOOSTER) { assert.ok(SELL_COINS[rarity] < CARD_PRICE[rarity]); }
   });
 
   it("puts a super rare in a booster with luck", () => {
-    const owned: Record<string, number> = {};
-    const last = (random: number) => openBooster("cindra", owned, () => random).at(-1).card;
+    const profile = freshProfile(), owned = profile.cards;
+    const last = (random: number) => openBooster("cindra", profile, () => random).at(-1).card;
     assert.strictEqual(CARDS[last(SUPER_CHANCE)].rarity, "rare");
     assert.deepStrictEqual([last(0), last(0), last(0)], ["cafe-lotus", "cafe-lotus", "cafe-lotus"]);
     assert.strictEqual(owned["cafe-lotus"], 3);
@@ -70,6 +71,62 @@ describe("collecting", () => {
     for (let i = 2; i < STAMPS; i++) { payMatch(profile, false, false, "2026-12-22"); }
     assert.strictEqual(profile.packs, 1);
     assert.strictEqual(profile.stamps, 0);
+  });
+
+  it("makes high grades rare and worth more, and never gives a card less than it looks like", () => {
+    const many = Array.from({ length: 20_000 }, () => newCopy(Math.random).grade);
+    assert.deepStrictEqual([...new Set(many)].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert.strictEqual(Math.min(...NEW_GRADES), NEW_GRADES[9]);
+    for (let grade = 1; grade <= 10; grade++) {
+      assert.strictEqual(gradeAt(grade, () => 0.999), grade);
+      assert.strictEqual(gradeAt(grade, () => 0), 10, "every card can become a 10");
+      if (grade > 1) { assert.ok(GRADE_WORTH[grade - 1] > GRADE_WORTH[grade - 2]); }
+      if (grade > 1 && grade < 10) { assert.ok(improveChance(grade) > improveChance(grade - 1)); }
+    }
+    assert.ok(improveChance(1) * AGAIN_CHANCE ** 8 < 1 / 10_000);
+  });
+
+  it("can't make coins out of boosters, even when only the right cards are graded", () => {
+    /** The chance that a card that looks like `from` gets `to`. */
+    const chance = (from: number, to: number) => to < from ? 0 : to === from ? 1 - improveChance(from)
+      : improveChance(from) * AGAIN_CHANCE ** (to - from - 1) * (to === 10 ? 1 : 1 - AGAIN_CHANCE);
+    const value = (rarity: keyof typeof SELL_COINS) => NEW_GRADES.reduce((sum, share, i) => {
+      const graded = GRADE_WORTH.reduce((all, worth, j) => all + chance(i + 1, j + 1) * worth, 0) * SELL_COINS[rarity] - GRADING_FEE[rarity];
+      return sum + (share / 100) * Math.max(SELL_COINS[rarity], graded);
+    }, 0);
+    const booster = BOOSTER.reduce((sum, rarity) => sum + (rarity === "rare" ? SUPER_CHANCE * value("super") + (1 - SUPER_CHANCE) * value("rare") : value(rarity)), 0);
+    assert.ok(booster > 85 && booster < BOOSTER_PRICE, `a booster is worth ${booster}`);
+    for (const id of ["cindra-m1", "cindra-m6", "cafe-lotus"]) {
+      for (let grade = 1; grade <= 10; grade++) { for (const graded of [true, false]) { assert.ok(sellPrice(id, { id: 1, grade, graded }) < buyPrice(id, { id: 1, grade, graded })); } }
+    }
+  });
+
+  it("offers only worn copies without a grade as spares", () => {
+    const profile = freshProfile();
+    const grades: [number, boolean][] = [[2, true], [9, false], [3, false], [10, true], [5, false]];
+    grades.forEach(([grade, graded], id) => addCopy(profile, "cindra-m1", { id, grade, graded }));
+    assert.deepStrictEqual(spares(profile, "cindra-m1").map(({ grade }) => grade), [3, 5, 9]);
+    const copy: Copy = { id: 0, grade: 10, graded: true };
+    assert.deepStrictEqual(readWare(wareKey("cafe-lotus", copy)), { card: "cafe-lotus", copy });
+    assert.strictEqual(readWare("cindra-m1"), null);
+  });
+
+  it("gives cards from before there were grades a condition, and keeps it", () => {
+    const player = playerOf("another old key of 24 letters");
+    savePlayer(player, { cards: { "cindra-m1": 3 } });
+    const { copies } = loadProfile(player);
+    assert.strictEqual(copies["cindra-m1"].length, 3);
+    assert.deepStrictEqual(loadProfile(player).copies, copies);
+    updateProfile(player, (profile) => { profile.coins++; });
+    assert.deepStrictEqual(loadProfile(player).copies, copies);
+
+    db.prepare("INSERT INTO stock VALUES (?, ?)").run("cindra-m2", 4);
+    loadStock();
+    const total = () => [...stock].reduce((sum, [key, count]) => sum + (readWare(key).card === "cindra-m2" ? count : 0), 0);
+    assert.strictEqual(total(), 4);
+    loadStock();
+    assert.strictEqual(total(), 4, "only once");
+    for (const key of [...stock.keys()]) { restock(key, -stock.get(key)); }
   });
 
   it("reads profiles saved by older versions", () => {
@@ -160,28 +217,59 @@ describe("collecting in the café", () => {
       lobby.send("starter", { planets: ["cindra", "nocthra"] });
       await until("the deck is there", () => got.profile.starter);
     }
-    const card = "vitrix-m6", before = stock.get(card) ?? 0;
-    assert.strictEqual(before, 0);
-    buyer.lobby.send("buy", { card });
+    const card = "vitrix-m6";
+    const ware = `${card}/3`, prized = `${card}/9g`;
+    buyer.lobby.send("buy", { ware });
     await until("nobody sold one yet", () => buyer.got.denied.length === 1);
-    updateProfile(playerOf(seller.key), (profile) => { profile.cards[card] = 5; });
-    seller.lobby.send("sell", { card, count: -1 });
-    seller.lobby.send("sell", { card, count: 6 });
-    await until("more than they have is refused", () => seller.got.denied.length === 1);
-    seller.lobby.send("sell", { card: seller.got.profile.deck[0], count: 1 });
-    await until("cards in the deck stay", () => seller.got.denied.length === 2);
-    seller.lobby.send("sell", { card, count: 3 });
-    await until("the shelf shows them", () => buyer.lobby.state.stock.get(card) === 3 && seller.got.profile.cards[card] === 2);
-    assert.strictEqual(seller.got.profile.coins, START_COINS + SELL_COINS.rare * 3);
     buyer.lobby.send("buy", { card });
-    await until("one is bought", () => buyer.got.profile.cards[card] === 1 && buyer.lobby.state.stock.get(card) === 2);
+    await until("old pages are told", () => buyer.got.denied.some((reason) => /Reload/.test(reason)));
+    updateProfile(playerOf(seller.key), (profile) => { for (let id = 1; id <= 5; id++) { addCopy(profile, card, id === 5 ? { id, grade: 9, graded: true } : { id, grade: 3, graded: false }); } });
+    seller.lobby.send("sell", { card, ids: [1, 1, 77] });
+    await until("one they don't have is refused", () => seller.got.denied.length === 1);
+    const [own] = seller.got.profile.deck;
+    seller.lobby.send("sell", { card: own, ids: [seller.got.profile.copies[own][0].id] });
+    await until("cards in the deck stay", () => seller.got.denied.length === 2);
+    seller.lobby.send("sell", { card, ids: [1, 2, 3, 5] });
+    await until("the shelf shows them", () => buyer.lobby.state.stock.get(ware) === 3 && buyer.lobby.state.stock.get(prized) === 1 && seller.got.profile.cards[card] === 1);
+    assert.deepStrictEqual(seller.got.profile.copies[card], [{ id: 4, grade: 3, graded: false }]);
+    assert.strictEqual(seller.got.profile.coins, START_COINS + SELL_COINS.rare * 3 + SELL_COINS.rare * GRADE_WORTH[8]);
+    buyer.lobby.send("buy", { ware });
+    await until("one is bought", () => buyer.got.profile.cards[card] === 1 && buyer.lobby.state.stock.get(ware) === 2);
     assert.strictEqual(buyer.got.profile.coins, START_COINS - CARD_PRICE.rare);
-    assert.strictEqual(db.prepare("SELECT count FROM stock WHERE card = ?").get(card).count, 2, "it's saved");
+    assert.strictEqual(db.prepare("SELECT count FROM stock WHERE card = ?").get(ware).count, 2, "it's saved");
     updateProfile(playerOf(buyer.key), (profile) => { profile.coins = 1000; });
-    for (let i = 0; i < 3; i++) { buyer.lobby.send("buy", { card }); }
-    await until("it's sold out", () => buyer.got.denied.length === 2 && !buyer.lobby.state.stock.has(card));
-    assert.strictEqual(buyer.got.profile.cards[card], 3, "more than two can be owned");
-    assert.strictEqual(sellable(buyer.got.profile, card), 3);
+    buyer.lobby.send("buy", { ware: prized });
+    await until("the graded one is bought", () => buyer.got.profile.copies[card].some((copy) => copy.graded && copy.grade === 9));
+    assert.strictEqual(buyer.got.profile.coins, 1000 - CARD_PRICE.rare * GRADE_WORTH[8]);
+    const refused = buyer.got.denied.length;
+    for (let i = 0; i < 3; i++) { buyer.lobby.send("buy", { ware }); }
+    await until("it's sold out", () => buyer.got.denied.length === refused + 1 && !buyer.lobby.state.stock.has(ware));
+    assert.strictEqual(buyer.got.profile.cards[card], 4, "more than two can be owned");
+    assert.strictEqual(sellable(buyer.got.profile, card), 4);
+  });
+
+  it("grades a card once, for a fee, and for good", async () => {
+    const { lobby, got, key } = await enter();
+    const results: any[] = [];
+    lobby.onMessage("graded", (result: any) => { results.push(result); });
+    const card = "cindra-m6";
+    updateProfile(playerOf(key), (profile) => {
+      profile.starter = true;
+      profile.coins = GRADING_FEE.rare;
+      addCopy(profile, card, { id: 1, grade: 4, graded: false });
+      addCopy(profile, card, { id: 2, grade: 4, graded: false });
+    });
+    lobby.send("grade", { card, id: 1 });
+    await until("it's graded", () => results.length === 1);
+    const saved = loadProfile(playerOf(key));
+    assert.strictEqual(saved.coins, 0);
+    assert.deepStrictEqual(saved.copies[card], [{ id: 1, grade: results[0].grade, graded: true }, { id: 2, grade: 4, graded: false }]);
+    assert.ok(results[0].from === 4 && results[0].grade >= 4);
+    lobby.send("grade", { card, id: 1 });
+    lobby.send("grade", { card, id: 2 });
+    lobby.send("grade", { card, id: 3 });
+    await until("a second time, without coins, or one that's not there is refused", () => got.denied.length === 3);
+    assert.deepStrictEqual(loadProfile(playerOf(key)), saved);
   });
 
   it("sells single cards, and saves only decks of owned cards", async () => {
@@ -192,9 +280,9 @@ describe("collecting in the café", () => {
     const better = [...deck.slice(0, DECK_MIN - 1), "cindra-m6"];
     lobby.send("deck", { cards: better });
     await until("a card they don't own is refused", () => got.denied.length === 1);
-    restock("cindra-m6", 1);
-    lobby.send("buy", { card: "constructor" });
-    lobby.send("buy", { card: "cindra-m6" });
+    restock("cindra-m6/5", 1);
+    lobby.send("buy", { ware: "constructor/5" });
+    lobby.send("buy", { ware: "cindra-m6/5" });
     await until("the card is bought", () => got.profile.cards["cindra-m6"] === 1);
     assert.strictEqual(got.profile.coins, coins - CARD_PRICE.rare);
     lobby.send("deck", { cards: better });

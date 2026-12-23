@@ -52,6 +52,7 @@ in vec4 vColor;
 out vec4 result;
 uniform sampler2D uSubject;
 uniform sampler2D uFront;
+uniform sampler2D uWear;
 uniform vec2 uTilt;
 uniform float uTime;
 uniform float uThick;
@@ -150,6 +151,8 @@ void main() {
   // light sliding over the lacquer
   float band = dot(vP, vec2(0.75, 0.4)) + dot(uTilt, vec2(1.5, 1.1)) - 0.45;
   c += vec3(1.0, 0.96, 0.9) * (exp(-band * band * 14.0) * 0.11 + exp(-(band - 0.32) * (band - 0.32) * 260.0) * 0.1);
+  vec4 wear = texture(uWear, vP / (CARD * 2.0) + 0.5);
+  c = c * (1.0 - wear.a) + wear.rgb;
   float shape = ramp(smoothing * 0.5, -smoothing * 0.5, edge);
   result = vec4(clamp(c, 0.0, 1.0), 1) * shape * vColor;
 }
@@ -1237,8 +1240,8 @@ vec3 front() {
 
 const programs = new Map<string, GlProgram>();
 
-/** The shader of a rare card. "front" is its text and badges, "thick" is for pictures that are flat. */
-export function createFoil(id: string, subject: Texture, front: Texture, thick: boolean) {
+/** The shader of a rare card. "front" is its text and badges, "wear" what happened to this copy. "thick" is for pictures that are flat. */
+export function createFoil(id: string, subject: Texture, front: Texture, wear: Texture, thick: boolean) {
   let glProgram = programs.get(id);
   if (!glProgram) {
     glProgram = new GlProgram({ vertex: VERTEX, fragment: COMMON + WORLDS[id] + MAIN, name: `foil-${id}` });
@@ -1249,7 +1252,7 @@ export function createFoil(id: string, subject: Texture, front: Texture, thick: 
     uTime: { value: 0, type: "f32" },
     uThick: { value: thick ? 1 : 0, type: "f32" },
   });
-  const shader = new Shader({ glProgram, resources: { foil, uSubject: subject.source, uFront: front.source } });
+  const shader = new Shader({ glProgram, resources: { foil, uSubject: subject.source, uFront: front.source, uWear: wear.source } });
   return { shader, uniforms: foil.uniforms };
 }
 

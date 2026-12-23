@@ -100,7 +100,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     tile.addChild(back, art, name, keyword);
     tile.position.set(24 + i * (TILE.width + TILE.gap), 56);
     tooltip.attach(tile, () => {
-      if (profile.starter) { return { title: `${PLANETS[id].name} booster`, text: "5 cards: 3 commons, 1 uncommon and 1 rare. With luck the rare is a super rare. Cards you have fewer than 2 of come up more often, and you can sell your spares here." }; }
+      if (profile.starter) { return { title: `${PLANETS[id].name} booster`, text: "5 cards: 3 commons, 1 uncommon and 1 rare. With luck the rare is a super rare. Cards you have fewer than 2 of come up more often, and you can sell your spares here. Look at their condition: clean ones are worth a grade at the counter on the left." }; }
       const { name, style, ability, value } = PLANETS[id];
       const keyword = keywordTerm(ability, value);
       return { title: name, text: `${style}\n${keyword.name}: ${keyword.meaning}` };

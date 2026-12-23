@@ -27,7 +27,8 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
   - Everyone has a profile (coins, cards, deck), read and changed only through `src/profiles.ts`. The client's key in
     `localStorage` works like a password and so does the player id made from it: never put either in the room state,
     a message to others or a log. Accounts are a name and a password, hashed. Never ask for an email or other personal data.
-  - The cashier's stock of single cards is in `src/shop.ts`. `src/client/lobby.ts` puts it on the shelf.
+  - Each copy of a card has a condition (`profile.copies`, rules in `src/shared/grading.ts`). `profile.cards` is how many there are: change both with `addCopy()` and `takeCopy()`.
+  - The cashier's stock of single cards is in `src/shop.ts`, counted by card and condition (`wareKey`). `src/client/lobby.ts` puts it on the shelf.
   - New fields go in `freshProfile()` in `src/shared/collection.ts`: older profiles get its default.
 - Don't commit secrets, and don't make the server call other services or run what players send it.
 - Discord is allowed for the game itself, only to sign players in: `discordTicket()` in `src/client/discord.ts` gets a
@@ -42,7 +43,7 @@ The client draws with **PixiJS 3D** (`@pixi/3d`), and `pixi.js` for the HUD and 
   of it (run `pnpm install` first). The library is new, and unlike both Three.js and the old `pixi3d` package.
 - `src/client/lobby.ts` is the walkable café (its room is `LobbyRoom`, its layout and walking `src/shared/lobby.ts`),
   `scene.ts` the 3D match table and the camera, `models.ts` the monsters, `cardArt.ts` the card pictures, `foil.ts` the shaders of rare cards, `hud.ts`,
-  `menu.ts` (with the cashier's boosters), `choice.ts` (pick a card), `deckView.ts` (deck and collection, and the cashier's single cards) and `booster.ts` (opening one) the screens, `account.ts` the login form, `chat.ts` the café's text field, `loading.ts` the loading screen (drawn in `index.html`; it goes once `arrived()` in `index.ts` is true), and `index.ts` connects them to the room and handles dragging.
+  `menu.ts` (with the cashier's boosters), `choice.ts` (pick a card), `deckView.ts` (deck and collection, the cashier's single cards, and picking one to grade), `grading.ts` (the moment it gets its grade) and `booster.ts` (opening one) the screens, `wear.ts` what a card's condition looks like, `account.ts` the login form, `chat.ts` the café's text field, `loading.ts` the loading screen (drawn in `index.html`; it goes once `arrived()` in `index.ts` is true), and `index.ts` connects them to the room and handles dragging.
 - Use another renderer only if the design in `GAME.md` says so. A 2D game can use `pixi.js` alone.
 
 ## Art

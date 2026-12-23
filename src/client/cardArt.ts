@@ -1,9 +1,11 @@
 import { DirectionalLight, View3D, type Container3D } from "@pixi/3d";
 import { Container, FillGradient, Graphics, Mesh, Point, RenderTexture, Sprite, Texture, type Application } from "pixi.js";
 import { CARDS, PLANETS, TRIGGERS, abilitiesOf, effectText, keywordName, recycled, type Card } from "../shared/cards.js";
+import { TOP_GRADE, type Copy } from "../shared/grading.js";
 import { LEAN, createFoil, foilGeometry, hasFoil } from "./foil.js";
 import { buildModel, hasModel } from "./models.js";
 import { COLORS, label, term, termTags } from "./theme.js";
+import { WEAR_LOOKS, drawCase, drawWear } from "./wear.js";
 
 /** Card pictures are drawn once at this size, then shown at any scale. */
 export const CARD_WIDTH = 300;
@@ -460,6 +462,26 @@ export function createCardArt(app: Application) {
     return texture;
   }
 
+  const wears = new Map<string, Texture>();
+  /** The wear of a copy, to lay over its card. Copies share a few looks per grade. */
+  function wearTexture({ id, grade }: Copy): Texture {
+    const key = `${grade}/${id % WEAR_LOOKS}`;
+    let texture = wears.get(key);
+    if (!texture) {
+      const holder = new Container();
+      const mask = new Graphics().roundRect(0, 0, CARD_WIDTH, CARD_HEIGHT, 24).fill(0xffffff);
+      const wear = drawWear(grade, id % WEAR_LOOKS);
+      wear.mask = mask;
+      holder.addChild(mask, wear);
+      texture = RenderTexture.create({ width: CARD_WIDTH, height: CARD_HEIGHT, antialias: true, autoGenerateMipmaps: true });
+      app.renderer.render({ container: holder, target: texture as RenderTexture, clearColor: [0, 0, 0, 0] });
+      texture.source.updateMipmaps();
+      holder.destroy({ children: true });
+      wears.set(key, texture);
+    }
+    return texture;
+  }
+
   let time = 0;
   /** Where the mouse is. Null on touchscreens: rares only sway there. */
   let mouse: Point | null = null;
@@ -468,32 +490,39 @@ export function createCardArt(app: Application) {
   /** A card on screen, around its middle. Rares lean with the mouse and sway a little by themselves. */
   class CardView extends Container {
     private id = "";
+    private look = "";
     private foil: ReturnType<typeof createFoil> | null = null;
     private tilt = { x: 0, y: 0 };
     private phase = Math.random() * 6;
 
-    constructor(id?: string) {
+    constructor(id?: string, copy?: Copy) {
       super();
       views.add(this);
-      if (id) { this.show(id); }
+      if (id) { this.show(id, copy); }
     }
 
-    show(id: string) {
-      if (id === this.id) { return; }
+    /** With a copy it's shown as worn as that is, and in its case if it's graded. Else it's like new. */
+    show(id: string, copy: Copy | null = null) {
+      const look = `${id}/${copy ? `${copy.id}/${copy.grade}/${copy.graded}` : ""}`;
+      if (look === this.look) { return; }
       this.id = id;
+      this.look = look;
       this.clear();
       const texture = cardTexture(id);
+      const wear = copy && copy.grade < TOP_GRADE ? wearTexture(copy) : null;
       if (hasFoil(id)) {
         const { texture: subject, model } = subjectOf(id);
-        this.foil = createFoil(id, subject, texture, model === null);
+        this.foil = createFoil(id, subject, texture, wear ?? Texture.EMPTY, model === null);
         this.addChild(new Mesh({ geometry: foilGeometry, shader: this.foil.shader }));
       } else {
         this.addChild(new Sprite({ texture, anchor: 0.5 }));
+        if (wear) { this.addChild(new Sprite({ texture: wear, anchor: 0.5 })); }
       }
+      if (copy?.graded) { this.addChild(drawCase(copy)); }
     }
 
     private clear() {
-      for (const child of this.removeChildren()) { child.destroy(); }
+      for (const child of this.removeChildren()) { child.destroy({ children: true }); }
       this.foil?.shader.destroy();
       this.foil = null;
     }
@@ -585,7 +614,7 @@ export function createCardArt(app: Application) {
     /** Whether its picture is already drawn. */
     has: (id: string) => cards.has(id),
     /** A card to put on screen. Destroy it with its parent, or it stays in memory. */
-    view: (id?: string) => new CardView(id),
+    view: (id?: string, copy?: Copy) => new CardView(id, copy),
   };
 }
 

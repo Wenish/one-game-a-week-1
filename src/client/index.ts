@@ -10,6 +10,7 @@ import {
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
 import { STAMPS, isCard, type OwnProfile, type Reward } from "../shared/collection.js";
+import { readWare } from "../shared/grading.js";
 import { GUEST_NAMES } from "../shared/lobby.js";
 import { createAccount } from "./account.js";
 import { createBooster } from "./booster.js";
@@ -19,6 +20,7 @@ import { inDiscord } from "./discord.js";
 import { createChoice } from "./choice.js";
 import { endpoint, markConnected } from "./endpoint.js";
 import { createDeckView } from "./deckView.js";
+import { createGrading, type Graded } from "./grading.js";
 import { createHud } from "./hud.js";
 import { createLoading } from "./loading.js";
 import type { Target } from "./lobby.js";
@@ -195,7 +197,7 @@ async function main() {
   const menu = createMenu(tooltip, saved, {
     act: () => use(usable()),
     browse: () => browse(null),
-    trade: () => browse(null, true),
+    trade: () => browse(null, "trade"),
     starter: (planets) => {
       floor?.send("starter", { planets });
       scene.lobby.remark(`${planets.map((id) => PLANETS[id].name).join(" and ")}, enjoy!`);
@@ -212,7 +214,7 @@ async function main() {
   /** On the floor, and at a table until the match starts. */
   const canChat = () => menu.root.visible && !menu.ordering() && !covered();
   /** Something else is open over the café or the match. */
-  const covered = () => deckView.isOpen() || booster.isOpen() || account.isOpen();
+  const covered = () => deckView.isOpen() || booster.isOpen() || grading.isOpen() || account.isOpen();
   function openChat() {
     if (!canChat()) { return; }
     if (keys.size) { halt(); }
@@ -225,10 +227,12 @@ async function main() {
   });
   const deckView = createDeckView(art, {
     save: (cards) => floor?.send("deck", { cards }),
-    buy: (card) => floor?.send("buy", { card }),
-    sell: (card, count) => floor?.send("sell", { card, count }),
+    buy: (ware) => floor?.send("buy", { ware }),
+    sell: (card, ids) => floor?.send("sell", { card, ids }),
+    grade: (card, id) => floor?.send("grade", { card, id }),
     say: (text, color) => say(text, color),
   });
+  const grading = createGrading(art);
   const booster = createBooster(art, {
     again: openBooster,
     turned: () => { turnedOver = true; floor?.send("opened", { id: shownBooster }); },
@@ -277,7 +281,7 @@ async function main() {
   let stockShown = "";
   function showStock(state: LobbyState) {
     const stock: Record<string, number> = {};
-    state.stock?.forEach((count, id) => { if (isCard(id)) { stock[id] = count; } });
+    state.stock?.forEach((count, id) => { if (isCard(readWare(id)?.card)) { stock[id] = count; } });
     const key = JSON.stringify(stock);
     if (key === stockShown) { return; }
     stockShown = key;
@@ -309,7 +313,7 @@ async function main() {
   scene.lobby.furnish(art);
   const showdownPanel = createShowdownPanel(tooltip, art);
   hud.root.addChildAt(showdownPanel.root, 0);
-  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, deckView.root, booster.root, over);
+  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, shown, preview, terms, menu.root, deckView.root, grading.root, booster.root, over);
   app.stage.addChild(lines, ui, aim);
 
   function layout() {
@@ -323,6 +327,7 @@ async function main() {
     hud.layout(size.width, size.height);
     deckView.layout(size.width, size.height);
     booster.layout(size.width, size.height);
+    grading.layout(size.width, size.height);
     showdownPanel.root.position.set(16, 112);
   }
   layout();
@@ -346,6 +351,7 @@ async function main() {
         });
         joined.onMessage("profile", setProfile);
         joined.onMessage("denied", (reason: string) => { opening = false; if (!room) { say(reason, COLORS.danger); } });
+        joined.onMessage("graded", (graded: Graded) => { if (!room && !connecting) { grading.show(graded); } });
         joined.onMessage("account", (answer: { key?: string | null; profile?: OwnProfile; error?: string }) => {
           const text = account.answer(answer);
           signingIn = false;
@@ -515,7 +521,7 @@ async function main() {
   /** What the primary button is about. */
   function usable(): Target | null {
     const near = scene.lobby.near();
-    if (near?.kind !== "cashier") { ordered = false; }
+    if (near?.kind !== "cashier" && near?.kind !== "grader") { ordered = false; }
     return ordered ? null : near;
   }
 
@@ -525,6 +531,11 @@ async function main() {
     if (target?.kind === "cashier") {
       halt();
       return menu.showPicker();
+    }
+    if (target?.kind === "grader") {
+      if (!profile?.starter) { return say("Get your free cards from the cashier first", COLORS.lamp); }
+      ordered = true;
+      return browse(null, "grade");
     }
     play(target?.table ?? null);
   }
@@ -571,10 +582,11 @@ async function main() {
     const sitter = near?.kind === "table" && lobby.sitter(near.table);
     const eye = !near && lobby.watchable() !== -1;
     menu.advise(
-      near?.kind === "cashier" ? (menu.offer() === "starter" ? "Get my starter deck" : "Shop") : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
+      near?.kind === "cashier" ? (menu.offer() === "starter" ? "Get my starter deck" : "Shop") : near?.kind === "grader" ? "Grade my cards" : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
       !hasWalked ? (touch ? "Tap where you want to go" : "Walk with WASD, the arrow keys or a click")
         : eye ? `${touch ? "Tap" : "Click"} the eye to watch this match`
         : near?.kind === "cashier" ? (menu.offer() === "starter" ? "It's free, and you have coins for two boosters" : "Boosters, and single cards to buy and sell")
+        : near?.kind === "grader" ? "Cards that look good are worth more with a grade"
         : near ? (sitter ? `${sitter} is waiting for an opponent` : "Sit down and someone can join you")
         : menu.offer() === "starter" ? "Your free starter deck is waiting at the counter in the back"
         : menu.offer() === "free" ? "You have a free booster at the counter"
@@ -596,7 +608,7 @@ async function main() {
     if (!key || e.ctrlKey || e.metaKey || e.altKey) { return; }
     e.preventDefault();
     if (e.repeat) { return; }
-    if (booster.isOpen() || account.isOpen()) { return; }
+    if (booster.isOpen() || grading.isOpen() || account.isOpen()) { return; }
     if (deckView.isOpen()) {
       if (key === "left" || key === "right") { deckView.turn(key === "left" ? -1 : 1); }
       return;
@@ -1023,11 +1035,12 @@ async function main() {
 
   addEventListener("keydown", (e) => {
     if (loading.isOpen()) { return; }
-    if (e.code === "Escape") { if (watching) { return leaveTable(); } account.close(); deckView.hide(); }
+    if (e.code === "Escape") { if (watching) { return leaveTable(); } if (grading.isOpen()) { return grading.press(); } account.close(); deckView.hide(); }
     if (e.repeat || (e.code !== "Space" && e.code !== "Enter")) { return; }
     e.preventDefault();
     if (account.isOpen()) { return; }
-    if (booster.isOpen()) { booster.press(); }
+    if (grading.isOpen()) { grading.press(); }
+    else if (booster.isOpen()) { booster.press(); }
     else if (deckView.isOpen()) { deckView.hide(); }
     else if (menu.root.visible) { menu.press(); }
     else if (lastPhase === "over") { if (e.code === "Enter") { if (watching) { leaveTable(); } else { room?.send("rematch"); } } }
@@ -1267,6 +1280,7 @@ async function main() {
     }
     deckView.tick(dt);
     booster.tick(dt);
+    grading.tick(dt);
     drawFinisher();
     placePreview();
     for (let i = floaters.length - 1; i >= 0; i--) {
