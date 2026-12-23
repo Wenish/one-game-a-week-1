@@ -18,7 +18,7 @@ The first version is built. "Later" lists what isn't yet.
 - **Cashier:** gives you your free starter deck, sells boosters, and buys and sells single cards (see Collecting). "Close" in the corner (asked for by endel), Escape or a walking key goes back to the café.
 - **The shelf** behind the counter (asked for by wenish) shows what the cashier has: boosters of each planet and of energy cards on top, and every single card in stock below, in the condition it's in, the most expensive first, with a glowing stand for rares. The three best stand on the counter. Cards graded 8 or more come before all others, on a stand with a halo: teal, and gold with circling sparks for a 10 (asked for by wenish). Up to 3 copies show as a small stack, and pointing at a card tells its name, grade, how many are left and the price. There's room for 25 different cards; the shop screen lists all.
 - **Coffee machine** (asked for by M4rkusch), left of the cashier: walk up to it for a free coffee, an espresso or a cappuccino (asked for by wenish). It takes 3 seconds to run into a glass cup, and you can't leave until the cup is in your hand. Then you walk freely. Everyone on the floor sees it, and hears it if they're close. Two guests can make one at once, a third waits. It's only for fun: it changes nothing in a match. (Numbers are `COFFEE_TIMES` and `SIPS` in `src/shared/lobby.ts`.)
-  - **Espresso** (Space at the machine): drinks itself, in two sips of 2 seconds each, from the 4th second.
+  - **Espresso** (Space at the machine): drinks itself, in two sips of 2 seconds each, from the 4th second, with a very soft swallow.
   - **Cappuccino** (E at the machine): a larger cup with 20 sips, one for each press of E. The button "Sip" does the same and counts them.
   - **The cup stays in your hand**, empty or not, also at a table. Throw it in the trash can between the coffee machine and the grading counter with the main button, or drop it anywhere with Q or "Drop". You need free hands for another coffee. A cup that wasn't empty leaves a puddle.
   - **The cleaning robot** waits on its mat right of the counter. When a cup has been on the floor for 5 minutes it drives there, eats it and goes home. With more than 30 cups it doesn't wait, and at 50 only the trash can takes more.
@@ -30,6 +30,13 @@ The first version is built. "Later" lists what isn't yet.
   - Three dots show who is writing. One to three emoji alone are drawn large. You can walk by clicking while you write.
   - Nothing said is kept on the server, so the log starts empty after a reload. A guest can say 4 things at once, then one every 1.5 seconds.
 - Guests get a random dessert or coffee name, remembered in the browser. Whoever signed in with Discord goes by their name there, up to 20 letters, with a number after it if it's taken. Every name has its own look (hoodie, skin and hat).
+
+**Sound** (asked for by M4rkusch): cozy and soft, always in the background. The speaker button at the top, in the café and in matches, opens the volumes: everything, music, café, sounds and buttons, and a mute. The browser remembers them. Every sound with its files and volume is in `src/client/soundConfig.ts`.
+- A lo-fi loop plays over a murmuring café. In a match both get quieter, the café more, and they fade over when you sit down or get up. The music steps back a little for rare cards, blows and the end of a match. Nothing plays while the page is in the background.
+- In the café you hear steps on wood as feet come down, the coffee machine, sips, chairs, and cups landing on the floor or in the trash. Other guests are quieter the further away they are.
+- Boosters rustle and tear, and each rarity above common has a chime of its own, the super rare the richest. Grading has a stamp, the lens passing and a click as the case closes.
+- In a match: cards you touch, draw and play, monsters arriving, moving, striking, blocking and falling, and a small bell as the turn changes. The last 5 seconds of anyone's clock tick like wood. Bell and ticks are quieter when it's the other player's move.
+- Buttons click like wood, and what isn't possible knocks twice.
 
 **Loading** (asked for by endel): the game's name over a mug that a moon rises out of, as far as loading is, with a line saying what's happening. It stays until you've joined and the café, or your match after a reload, is drawn with everything in it. Then the camera moves in. If the server is away it says so and keeps trying; if the game can't start there's a Try again button.
 

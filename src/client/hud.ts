@@ -3,7 +3,7 @@ import { PLANETS } from "../shared/cards.js";
 import { HOLD_CAP, LAST_ROUND, PLANET_PILE, SHOWDOWN_SECONDS, TURN_SECONDS, WIN_SCORE } from "../shared/constants.js";
 import { activeSeat, flippedOf, glowing, planetAt, type Match, type Side } from "../shared/rules.js";
 import { ALARM_SECONDS, COLORS, label, sideColor } from "./theme.js";
-import { Button, panel, type Tooltip } from "./widgets.js";
+import { Button, panel, soundButton, type Tooltip } from "./widgets.js";
 
 export interface Seating {
   seat: number;
@@ -35,7 +35,7 @@ const HOW_TO = [
   "The 8th point must come from a capture.",
 ].map((line) => `• ${line}`).join("\n");
 
-export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave(): void; rematch(): void; browse(): void }) {
+export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave(): void; rematch(): void; browse(): void; sound(): void }) {
   const root = new Container({ visible: false });
 
   // --- score, top center ---
@@ -106,6 +106,8 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   tooltip.attach(help, () => ({ title: "How to play", text: HOW_TO }));
   const cards = new Button("Deck", 80, 44, "quiet", actions.browse);
   tooltip.attach(cards, () => ({ title: "Your deck", text: "Look through your deck and your collection. The turn's clock keeps running." }));
+  const sound = soundButton(44, actions.sound);
+  tooltip.attach(sound, () => ({ title: "Sound", text: "Volumes and mute." }));
   let leaveArmed = 0;
   const leave = new Button("Leave", 92, 44, "quiet", () => {
     if (leaveArmed > 0) { leaveArmed = 0; leave.set("Leave"); actions.leave(); } else { leaveArmed = 3; leave.set("Sure?"); }
@@ -150,7 +152,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   change.position.set(140, 276);
   result.addChild(panel(460, 344), verdict, reason, reward, rematch, change);
 
-  root.addChild(score, turn, energy, deck, theirs, theirPips, cards, help, leave, refusal, banner, result);
+  root.addChild(score, turn, energy, deck, theirs, theirPips, cards, help, sound, leave, refusal, banner, result);
 
   return {
     root,
@@ -165,6 +167,8 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       leave.position.set(w - 108, 14);
       help.position.set(w - 160, 14);
       cards.position.set(w - 248, 14);
+      // under the others where the score needs the room
+      sound.position.set(w < 1160 ? w - 60 : w - 300, w < 1160 ? 66 : 14);
       refusal.position.set(w / 2, h - 214);
       banner.position.set(w / 2, h * 0.36);
       result.position.set(narrow ? (w - 460) / 2 : w - 500, narrow ? Math.min(h * 0.5, h - 360) : (h - 344) / 2);

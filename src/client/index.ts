@@ -28,14 +28,16 @@ import type { Target } from "./lobby.js";
 import { createMenu } from "./menu.js";
 import { createPlayedCards, type Spot } from "./played.js";
 import { createScene } from "./scene.js";
-import { allowSound } from "./sound.js";
+import { audio } from "./sound.js";
+import { THEIRS, TIMER_SECONDS } from "./soundConfig.js";
+import { createSoundPanel } from "./soundPanel.js";
 import { createShowdownPanel } from "./showdown.js";
 import { ALARM_SECONDS, COLORS, label, sideColor, explainText, termTags } from "./theme.js";
 import { createTooltip } from "./widgets.js";
 
 const client = new ColyseusSDK<typeof server>(endpoint);
 const loading = createLoading();
-allowSound();
+audio.allow();
 const TOKEN = "moonhold-seat";
 /** Hand cards on screen, before the window's own scale. */
 const CARD_SCALE = 0.42;
@@ -160,7 +162,7 @@ async function main() {
   let acting: { monster: number; gear: boolean; aiming: boolean } | null = null;
   /** The monster a press began on, which is a click if it ends there. */
   let clicked: { monster: number; x: number; y: number; time: number } | null = null;
-  let lastPhase = "", lastTurn = -1;
+  let lastPhase = "", lastTurn = -1, lastSeconds = -1;
   let time = 0;
   let dirty = false;
   /** Sent a pick, and waiting for the hand it brings. */
@@ -189,7 +191,10 @@ async function main() {
   /** Who won the last clash, held back until the destroyed monsters have burst. */
   let verdict: { text: string; color: number; wait: number } | null = null;
 
+  const sounds = createSoundPanel();
+  const openSounds = () => { halt(); tooltip.hide(); sounds.open(); };
   const hud = createHud(tooltip, {
+    sound: openSounds,
     endTurn: () => { if (watching) { leaveTable(); } else { endTurn(); } },
     leave: leaveTable,
     rematch: () => room?.send("rematch"),
@@ -213,6 +218,7 @@ async function main() {
     },
     booster: openBooster,
     account: () => { halt(); tooltip.hide(); account.open(); },
+    sound: openSounds,
     cancel: leaveTable,
   });
   const chat = createChat(app.canvas, {
@@ -222,7 +228,7 @@ async function main() {
     stay: () => menu.root.visible,
   });
   /** Something else is open over the café or the match. */
-  const covered = () => deckView.isOpen() || booster.isOpen() || grading.isOpen() || account.isOpen();
+  const covered = () => deckView.isOpen() || booster.isOpen() || grading.isOpen() || account.isOpen() || sounds.isOpen();
   /** Always there, but under the screens that cover everything it only shows while you write. */
   function placeChat() {
     if (chat.isOpen() && account.isOpen()) { chat.close(); }
@@ -293,6 +299,7 @@ async function main() {
     halt();
     errand = null;
     tooltip.hide();
+    if (opening) { audio.play("register"); }
     opening = false;
     turnedOver = false;
     shownBooster = next.id;
@@ -500,6 +507,7 @@ async function main() {
     });
     joined.onMessage("events", (events: GameEvent[]) => { if (current()) { events.forEach(showEvent); showCauses(events); showClashResult(events); } });
     joined.onMessage("refused", (reason: string) => {
+      audio.play("error");
       pendingCards.clear();
       pendingMoves.clear();
       picked = false;
@@ -516,12 +524,15 @@ async function main() {
       say(text, color);
     });
     if (watching) { return; }
+    audio.play("chair");
     joined.send("ready");
     remember(joined.reconnectionToken);
   }
 
   function backToMenu() {
     if (room || connecting) { floor?.send("stand"); }
+    if (room && !watching) { audio.play("chair"); }
+    audio.setScene("cafe");
     room = null;
     connecting = false;
     watching = false;
@@ -665,7 +676,7 @@ async function main() {
   };
   addEventListener("keydown", (e) => {
     if (loading.isOpen()) { return; }
-    if ((e.key === "Enter" || e.code === "KeyT") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !account.isOpen()) {
+    if ((e.key === "Enter" || e.code === "KeyT") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !account.isOpen() && !sounds.isOpen()) {
       e.preventDefault(); // or the field starts with a "t"
       return chat.open();
     }
@@ -677,7 +688,7 @@ async function main() {
     if (!key || e.ctrlKey || e.metaKey || e.altKey) { return; }
     e.preventDefault();
     if (e.repeat) { return; }
-    if (booster.isOpen() || grading.isOpen() || account.isOpen()) { return; }
+    if (booster.isOpen() || grading.isOpen() || account.isOpen() || sounds.isOpen()) { return; }
     if (deckView.isOpen()) {
       if (key === "left" || key === "right") { deckView.turn(key === "left" ? -1 : 1); }
       return;
@@ -714,15 +725,22 @@ async function main() {
     // someone who plays a bot is the one to follow
     if (watching && !match) { seat = state.sides[0].bot && !state.sides[1].bot ? 1 : 0; }
     if (match?.showdown && state.showdown.moon === -1) { showdownEnd = time; }
+    const before = match;
     match = readMatch(state, seat, hand, looking);
     for (const [id, move] of pendingMoves) {
       const m = match.monsters.find((m) => m.id === id);
       if (!m || m.zone !== move.from || time > move.until) { pendingMoves.delete(id); } else { m.zone = move.to; m.order = 60_000; m.used++; }
     }
+    if (before && lastPhase !== "over") {
+      const zones = new Map(before.monsters.map((m) => [m.id, m.zone]));
+      if (match.monsters.some((m) => !zones.has(m.id))) { audio.play("creatureSpawn", { delay: 0.12 }); }
+      if (match.monsters.some((m) => zones.has(m.id) && zones.get(m.id) !== m.zone)) { audio.play("creatureMove"); }
+    }
     if (menu.root.visible) {
       menu.root.visible = false;
       hud.root.visible = true;
       scene.setMode("match");
+      audio.setScene("match");
       tooltip.hide();
     }
     if (state.phase !== lastPhase || state.turn !== lastTurn) {
@@ -730,8 +748,10 @@ async function main() {
         if (lastPhase === "over") { scene.clear(); scene.setMode("match"); }
         if (state.turn !== lastTurn || lastPhase === "over") {
           say(state.turn === seat && !watching ? "Your turn" : `${nameOf(state.turn)}'s turn`, sideColor(state.turn === seat));
+          audio.play("turn", { volume: state.turn === seat ? 1 : THEIRS });
         }
       }
+      if (state.phase === "over" && lastPhase) { audio.play(watching || match.winner === seat ? "victory" : "defeat"); }
       if (state.phase !== "playing") { drag = null; press = null; if (touch) { hovered = {}; } }
     }
     scene.sync(match, seat, movable);
@@ -739,6 +759,10 @@ async function main() {
     if (state.phase === "finisher" && lastPhase !== "finisher") { scene.startFinisher(match); }
     lastPhase = state.phase;
     lastTurn = state.turn;
+    if (state.seconds !== lastSeconds) {
+      lastSeconds = state.seconds;
+      if (state.phase === "playing" && lastSeconds > 0 && lastSeconds <= TIMER_SECONDS) { audio.play("timer", { volume: activeSeat(match) === seat ? 1 : THEIRS }); }
+    }
 
     updateActing();
     const options = canAct() ? choices() : { cards: false, moves: false, uses: false };
@@ -804,9 +828,12 @@ async function main() {
   }
   const playable = (card: HandCard) => canAct() && targets(card).length > 0;
 
+  /** Says why something can't be done. */
+  function refuse(reason: string) { hud.refuse(reason); audio.play("error"); }
+
   function send(action: Action) {
     const reason = whyNot(match, seat, action);
-    if (reason) { return hud.refuse(reason); }
+    if (reason) { return refuse(reason); }
     if (action.type === "pick") {
       picked = true;
     } else if (action.type === "play") {
@@ -819,13 +846,14 @@ async function main() {
   }
 
   function endTurn() {
-    if (choosing()) { return hud.refuse("Pick a card to keep first"); }
+    if (choosing()) { return refuse("Pick a card to keep first"); }
     if (!canAct()) { return; }
     if (match.showdown) { return send({ type: "pass" }); }
     if (time - showdownEnd > 1) { room.send("endTurn"); }
   }
 
   const say = (text: string, color: number) => {
+    if (color === COLORS.danger) { audio.play("error"); }
     if (hud.root.visible) { return hud.say(text, color); }
     notice.text = text;
     notice.style.fill = color;
@@ -875,6 +903,7 @@ async function main() {
 
   function showEvent(event: GameEvent) {
     if (!match) { return; }
+    if (event.type === "play") { audio.play("cardPlay"); }
     if (event.type === "play" && event.card === "vitrix-star") { scene.starlight(); }
     if (event.type === "showdown") {
       hud.say("Showdown!", COLORS.lamp);
@@ -948,8 +977,10 @@ async function main() {
         gone.sprite.destroy();
       }
     }
+    let drawn = 0;
     for (const { id, card } of hand) {
       if (handSprites.some((h) => h.id === id)) { continue; }
+      audio.play("cardDraw", { delay: drawn++ * 0.12 });
       const sprite = art.view(card);
       sprite.position.set(size.width + 120, size.height);
       handLayer.addChild(sprite);
@@ -1103,19 +1134,20 @@ async function main() {
   });
   function startDrag() {
     if (watching) { return; }
-    if (choosing()) { return hud.refuse("Pick a card to keep first"); }
+    if (choosing()) { return refuse("Pick a card to keep first"); }
     if (hovered.card) {
-      if (!canAct()) { return hud.refuse(waitReason()); }
+      if (!canAct()) { return refuse(waitReason()); }
       const reason = whyNotCard(match, seat, hovered.card.card);
-      if (reason) { return hud.refuse(reason); }
+      if (reason) { return refuse(reason); }
       drag = { kind: "card", card: hovered.card };
+      audio.play("cardDraw", { volume: 0.6 });
     } else if (hovered.monster !== undefined) {
       const m = match.monsters.find((m) => m.id === hovered.monster);
       if (!m || m.owner !== seat) { return; }
       const reason = whyNot(match, seat, { type: "move", monster: m.id, to: match.showdown?.moon ?? (m.zone === DOCK ? 0 : DOCK) });
       // a full left moon is no reason to refuse picking the monster up
       if (reason && (!canAct() || match.showdown || movesLeft(m) === 0)) {
-        if (!acts(m)) { hud.refuse(reason); } // a click opens its Actions, which say what's possible
+        if (!acts(m)) { refuse(reason); } // a click opens its Actions, which say what's possible
         return;
       }
       drag = { kind: "monster", id: m.id };
@@ -1137,7 +1169,7 @@ async function main() {
     if (action) { return send(action); }
     if (ui.toLocal(pointer).y < size.height - 190) {
       const { aim } = CARDS[dropped.card.card];
-      hud.refuse(targets(dropped.card).length === 0 ? "There's no target for it right now"
+      refuse(targets(dropped.card).length === 0 ? "There's no target for it right now"
         : aim === "moon" ? "Drop it on a moon" : aim === "ally" ? "Drop it on one of your monsters" : aim === "enemyOnMoon" ? "Drop it on an enemy on a moon" : "Drop it on an enemy");
     }
   };
@@ -1186,6 +1218,7 @@ async function main() {
 
   addEventListener("keydown", (e) => {
     if (loading.isOpen()) { return; }
+    if (sounds.isOpen()) { if (e.code === "Escape") { sounds.close(); } return; }
     if (e.code === "Escape") {
       if (watching) { return leaveTable(); }
       if (acting) { acting = null; dirty = true; return; }
@@ -1200,7 +1233,7 @@ async function main() {
     if (grading.isOpen()) { grading.press(); }
     else if (booster.isOpen()) { booster.press(); }
     else if (deckView.isOpen()) { deckView.hide(); }
-    else if (menu.root.visible) { menu.press(); }
+    else if (menu.root.visible) { audio.play("click"); menu.press(); }
     else if (lastPhase !== "over") { endTurn(); }
   });
 
@@ -1416,6 +1449,7 @@ async function main() {
     || (!connecting && !signingIn && scene.lobby.joined() && profile !== null && (!room || room.state?.phase === "waiting"));
   /** The first frames are slow, so they pass behind the loading screen. */
   let framesLeft = 3;
+  let lastHovered: HandSprite | undefined;
   function updateLoading() {
     if (!loading.isOpen() || !arrived() || framesLeft-- > 0) { return; }
     loading.finish();
@@ -1435,6 +1469,7 @@ async function main() {
     updateFloor();
 
     const held = drag?.kind === "monster" ? drag.id : null;
+    if (hovered.card !== lastHovered) { lastHovered = hovered.card; if (lastHovered) { audio.play("cardHover"); } }
     if (held !== null) { scene.hold(held, pointer); }
     scene.update(dt, held);
     app.canvas.style.cursor = drag ? "grabbing" : "";

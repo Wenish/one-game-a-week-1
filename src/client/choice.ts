@@ -1,6 +1,7 @@
 import { Container, Graphics } from "pixi.js";
 import type { HandCard } from "../shared/rules.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
+import { audio } from "./sound.js";
 import { COLORS, label } from "./theme.js";
 
 const SCALE = 0.66;
@@ -32,7 +33,7 @@ export function createChoice(art: CardArt, onPick: (id: number) => void) {
         const glow = new Graphics().roundRect(-CARD_WIDTH / 2 - 9, -CARD_HEIGHT / 2 - 9, CARD_WIDTH + 18, CARD_HEIGHT + 18, 32).fill(COLORS.lamp);
         node.addChild(glow, art.view(card));
         const entry = { id, node, glow, hovered: false };
-        node.on("pointerover", () => { entry.hovered = true; });
+        node.on("pointerover", () => { entry.hovered = true; audio.play("cardHover"); });
         node.on("pointerout", () => { entry.hovered = false; });
         node.on("pointerdown", (e) => {
           e.stopPropagation();
@@ -42,7 +43,7 @@ export function createChoice(art: CardArt, onPick: (id: number) => void) {
           // by the browser's clock: slow frames must not turn a tap into a hold
           const reading = press !== null && (e.nativeEvent as PointerEvent).timeStamp - press.since > HOLD_SECONDS * 1000;
           press = null;
-          if (!reading) { onPick(id); }
+          if (!reading) { audio.play("cardFlip"); onPick(id); }
         });
         node.on("pointerupoutside", () => { press = null; });
         root.addChild(node);

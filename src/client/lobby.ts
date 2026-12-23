@@ -10,7 +10,8 @@ import { PRIZED, TOP_GRADE, gradeName, readWare } from "../shared/grading.js";
 import { drawPack } from "./booster.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { build, eyes, pair, type Part } from "./models.js";
-import { clink, slurp } from "./sound.js";
+import { audio } from "./sound.js";
+import { EARSHOT, OTHERS_STEPS } from "./soundConfig.js";
 import { COLORS, label } from "./theme.js";
 import { CASE_EDGE, gradeColor } from "./wear.js";
 
@@ -475,7 +476,8 @@ export function createLobby(view: View3D) {
   /** Cups in the air. Those on the floor stay where they land. */
   const tosses: { node: Container3D; from: Spot & { y: number }; to: Spot & { y: number }; start: number; end: "floor" | "trash" | "robot" }[] = [];
   let myFloor: string | null = null;
-  const loud = (at: Spot) => (labels.visible ? Math.max(0, 1 - distance(me, at) / 6) : 0);
+  /** How loud something is from where you are. Nothing in the café is heard from a match. */
+  const loud = (at: Spot) => (labels.visible ? Math.max(0, 1 - distance(me, at) / EARSHOT) : 0);
 
   function toss(node: Container3D, from: Spot & { y: number }, to: Spot & { y: number }, end: "floor" | "trash" | "robot") {
     node.position.set(from.x, from.y, from.z);
@@ -526,7 +528,7 @@ export function createLobby(view: View3D) {
       node.rotation.z = Math.PI / 2 - (1 - k) * 5;
       if (k < 1) { continue; }
       tosses.splice(i, 1);
-      clink(loud(to), end === "floor" ? 1 : 0.6);
+      audio.play(end === "floor" ? "cupDrop" : "cupTrash", { volume: loud(to) });
       if (end !== "floor") { node.destroy({ children: true }); }
     }
   }
@@ -861,7 +863,7 @@ export function createLobby(view: View3D) {
     const { node, body, arm } = guest;
     const now = performance.now();
     if (coffee !== guest.coffee) {
-      if (isBrewing(coffee)) { guest.orderedAt = now; } else if (coffee) { guest.orderedAt = Math.min(guest.orderedAt, now - taken * 1000); }
+      if (isBrewing(coffee)) { guest.orderedAt = now; audio.play("coffeeMachine", { volume: loud(node.position) }); } else if (coffee) { guest.orderedAt = Math.min(guest.orderedAt, now - taken * 1000); }
       if (!coffee || guest.cup?.drink !== drink) {
         guest.cup?.node.destroy({ children: true });
         guest.cup = coffee ? createCup(node, drink) : null;
@@ -891,7 +893,7 @@ export function createLobby(view: View3D) {
     const level = (sips + 1 - ramp(0.25, 0.75, into)) / SIPS[drink];
     if (!guest.heard && into > 0.22) {
       guest.heard = true;
-      slurp(loud(node.position), SIP_SECONDS[drink] * 0.55);
+      audio.play("sip", { volume: loud(node.position) });
     }
     cup.show(isBrewing(coffee) ? ramp(0, 1, t / full) : level, isBrewing(coffee) && t > 0.25 && t < full - 0.1, ramp(1, full, t) * level, time);
 
@@ -936,7 +938,10 @@ export function createLobby(view: View3D) {
     guest.turn += turn * (1 - Math.exp(-12 * dt));
     node.rotation.y = guest.turn;
     guest.gait += ((speed > 0.4 ? 1 : 0) - guest.gait) * (1 - Math.exp(-12 * dt));
+    const before = guest.stride;
     guest.stride += dt * 13;
+    // a foot comes down twice per stride
+    if (guest.gait > 0.5 && !sitting && Math.floor(before / Math.PI) !== Math.floor(guest.stride / Math.PI)) { audio.play("step", { volume: loud(node.position) * (id === myId ? 1 : OTHERS_STEPS) }); }
     const swing = Math.sin(guest.stride) * guest.gait;
     body.position.y = Math.abs(Math.cos(guest.stride)) * guest.gait * 0.06 + 0.04;
     body.rotation.z = swing * 0.07;

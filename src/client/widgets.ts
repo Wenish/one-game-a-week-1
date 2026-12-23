@@ -1,4 +1,5 @@
 import { Container, Graphics, type Text } from "pixi.js";
+import { audio } from "./sound.js";
 import { COLORS, label } from "./theme.js";
 
 export interface Tip { title: string; text: string; }
@@ -64,10 +65,10 @@ export class Button extends Container {
     this.text.position.set(w / 2, h / 2);
     this.addChild(this.back, this.text);
     this.eventMode = "static";
-    this.on("pointerover", () => { this.hovered = true; this.redraw(); });
+    this.on("pointerover", () => { this.hovered = true; this.redraw(); if (this.enabled) { audio.play("hover"); } });
     this.on("pointerout", () => { this.hovered = false; this.redraw(); });
     this.on("pointerdown", (e) => e.stopPropagation());
-    this.on("pointertap", () => { if (this.enabled) { onPress(); } });
+    this.on("pointertap", () => { audio.play(this.enabled ? "click" : "error"); if (this.enabled) { onPress(); } });
     this.fit();
     this.redraw();
   }
@@ -108,6 +109,15 @@ export class Button extends Container {
         .stroke({ width: 2, color: COLORS.line });
     }
   }
+}
+
+/** Opens the volumes. */
+export function soundButton(size: number, onPress: () => void): Button {
+  const button = new Button("", size, size, "quiet", onPress);
+  button.addChild(new Graphics({ x: size / 2 - 2, y: size / 2 }).poly([-11, -4, -6, -4, 0, -10, 0, 10, -6, 4, -11, 4]).fill(COLORS.text)
+    .arc(1, 0, 6, -0.9, 0.9).stroke({ width: 2.5, color: COLORS.text, cap: "round" })
+    .moveTo(1 + 11 * Math.cos(0.9), -11 * Math.sin(0.9)).arc(1, 0, 11, -0.9, 0.9).stroke({ width: 2.5, color: COLORS.text, cap: "round" }));
+  return button;
 }
 
 export function panel(width: number, height: number): Graphics {

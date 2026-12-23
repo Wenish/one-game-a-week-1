@@ -4,6 +4,7 @@ import { COPIES, DECK_MAX, DECK_MIN, autoDeck, autoEnergy, bestCopy, buyPrice, c
 import { GRADING_FEE, TOP_GRADE, gradeName, readWare, type Copy } from "../shared/grading.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt, type CardView } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
+import { audio } from "./sound.js";
 import { COLORS, explainText, label, term, termTags } from "./theme.js";
 import { Button } from "./widgets.js";
 
@@ -52,7 +53,7 @@ function createChip(text: string, color: number, onPick: () => void, icon?: (g: 
   }
   root.on("pointerover", () => { hovered = true; redraw(); });
   root.on("pointerout", () => { hovered = false; redraw(); });
-  root.on("pointertap", onPick);
+  root.on("pointertap", () => { audio.play("click"); onPick(); });
   return {
     root,
     set(selected: boolean) { on = selected; redraw(); },
@@ -171,20 +172,20 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   amount.anchor.set(0.5);
   const buy = new Button("", SIDE, 44, "quiet", () => {
     // twice, because coins are gone for good
-    if (confirmed(selected.key)) { actions.buy(selected.key); }
+    if (confirmed(selected.key)) { audio.play("register"); actions.buy(selected.key); }
     refresh();
   });
   const sell = new Button("", SIDE, 44, "quiet", () => {
     // twice for one you may want to keep
     const { key, card, copy } = selected;
-    if ((!copy.graded && profile.cards[card.id] > COPIES) || confirmed(key)) { actions.sell(card.id, [copy.id]); }
+    if ((!copy.graded && profile.cards[card.id] > COPIES) || confirmed(key)) { audio.play("register"); actions.sell(card.id, [copy.id]); }
     refresh();
   });
   const sellSpares = new Button("", SIDE, 44, "quiet", () => {
-    if (confirmed("spares")) { actions.sell(selected.card.id, spares(profile, selected.card.id).map(({ id }) => id)); }
+    if (confirmed("spares")) { audio.play("register"); actions.sell(selected.card.id, spares(profile, selected.card.id).map(({ id }) => id)); }
     refresh();
   });
-  const grade = new Button("", SIDE, 44, "quiet", () => actions.grade(selected.card.id, selected.copy.id));
+  const grade = new Button("", SIDE, 44, "quiet", () => { audio.play("gradeStamp"); actions.grade(selected.card.id, selected.copy.id); });
   const auto = new Button("Build it for me", 172, 44, "quiet", () => (tab === "energy" ? editEnergy(autoEnergy(profile.deck, profile.cards)) : edit(autoDeck(profile.cards, mainPlanets(profile.cards, draft)))));
   const clear = new Button("Clear", 96, 44, "quiet", () => edit([]));
   tools.addChild(less, more, amount, sell, sellSpares, buy, grade, auto, clear);
@@ -236,7 +237,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   }));
   /** Which page of the open tab, when it has more cards than fit on one. */
   let sheet = 0;
-  const nextPage = new Button("", 128, 38, "quiet", () => { sheet++; held = false; fill(); });
+  const nextPage = new Button("", 128, 38, "quiet", () => { audio.play("cardFlip"); sheet++; held = false; fill(); });
   page.addChild(back, ...tabs.map(({ chip }) => chip.root), title, summary, ...centuries.map(({ chip }) => chip.root), wordsChip.root, momentsChip.root, nextPage, empty, grid, glossary, big, facts, meaning, status, tools, refusal, done);
   root.addChild(dim, page);
 
@@ -263,15 +264,16 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     refusal.text = "";
     refresh();
   }
+  function refuse(reason: string) { refusal.text = reason; audio.play("error"); }
   function change(by: 1 | -1) {
     if (isEnergy(selected.card)) {
       const next = changeEnergy(profile.energy, selected.card.id, by, profile.deck, profile.cards);
-      if (typeof next === "string") { refusal.text = next; } else { editEnergy(next); }
+      if (typeof next === "string") { refuse(next); } else { editEnergy(next); }
       return;
     }
     if (by > 0) {
       const reason = whyNotAdd(draft, selected.card.id, profile.cards);
-      if (reason) { refusal.text = reason; return; }
+      if (reason) { return refuse(reason); }
       edit([...draft, selected.card.id]);
     } else {
       const i = draft.lastIndexOf(selected.card.id);
@@ -339,7 +341,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       const entry = { item, node, sprite, blank, glow, count, badge, hovered: false, scale: 0.8 - i * 0.02 };
       node.on("pointerover", () => { entry.hovered = true; if (!held) { read(item); } });
       node.on("pointerout", () => { entry.hovered = false; });
-      node.on("pointertap", () => { held = mode !== "deck"; read(item); });
+      node.on("pointertap", () => { audio.play("cardFlip"); held = mode !== "deck"; read(item); });
       grid.addChild(node);
       return entry;
     });

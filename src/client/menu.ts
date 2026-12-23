@@ -2,8 +2,9 @@ import { Container, Graphics, Rectangle } from "pixi.js";
 import { CARDS, PLANETS, PLANET_IDS, keywordName, keywordTerm, type PlanetId } from "../shared/cards.js";
 import { BOOSTER_PRICE, COINS, ENERGY_BOOSTER_PRICE, STAMPS, boosterPrice, freshProfile, isEnergy, isFree, planetsOf, type BoosterKind, type OwnProfile } from "../shared/collection.js";
 import { drawPack } from "./booster.js";
+import { audio } from "./sound.js";
 import { COLORS, label } from "./theme.js";
-import { Button, panel, type Tooltip } from "./widgets.js";
+import { Button, panel, soundButton, type Tooltip } from "./widgets.js";
 
 const TILE = { width: 172, height: 188, gap: 16 };
 
@@ -35,6 +36,7 @@ export interface MenuActions {
   /** Buys a booster, or opens a free one. */
   booster(kind: BoosterKind): void;
   account(): void;
+  sound(): void;
   cancel(): void;
 }
 
@@ -74,6 +76,9 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     : profile.account ? { title: profile.account, text: "Your collection is saved with your account." }
     : { title: "Playing as a guest", text: "Your collection is only on this browser. Create an account to keep it and to play from anywhere." });
 
+  const sound = soundButton(46, actions.sound);
+  tooltip.attach(sound, () => ({ title: "Sound", text: "Volumes and mute." }));
+
   // --- the cashier ---
   let profile: OwnProfile = { ...freshProfile(), account: null, discord: null };
   /** The two planets of the starter deck, and then the one booster picked. */
@@ -112,6 +117,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       return { title: name, text: `${style}\n${keyword.name}: ${keyword.meaning}` };
     });
     tile.on("pointertap", () => {
+      audio.play("click");
       if (profile.starter) { chosen = id; } else if (id !== "energy") { picked = picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id].slice(-2); }
       redraw();
     });
@@ -173,7 +179,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   const cancel = new Button("Cancel", 150, 48, "quiet", actions.cancel);
   cancel.position.set(155, 134);
   waiting.addChild(panel(460, 210), status, detail, cancel);
-  root.addChild(floor, picker, waiting, wallet, account);
+  root.addChild(floor, picker, waiting, wallet, account, sound);
   let size = { width: 1280, height: 720 };
   const roomy = () => size.width > 860;
 
@@ -181,7 +187,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     for (const each of [floor, picker, waiting]) { each.visible = each === screen; }
     title.visible = hint.visible = screen === floor;
     wallet.visible = screen !== waiting;
-    account.visible = screen === floor;
+    account.visible = sound.visible = screen === floor;
     tooltip.hide();
   }
 
@@ -238,6 +244,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       title.position.set(roomy() ? 24 + title.width / 2 : w / 2, 44);
       wallet.position.set(roomy() ? w - 276 : w / 2 - 208, roomy() ? 20 : 84);
       account.position.set(roomy() ? w - 438 : w / 2 + 54, roomy() ? 21 : 85);
+      sound.position.set(roomy() ? w - 494 : w / 2 + 214, account.y);
       act.position.set(w / 2 - 150, h - 90);
       deck.position.set(roomy() ? w - 270 : w / 2 - 125, roomy() ? h - 72 : h - 148);
       hint.position.set(w / 2, roomy() ? h - 112 : h - 172);

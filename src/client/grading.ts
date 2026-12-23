@@ -2,6 +2,7 @@ import { Container, Graphics } from "pixi.js";
 import { sellPrice } from "../shared/collection.js";
 import { PRIZED, TOP_GRADE, gradeName } from "../shared/grading.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
+import { audio } from "./sound.js";
 import { COLORS, label } from "./theme.js";
 import { gradeColor } from "./wear.js";
 import { Button } from "./widgets.js";
@@ -53,6 +54,7 @@ export function createGrading(art: CardArt) {
   }
   function finish() {
     settled = true;
+    audio.play("gradeCase");
     const { card, id, from, grade } = result;
     lit = grade;
     const copy = { id, grade, graded: true };
@@ -94,6 +96,7 @@ export function createGrading(art: CardArt) {
       detail.text = "";
       done.visible = false;
       root.visible = true;
+      audio.play("gradeScan", { delay: 0.2 });
       layout(size.width, size.height);
     },
     /** What Space and Escape do: straight to the grade, then close. */

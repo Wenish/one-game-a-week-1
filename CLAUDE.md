@@ -43,7 +43,7 @@ The client draws with **PixiJS 3D** (`@pixi/3d`), and `pixi.js` for the HUD and 
   of it (run `pnpm install` first). The library is new, and unlike both Three.js and the old `pixi3d` package.
 - `src/client/lobby.ts` is the walkable café (its room is `LobbyRoom`, its layout and walking `src/shared/lobby.ts`),
   `scene.ts` the 3D match table and the camera, `models.ts` the monsters, `cardArt.ts` the card pictures, `foil.ts` the shaders of rare cards, `hud.ts`,
-  `menu.ts` (with the cashier's boosters), `played.ts` (the enemy's cards behind what just happened), `choice.ts` (pick a card), `deckView.ts` (deck and collection, the cashier's single cards, and picking one to grade), `grading.ts` (the moment it gets its grade) and `booster.ts` (opening one) the screens, `wear.ts` what a card's condition looks like, `account.ts` the login form, `chat.ts` the chat's log and text field (page elements over the canvas), `sound.ts` the sounds (made in code, no files), `loading.ts` the loading screen (drawn in `index.html`; it goes once `arrived()` in `index.ts` is true), and `index.ts` connects them to the room and handles dragging.
+  `menu.ts` (with the cashier's boosters), `played.ts` (the enemy's cards behind what just happened), `choice.ts` (pick a card), `deckView.ts` (deck and collection, the cashier's single cards, and picking one to grade), `grading.ts` (the moment it gets its grade) and `booster.ts` (opening one) the screens, `wear.ts` what a card's condition looks like, `account.ts` the login form, `chat.ts` the chat's log and text field (page elements over the canvas), `sound.ts` plays the sounds (`audio.play("click")`), `soundConfig.ts` lists them all with their files and volumes, `soundPanel.ts` the volumes players set, `loading.ts` the loading screen (drawn in `index.html`; it goes once `arrived()` in `index.ts` is true), and `index.ts` connects them to the room and handles dragging.
 - Use another renderer only if the design in `GAME.md` says so. A 2D game can use `pixi.js` alone.
 
 ## Art
@@ -60,6 +60,8 @@ your own taste: new things should look like they belong with what's there.
 - Look at what you made: render or screenshot it, and compare it with the art direction.
 - Commit exported files (`.glb`, `.webp`, `.png`) to `public/assets/`. Keep the whole folder under 20 MB
   so the game loads quickly.
+- **Sounds** are in `public/assets/sound/`, made by `scripts/audio/bake.py` from CC0 recordings and synthesis, all equally loud. Add a line
+  there and one in `src/client/soundConfig.ts`, and keep them soft: nothing harsh, nothing louder than the cards.
 - **The cover** is `cover.png`: 630×500 rendered at 2x, for itch.io and Discord. Stage it, don't screenshot the game:
   two or three of its characters or objects, large, in a scene that says what the game is, with its name in big
   letters and no HUD. Build it in `scripts/cover/index.html` from the game's own models, set

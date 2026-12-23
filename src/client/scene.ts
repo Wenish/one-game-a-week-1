@@ -8,6 +8,7 @@ import { MOONS, PLANET_PILE } from "../shared/constants.js";
 import { DOCK, at, flippedOf, glowing, other, planetAt, type Match, type Monster } from "../shared/rules.js";
 import { createLobby } from "./lobby.js";
 import { build, buildModel, paint, type Part } from "./models.js";
+import { audio } from "./sound.js";
 import { COLORS, sideColor } from "./theme.js";
 
 const TABLE = { width: 4, depth: 2.6 };
@@ -250,6 +251,7 @@ export async function createScene() {
 
   function explode({ node, height, monster }: Piece) {
     const color = colorOf(CARDS[monster.card]);
+    audio.play("creatureDefeat");
     burst(new Vector3().copyFrom(node.position).add({ x: 0, y: height / 2, z: 0 }), color, 14 + Math.round(height * 24), 1.6, near(monster.owner) * 0.4);
     ripple(node.position, color, 0.9 + height);
     shake = Math.min(1, shake + 0.25);
@@ -403,13 +405,14 @@ export async function createScene() {
     },
 
     lunge(match: Match, moon: number) {
+      audio.play("attack", { delay: 0.1 });
       for (const m of match.monsters) { if (m.zone === moon && pieces.has(m.id)) { pieces.get(m.id).lunge = 0; } }
     },
 
     /** One monster strikes at once, without leaning back first. */
     jab(id: number) {
       const piece = pieces.get(id);
-      if (piece) { piece.lunge = DASH; }
+      if (piece) { piece.lunge = DASH; audio.play("attack"); }
     },
 
     /** A monster takes damage: it recoils, and what stands around it feels it too. */
@@ -418,6 +421,7 @@ export async function createScene() {
       if (!piece) { return; }
       const { node, height, monster } = piece;
       const force = Math.min(1, 0.35 + amount * 0.08);
+      audio.play("hit", { volume: 0.6 + force * 0.4 });
       piece.push -= reach(piece.lunge);
       piece.lunge = -1;
       piece.pushSpeed = 1.2 + force * 1.6;
@@ -443,6 +447,7 @@ export async function createScene() {
       const piece = pieces.get(id);
       if (!piece) { return; }
       piece.shiver = 0.4;
+      audio.play("block");
       burst(new Vector3().copyFrom(piece.node.position).add({ x: 0, y: piece.height * 0.55, z: 0 }), COLORS.shield, 12, 1.2);
       ripple(piece.node.position, COLORS.shield, 0.9);
     },
@@ -595,6 +600,7 @@ export async function createScene() {
         lookGoal.set(focus.x, 0.24, focus.z);
         if (finisher.time > 1.7 && !finisher.burst) {
           finisher.burst = true;
+          audio.play("hit");
           moons[finisher.moon].moon.visible = false;
           burst(new Vector3(MOON_X[finisher.moon], 0.2, 0), finisher.color, 90, 2.4);
           shake = 1;

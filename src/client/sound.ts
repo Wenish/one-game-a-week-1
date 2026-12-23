@@ -1,49 +1,142 @@
-/** Sounds are made in code, so there's nothing to load. */
-let audio: AudioContext | null = null;
-let noise: AudioBuffer | null = null;
+import { CHANNELS, FADE, LOOPS, SOUNDS, type Channel, type Scene, type Sound, type SoundId } from "./soundConfig.js";
 
-/** Browsers only allow sound after a click or a key. */
-export function allowSound() {
-  const wake = () => {
-    audio ??= new AudioContext();
-    if (audio.state !== "running") { audio.resume().catch(() => {}); }
+/** Plays what's listed in `soundConfig.ts`: sounds and loops go through their channel, then through "master". */
+const SETTINGS = "moonhold-sound";
+const channels = Object.keys(CHANNELS) as Channel[];
+
+interface Settings { volumes: Record<Channel, number>; muted: boolean; }
+/** Storage can be blocked where the game is embedded; then it starts with the usual volumes. */
+function loadSettings(): Settings {
+  let saved: Partial<Settings> | null = null;
+  try { saved = JSON.parse(localStorage.getItem(SETTINGS)); } catch { /* blocked */ }
+  const volumes = Object.fromEntries(channels.map((id) => {
+    const volume = saved?.volumes?.[id];
+    return [id, typeof volume === "number" ? Math.max(0, Math.min(1, volume)) : CHANNELS[id].volume];
+  })) as Record<Channel, number>;
+  return { volumes, muted: saved?.muted === true };
+}
+
+function createAudioManager() {
+  const settings = loadSettings();
+  let context: AudioContext | null = null;
+  let gains: Record<Channel, GainNode> = null;
+  /** Between the music and its channel: goes down while something special plays. */
+  let ducking: GainNode = null;
+  let duckedUntil = 0, duckedTo = 1;
+  const loops: { gain: GainNode; cafe: number; match: number }[] = [];
+  let scene: Scene = "cafe";
+  const buffers = new Map<string, AudioBuffer>();
+  /** When each sound last started and which file it was. */
+  const last = new Map<SoundId, { at: number; file: string }>();
+
+  const glide = (param: AudioParam, to: number, seconds: number) => {
+    const now = context.currentTime;
+    param.cancelScheduledValues(now);
+    param.setTargetAtTime(to, now, seconds / 3);
   };
-  for (const type of ["pointerdown", "pointerup", "keydown"]) { addEventListener(type, wake, true); }
-}
-
-/** A glass cup hitting something: a few short, high rings. `pitch` 1 is on the floor, lower is duller. */
-export function clink(volume: number, pitch = 1) {
-  if (audio?.state !== "running" || volume <= 0) { return; }
-  [2100, 3350, 4700].forEach((frequency, i) => {
-    const start = audio.currentTime + i * 0.035;
-    const loudness = new GainNode(audio, { gain: 0 });
-    loudness.gain.setValueAtTime(volume * 0.07, start);
-    loudness.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
-    const ring = new OscillatorNode(audio, { frequency: frequency * pitch });
-    ring.connect(loudness).connect(audio.destination);
-    ring.start(start);
-    ring.stop(start + 0.25);
-  });
-}
-
-/** A quiet slurp: air and coffee bubbling past the lips. `volume` is 0 to 1. */
-export function slurp(volume: number, seconds: number) {
-  if (audio?.state !== "running" || volume <= 0) { return; }
-  if (!noise) {
-    noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
-    const samples = noise.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) { samples[i] = Math.random() * 2 - 1; }
+  /** Nothing is heard while the page is in the background. */
+  const loudness = (id: Channel) => (id === "master" && (settings.muted || document.hidden) ? 0 : settings.volumes[id]);
+  function applyVolumes(seconds = 0.1) {
+    if (!context) { return; }
+    for (const id of channels) { glide(gains[id].gain, loudness(id), seconds); }
   }
-  const start = audio.currentTime;
-  const source = new AudioBufferSourceNode(audio, { buffer: noise });
-  const lips = new BiquadFilterNode(audio, { type: "bandpass", Q: 3.5, frequency: 700 });
-  lips.frequency.setValueAtTime(700, start);
-  lips.frequency.exponentialRampToValueAtTime(2300 + Math.random() * 400, start + seconds);
-  // swells, flutters irregularly like bubbles, and ends with a short pull
-  const flutter = Float32Array.from({ length: Math.round(seconds * 45) }, (_, i, all = Math.round(seconds * 45) - 1) =>
-    i === 0 || i === all ? 0 : volume * 0.35 * Math.min(1, (i / all) * 3) * Math.min(1, (all - i) / 4) * (0.35 + 0.65 * Math.random()));
-  const loudness = new GainNode(audio, { gain: 0 });
-  loudness.gain.setValueCurveAtTime(flutter, start, seconds);
-  source.connect(lips).connect(loudness).connect(audio.destination);
-  source.start(start, Math.random() * 0.5, seconds);
+
+  async function load(file: string) {
+    const response = await fetch(`assets/sound/${file}.mp3`);
+    if (!response.ok) { throw new Error(`${file}.mp3: ${response.status}`); }
+    const buffer = await context.decodeAudioData(await response.arrayBuffer());
+    buffers.set(file, buffer);
+    return buffer;
+  }
+
+  async function startLoop({ file, channel, seconds, cafe, match }: typeof LOOPS[keyof typeof LOOPS]) {
+    const buffer = await load(file);
+    const gain = new GainNode(context, { gain: 0 });
+    gain.connect(channel === "music" ? ducking : gains[channel]);
+    // the file goes on a little at both ends, so the round fits wherever it starts
+    const loopStart = Math.max(0, (buffer.duration - seconds) / 2);
+    const source = new AudioBufferSourceNode(context, { buffer, loop: true, loopStart, loopEnd: loopStart + seconds });
+    source.connect(gain);
+    source.start(0, loopStart);
+    loops.push({ gain, cafe, match });
+    glide(gain.gain, scene === "cafe" ? cafe : match, FADE.start);
+  }
+
+  function start() {
+    context = new AudioContext();
+    // many blows at once stay soft
+    const limiter = new DynamicsCompressorNode(context, { threshold: -14, ratio: 8, attack: 0.004, release: 0.2 });
+    limiter.connect(context.destination);
+    const master = new GainNode(context, { gain: loudness("master") });
+    master.connect(limiter);
+    gains = Object.fromEntries(channels.map((id) => {
+      if (id === "master") { return [id, master]; }
+      const gain = new GainNode(context, { gain: loudness(id) });
+      gain.connect(master);
+      return [id, gain];
+    })) as Record<Channel, GainNode>;
+    ducking = new GainNode(context);
+    ducking.connect(gains.music);
+    // a missing file is only a missing sound; the short ones first
+    const missing = (e: unknown) => console.warn("No sound:", e);
+    const files = new Set(Object.values(SOUNDS).flatMap(({ files }) => files));
+    Promise.all([...files].map((file) => load(file).catch(missing)))
+      .then(() => { for (const loop of Object.values(LOOPS)) { startLoop(loop).catch(missing); } });
+  }
+
+  function duck({ to, seconds }: { to: number; seconds: number }) {
+    const now = context.currentTime;
+    if (now < duckedUntil) { to = Math.min(to, duckedTo); }
+    duckedTo = to;
+    duckedUntil = Math.max(duckedUntil, now + seconds);
+    ducking.gain.cancelScheduledValues(now);
+    ducking.gain.setTargetAtTime(to, now, 0.08);
+    ducking.gain.setTargetAtTime(1, duckedUntil, 0.5);
+  }
+
+  return {
+    /** Browsers only allow sound after a click or a key. */
+    allow() {
+      const wake = () => {
+        if (!context) { start(); }
+        if (context.state !== "running") { context.resume().catch(() => {}); }
+      };
+      for (const type of ["pointerdown", "pointerup", "keydown"]) { addEventListener(type, wake, true); }
+      document.addEventListener("visibilitychange", () => applyVolumes(0.6));
+    },
+
+    /** `volume` is on top of the sound's own, `delay` in seconds. */
+    play(id: SoundId, { volume = 1, delay = 0 } = {}) {
+      if (context?.state !== "running" || volume <= 0 || loudness("master") === 0) { return; }
+      const sound: Sound = SOUNDS[id];
+      const at = context.currentTime + delay, before = last.get(id);
+      if (before && Math.abs(at - before.at) < (sound.gap ?? 0.05)) { return; }
+      const choices = sound.files.filter((file) => buffers.has(file) && (file !== before?.file || sound.files.length === 1));
+      const file = choices[Math.floor(Math.random() * choices.length)];
+      if (!file) { return; }
+      last.set(id, { at, file });
+      const source = new AudioBufferSourceNode(context, { buffer: buffers.get(file), playbackRate: 1 + (Math.random() * 2 - 1) * (sound.vary ?? 0) });
+      const gain = new GainNode(context, { gain: sound.volume * volume });
+      source.connect(gain).connect(gains[sound.channel]);
+      source.start(at);
+      if (sound.duck) { duck(sound.duck); }
+    },
+
+    /** Fades the music and the café to how loud they are there. */
+    setScene(next: Scene) {
+      if (scene === next) { return; }
+      scene = next;
+      for (const loop of loops) { glide(loop.gain.gain, loop[next], FADE.scene); }
+    },
+
+    volume: (id: Channel) => settings.volumes[id],
+    isMuted: () => settings.muted,
+    set(change: { muted: boolean } | { channel: Channel; volume: number }) {
+      if ("muted" in change) { settings.muted = change.muted; } else { settings.volumes[change.channel] = change.volume; }
+      applyVolumes();
+      try { localStorage.setItem(SETTINGS, JSON.stringify(settings)); } catch { /* blocked */ }
+    },
+  };
 }
+
+export const audio = createAudioManager();

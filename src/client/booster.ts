@@ -3,6 +3,7 @@ import { CARDS, PLANETS, PLANET_IDS, colorOf } from "../shared/cards.js";
 import type { BoosterKind, Pull } from "../shared/collection.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
+import { audio } from "./sound.js";
 import { COLORS, label } from "./theme.js";
 import { Button } from "./widgets.js";
 
@@ -82,6 +83,7 @@ export function createBooster(art: CardArt, actions: { again(kind: BoosterKind):
     if (!sealed) { return; }
     sealed = false;
     tear = 1;
+    audio.play("foilRip");
     burst(size.width / 2, size.height * 0.46, packColor(kind), 60, 420);
     title.text = "Turn them over";
   }
@@ -89,6 +91,8 @@ export function createBooster(art: CardArt, actions: { again(kind: BoosterKind):
     if (slot.turned) { return; }
     slot.turned = true;
     const { rarity } = CARDS[slot.card];
+    audio.play("cardFlip");
+    if (rarity !== "common") { audio.play(rarity === "super" ? "revealSuper" : rarity === "rare" ? "revealRare" : "revealUncommon", { delay: FLIP_SECONDS / 2 }); }
     const color = rarity === "common" ? COLORS.text : rarity === "super" ? VOID : colorOf(CARDS[slot.card]);
     if (rarity === "super") { title.text = "A super rare!"; burst(slot.root.x, slot.root.y, COLORS.lamp, 160, 900); }
     burst(slot.root.x, slot.root.y, color, rarity === "super" ? 160 : rarity === "rare" ? 90 : rarity === "uncommon" ? 26 : 8, rarity === "super" || rarity === "rare" ? 560 : 260);
