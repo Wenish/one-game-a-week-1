@@ -1301,6 +1301,89 @@ ${GOLD}vec3 front() {
   return c + vec3(0.8, 0.5, 1.0) * motes(at(-0.3), 3.4, vec2(0.04, -0.25), 0.07);
 }
 `,
+
+  // Dose of Insanity: a cave whose painted ceiling melts, lightning, a sea of curls, and a spiral that won't stand still
+  "cafe-dose": `
+#define SUPER
+const vec3 TRIM = vec3(1.0, 0.78, 0.42);
+/** Paint running down, in columns: how much of it is here. */
+float runs(vec2 q, float count, float seed) {
+  float x = q.x * count + seed, column = floor(x);
+  vec2 h = hash2(vec2(column, seed));
+  float end = -0.75 + h.x * 0.85 + 0.12 * sin(uTime * 0.35 + h.y * TAU);
+  float off = fract(x) - 0.3 - h.y * 0.4 + 0.12 * sin(q.y * 6.0 + h.x * 20.0);
+  float wide = 0.07 + 0.05 * h.y;
+  float drop = length(vec2(off, max(q.y - end, 0.0) * count)) - wide * 1.2;
+  return ramp(0.04, -0.02, drop) * step(0.35, h.y);
+}
+/** Branching lightning that comes and goes. */
+float bolt(vec2 q, float seed) {
+  float beat = uTime * 0.23 + seed * 0.37, hit = floor(beat), t = fract(beat);
+  float path = (noise(vec2(q.y * 3.0, hit + seed * 9.0)) - 0.5) * 0.7 + (noise(vec2(q.y * 11.0, hit + seed)) - 0.5) * 0.16;
+  float side = (noise(vec2(q.y * 5.0, hit + seed * 3.0)) - 0.5) * 0.5 + (q.y + 0.5) * 0.4;
+  float d = min(abs(q.x - path), abs(q.x - path - side) + step(q.y, -0.5));
+  return (ramp(0.018, 0.0, d) + exp(-d * 16.0) * 0.35) * (0.3 + 0.7 * ramp(0.0, 0.05, t) * ramp(0.7, 0.1, t));
+}
+vec3 scene() {
+  vec2 far = at(4.0) - MID;
+  float r = length(far);
+  float whirl = 0.5 + 0.5 * sin(atan(far.y, far.x) * 3.0 + log(r + 0.05) * 7.0 - uTime * 0.5);
+  vec3 c = vec3(0.02, 0.01, 0.035) + mix(vec3(0.3, 0.04, 0.34), vec3(0.05, 0.08, 0.32), whirl) * exp(-r * 0.75) * (0.35 + whirl * 0.45);
+  vec2 q = at(2.8);
+  c += vec3(0.85, 0.82, 1.0) * (bolt(q + vec2(1.05, 0), 1.0) + bolt(q - vec2(1.1, 0), 2.0));
+  // the ceiling in three coats, each lower and nearer, with paint running off it
+  for (int i = 0; i < 3; i++) {
+    float n = float(i);
+    vec2 p = at(2.3 - n * 0.75);
+    float brush = noise(vec2(p.x * 13.0 + n * 5.0, p.y * 1.3)), tone = noise(vec2(p.x * 4.0 + n * 8.0, p.y * 0.9 + 3.0));
+    float edge = -1.12 + n * 0.02 + 0.32 * p.x * p.x + (2.0 - n) * 0.16 + (brush - 0.5) * 0.36;
+    vec3 paint = mix(vec3(0.42, 0.4, 0.46), vec3(0.93, 0.9, 0.86), ramp(0.25, 0.7, brush * 0.6 + tone * 0.4));
+    paint = mix(paint, vec3(1.0, 0.86, 0.24), ramp(0.6, 0.7, tone)) * (0.5 + n * 0.22);
+    c = mix(c, paint, ramp(0.03, -0.03, p.y - edge));
+    float run = runs(p, 3.2 + n * 0.6, n * 7.0 + 2.0);
+    c = mix(c, mix(vec3(1.0, 0.42, 0.68), vec3(1.0, 0.72, 0.84), brush) * (0.55 + n * 0.22), run);
+  }
+  // waves that roll up into themselves
+  for (int i = 0; i < 4; i++) {
+    float n = float(i);
+    vec2 p = at(1.9 - n * 0.45) * 1.5;
+    p.x += n * 0.43 + uTime * 0.05 * (mod(n, 2.0) * 2.0 - 1.0);
+    float top = 0.2 + n * 0.36;
+    vec2 f = vec2(fract(p.x) - 0.5, p.y - top - 0.06 * sin(uTime * 0.6 + floor(p.x) * 2.0));
+    float d = length(f);
+    float body = max(ramp(0.5, 0.47, d), ramp(0.0, 0.04, f.y));
+    float line = sin(atan(f.y, f.x) + log(d + 0.03) * 5.0 + uTime * 0.4);
+    vec3 water = mix(vec3(0.07, 0.12, 0.42), vec3(0.2, 0.42, 0.86), ramp(-0.5, 0.9, line)) + vec3(0.4, 0.6, 0.8) * ramp(0.9, 1.0, line) * 0.6;
+    c = mix(c, water * (0.45 + n * 0.17) * (1.0 - 0.75 * ramp(0.46, 0.5, d) * ramp(0.54, 0.5, d)), body);
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // a hypnotic spiral around the forehead, turning as the card leans
+  vec2 q = p - MID;
+  float r = length(q), a = atan(q.y, q.x);
+  float wobble = 0.35 * sin(a * 5.0 + uTime * 0.3);
+  float spiral = pow(0.5 + 0.5 * sin(a * 2.0 - log(r + 0.08) * 13.0 + wobble + dot(uTilt, vec2(3.0, 2.4)) + uTime * 0.35), 8.0);
+  float fan = pow(abs(cos(a * 1.5 - dot(uTilt, vec2(2.4, 1.9)) - uTime * 0.12)), 6.0);
+  vec3 colors = rainbow(r * 0.9 + a / TAU + dot(uTilt, vec2(0.8, 0.6)));
+  vec3 shine = mix(vec3(1.0, 0.35, 0.7), colors, 0.65) * spiral * (0.08 + 0.42 * fan) * ramp(0.2, 0.7, r);
+  return shine + mix(vec3(1), colors, 0.4) * (glitter(p, 21.0) + glitter(p + 3.0, 34.0) * 0.7);
+}
+${GOLD}vec3 front() {
+  // drops of the potion and of gold, falling past you
+  vec3 c = vec3(0);
+  for (int i = 0; i < 2; i++) {
+    float n = float(i);
+    vec2 q = at(-0.4 - n * 0.4) * (2.4 - n * 0.6) - vec2(0, uTime * (0.3 + n * 0.12));
+    vec2 cell = floor(q), h = hash2(cell + n * 13.0), f = fract(q) - 0.3 - 0.4 * h;
+    float d = length(vec2(f.x * (1.0 + 2.2 * ramp(0.02, -0.12, f.y)), f.y * 0.62)) - 0.045;
+    float some = step(0.6, hash(cell + 4.4 + n));
+    vec3 tone = mix(vec3(1.0, 0.25, 0.66), vec3(1.0, 0.76, 0.24), step(0.55, h.y));
+    c += (tone * ramp(0.012, -0.01, d) * 0.85 + vec3(1) * ramp(0.02, 0.0, length(f - vec2(-0.015, 0.01)))) * some;
+  }
+  return c;
+}
+`,
 };
 
 // The 4th century's rares look into worlds that exist already, until they get their own

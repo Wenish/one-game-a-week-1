@@ -867,6 +867,12 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
     surge(target, 2);
     actAgain(target);
   },
+  "cafe-dose": (match, seat, target) => {
+    surge(target, 4);
+    weaken(target, 1);
+    ready(target);
+    draw(match, seat);
+  },
   "vitrix-prints": (match, seat) => { for (const _ of allOf(match, seat).filter(hasAction).slice(0, 3)) { draw(match, seat); } },
   "mosshara-feast": (match, seat) => { for (const m of allOf(match, seat).filter(hasAction)) { boost(m, 2); } },
   "nocthra-seance": (match, seat, _target, _moon, events) => {

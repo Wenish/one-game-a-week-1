@@ -369,7 +369,7 @@ third("nocthra", "moose", "monster", "uncommon", 5, 2, 5, "Mourning Moose", { tr
 third("nocthra", "empress", "monster", "rare", 7, 2, 6, "Midnight Empress", { trigger: "mourning", effect: "Put 1 Inkling in your dock." });
 third("nocthra", "eclipse", "trick", "rare", 5, 3, 0, "Total Eclipse", { trigger: "played", effect: "Destroy all monsters but the strongest one of each player." });
 
-/** The 4th century: ten more for each planet and two of the café's. Every monster and Gear has an Action. */
+/** The 4th century: ten more for each planet and three of the café's. Every monster and Gear has an Action. */
 function fourth(planet: PlanetId | undefined, id: string, type: CardType, rarity: Rarity, cost: number, recycle: number, power: number, name: string, rest: Partial<Card>) {
   list.push({ id: `${planet ?? "cafe"}-${id}`, name, century: 4, planet, type, cost, ...(recycle ? { recycle: { [planet]: recycle } } : {}), power, rarity, aim: type === "gear" ? "ally" : "table", effect: "", ...rest });
 }
@@ -425,6 +425,7 @@ fourth("nocthra", "mask", "gear", "rare", 3, 2, 2, "Eclipse Mask", { action: { c
 // The café's: for any deck, without Power
 fourth(undefined, "mug", "gear", "uncommon", 3, 0, 1, "Travel Mug", { action: { cost: 2, exhaust: true, aim: "table", effect: "Draw 1 card." } });
 fourth(undefined, "barista", "monster", "rare", 7, 0, 5, "Red Panda Barista", { action: { cost: 2, exhaust: true, aim: "other", effect: "{ready} 1 of your other monsters. It can use its {action} again this turn." } });
+fourth(undefined, "dose", "trick", "super", 3, 0, 0, "Dose of Insanity", { trigger: "played", aim: "ally", showdown: true, effect: "Give 1 of your monsters {surge:4} and {weaken:1}, and {ready} it. Draw 1 card." });
 
 /**
  * Energy cards, four per planet: a common, an uncommon, a rare and a super rare. As in Riftbound they all do the same,

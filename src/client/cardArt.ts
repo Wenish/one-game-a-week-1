@@ -308,6 +308,61 @@ Object.assign(TRICK_ART, {
     g.moveTo(-34, 56).bezierCurveTo(-46, -90, 46, -90, 34, 56).lineTo(16, 42).lineTo(0, 58).lineTo(-16, 42).fill(0xe8dcff).ellipse(-12, -18, 6, 10).fill(0x1a1326).ellipse(12, -18, 6, 10).fill(0x1a1326).ellipse(0, 2, 6, 8).fill(0x1a1326);
     for (const x of [-72, -48, 48, 72]) { g.roundRect(x - 6, 32, 12, 32, 3).fill(0xfff3e0).ellipse(x, 22, 6, 11).fill(0xffb866); }
   },
+  "cafe-dose": (g) => { // a hand pours a potion into a crying giant's head, in a sea that curls around his scream
+    const ink = 0x160b1e, skin = 0x4d2452, lit = 0xc06ac0;
+    // the pointed head, open at the tip
+    g.moveTo(14, -62).quadraticCurveTo(-20, -34, -42, 6).quadraticCurveTo(-52, 40, -36, 62).lineTo(-26, 104).lineTo(40, 104).lineTo(48, 58).quadraticCurveTo(54, 32, 44, 4).quadraticCurveTo(38, -30, 24, -62).fill(skin);
+    g.moveTo(24, -60).quadraticCurveTo(38, -30, 44, 4).quadraticCurveTo(54, 32, 48, 58).lineTo(36, 60).quadraticCurveTo(40, 10, 22, -58).fill(0x35163c);
+    g.moveTo(14, -62).quadraticCurveTo(-20, -34, -42, 6).quadraticCurveTo(-50, 28, -42, 52).stroke({ width: 3, color: lit, cap: "round" });
+    g.moveTo(24, -62).quadraticCurveTo(38, -30, 44, 4).quadraticCurveTo(52, 28, 47, 54).stroke({ width: 2.5, color: 0xff9ad0, cap: "round" });
+    for (const [x, y, cx, cy, tx, ty] of [[-22, -20, -6, -32, 8, -32], [14, -44, 18, -32, 31, -28], [-20, -4, 6, -18, 36, -4]]) { g.moveTo(x, y).quadraticCurveTo(cx, cy, tx, ty).stroke({ width: 3, color: 0x9a4fa0, cap: "round" }); }
+    // the potion runs down inside
+    g.moveTo(15, -64).lineTo(24, -64).lineTo(20, -40).quadraticCurveTo(17, -32, 14, -40).fill(0xff3fa8).roundRect(24, -50, 4, 20, 2).fill(0xff3fa8);
+    // eyes without pupils, brows on fire, a big nose
+    for (const s of [-1, 1]) {
+      const x = 2 + s * 23;
+      g.moveTo(x - s * 14, 13).quadraticCurveTo(x + s * 4, 12, x + s * 17, 27).quadraticCurveTo(x, 34, x - s * 14, 13).fill(ink).stroke({ width: 2, color: 0xffb8dc });
+      g.poly([2 + s * 5, 4, 2 + s * 24, -6, 2 + s * 62, -7, 2 + s * 48, -1, 2 + s * 58, 4, 2 + s * 40, 6, 2 + s * 46, 12, 2 + s * 22, 9, 2 + s * 6, 12]).fill(0xe8641e).stroke({ width: 1.5, color: 0xfff3e0 });
+      g.poly([2 + s * 6, 5, 2 + s * 24, -2, 2 + s * 40, -3, 2 + s * 24, 5, 2 + s * 7, 10]).fill(0xffd166);
+    }
+    g.moveTo(-2, 14).quadraticCurveTo(-8, 30, -14, 38).quadraticCurveTo(-12, 48, 2, 45).quadraticCurveTo(16, 48, 18, 38).quadraticCurveTo(12, 30, 6, 14).fill(0x6b3470).ellipse(-6, 42, 4, 2.5).fill(ink).ellipse(10, 42, 4, 2.5).fill(ink);
+    // the scream
+    g.roundRect(-24, 50, 54, 52, 20).fill(0xd6223f).roundRect(-18, 57, 42, 42, 14).fill(0x0a0410);
+    for (const x of [-15, -5, 5, 15]) { g.roundRect(x, 57, 8, x === -5 ? 9 : 12, 2).fill(0xf2d64a).roundRect(x, x === 5 ? 90 : 87, 8, 10, 2).fill(0xb9d048); }
+    // the sea
+    const curl = (x: number, y: number, r: number, side: number, color: number) => {
+      g.circle(x, y, r).fill(color).circle(x, y, r).stroke({ width: 2.5, color: 0x0d1440 });
+      for (const [from, width, tone] of [[0, 4, 0xa9d2ff], [2.4, 3, 0x111a52], [4.2, 2, 0x6fa4f0]]) {
+        for (let i = 0; i <= 26; i++) {
+          const a = from + i * 0.3, d = r * 0.84 * (1 - i / 29);
+          if (i === 0) { g.moveTo(x + side * Math.cos(a) * d, y + Math.sin(a) * d); } else { g.lineTo(x + side * Math.cos(a) * d, y + Math.sin(a) * d); }
+        }
+        g.stroke({ width, color: tone, cap: "round", join: "round" });
+      }
+    };
+    curl(-48, 44, 17, 1, 0x3f6fc4);
+    curl(60, 42, 16, -1, 0x3f6fc4);
+    curl(-84, 88, 26, 1, 0x24408f);
+    curl(88, 80, 30, -1, 0x2b3f9c);
+    curl(-54, 76, 25, 1, 0x2f58c0);
+    curl(54, 84, 20, -1, 0x3a66c8);
+    curl(-28, 98, 18, 1, 0x3f6fc4);
+    curl(34, 108, 17, -1, 0x2f58c0);
+    // tears of gold, over the waves
+    for (const line of [[-26, 24, -26, 48, -30, 62, -30, 92, -20, 112], [31, 24, 36, 38, 35, 66, 28, 84, 24, 104]]) {
+      g.moveTo(line[0], line[1]);
+      for (let i = 2; i < line.length; i += 2) { g.lineTo(line[i], line[i + 1]); }
+      g.stroke({ width: 4.5, color: 0xffc23d, cap: "round", join: "round" }).circle(line[4], line[5], 4).fill(0xffe08a);
+    }
+    // the flask, half empty, and the hand that tips it
+    g.poly([17, -69, 24, -60, 48, -72, 40, -84]).fill(0xff3fa8).stroke({ width: 2.5, color: ink, join: "round" });
+    g.circle(62, -84, 26).fill(0xfff3e0).moveTo(36.4, -80).quadraticCurveTo(62, -72, 87.6, -80).arc(62, -84, 26, 0.15, Math.PI - 0.15).fill(0xff3fa8).circle(62, -84, 26).stroke({ width: 2.5, color: ink });
+    g.circle(54, -70, 3.5).circle(66, -66, 2.5).circle(74, -73, 2).fill(0xffb0dc);
+    // its back and three fingers behind the glass, the thumb across it
+    g.poly([56, -127, 104, -127, 96, -108, 90, -98, 78, -104, 62, -106, 50, -98, 45, -80, 38, -80, 36, -92, 42, -112]).fill(0xf09ab4).stroke({ width: 2.5, color: ink, join: "round" });
+    g.poly([92, -106, 84, -88, 72, -78, 66, -84, 74, -94, 78, -108]).fill(0xf7abc2).stroke({ width: 2.5, color: ink, join: "round" }).poly([72, -80, 67, -84, 71, -89, 76, -84]).fill(0xffdbe6);
+    g.moveTo(43, -86).lineTo(49, -108).moveTo(60, -118).lineTo(80, -115).stroke({ width: 2, color: ink, cap: "round" });
+  },
 } satisfies typeof TRICK_ART);
 
 export type CardArt = ReturnType<typeof createCardArt>;

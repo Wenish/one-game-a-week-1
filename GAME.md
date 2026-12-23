@@ -152,7 +152,7 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 - An Action isn't a Trick: On Trick doesn't fire and Null Signal can't stop it. Paying Power for one does fire On Recycle on your other monsters. Using one doesn't exhaust anybody unless its price says so.
 - In code: `action` on a card in `cards.ts`, its effect in `ACTIONS` and what else it needs in `ACTION_NEEDS` in `rules.ts`. `usesOf()` lists every way to use one, for the client, the bot and automatic passes.
 
-**The 4th century** (asked for by wenish as the third set) adds 42 cards: 10 per planet (5 commons, 3 uncommons, 2 rares) and 2 for the café, an uncommon and a rare. Every monster and Gear has an Action.
+**The 4th century** (asked for by wenish as the third set) adds 42 cards: 10 per planet (5 commons, 3 uncommons, 2 rares) and 2 for the café, an uncommon and a rare. Dose of Insanity (see "Café cards") came to it later. Every monster and Gear has an Action.
 
 *Cindra*
 
@@ -415,6 +415,7 @@ Effect wording: start with a verb (Deal, Destroy, Draw, Give, Pin, Ready, Send, 
   - Cake Colossus (9, 7): On Death: Boost 1 for all of yours, a slice for everyone.
 - **Stacked Coffee** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
 - **Dark Space Lotus** (super rare Trick, cost 2; asked for by wenish as "flips 1 moon", built as energy cards, because they are what flips in this game): flip 2 extra energy cards. Their energy comes from your next turn on, unlike Moonbloom's. Bots never have it.
+- **Dose of Insanity** (super rare Showdown Trick, cost 3, 4th century; asked for by endel): Surge 4 and Weaken 1 for 1 of your monsters, Ready it, draw 1 card. One wild turn and a hangover: a monster with 1 Power doesn't survive it. It lets a monster attack on the turn it's played, or again after a won clash, and replaces itself, so it's never a dead card in any deck. Bots never have it.
 
 The full decks of bots and balance runs are 25 random cards of two planets and Stacked Coffee, never super rares, at most two copies of each, on a curve of costs and with up to 6 Tricks and Gear where possible (`buildDeck`).
 
@@ -489,3 +490,4 @@ Asked for by wenish:
 | Total Eclipse | the moon's shadow over clouds | phases of the moon |
 | Stacked Coffee | cream turning into a galaxy | record grooves and glitter |
 | Dark Space Lotus (super rare) | a black hole bending the stars, lotuses of light opening out of it, a lotus of black glass in front | a mandala in gold lines, splitting light and crushed glass |
+| Dose of Insanity (super rare), after a painting endel shared | a cave whose painted ceiling melts, lightning and a sea of curls; in front a hand pours a pink potion into a giant's pointed head, who screams and cries gold | a hypnotic spiral and crushed glass |

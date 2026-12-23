@@ -58,7 +58,7 @@ describe("rules", () => {
   it("has 5 commons, 3 uncommons and 2 rares per planet from the 2nd century on", () => {
     for (const century of [2, 3, 4]) {
       const fresh = Object.values(CARDS).filter((card) => card.century === century && card.type !== "energy");
-      assert.deepStrictEqual(fresh.filter((card) => !card.planet).map(({ rarity }) => rarity), century === 4 ? ["uncommon", "rare"] : []);
+      assert.deepStrictEqual(fresh.filter((card) => !card.planet).map(({ rarity }) => rarity), century === 4 ? ["uncommon", "rare", "super"] : []);
       assert.strictEqual(fresh.filter((card) => card.planet).length, 40);
       for (const planet of PLANET_IDS) {
         const count = (rarity: string) => fresh.filter((card) => card.planet === planet && card.rarity === rarity).length;
@@ -387,6 +387,26 @@ describe("rules", () => {
     assert.strictEqual(side.energy, flipped + 4);
     flipTo(side, PLANET_PILE);
     assert.match(whyNot(match, 0, { type: "play", card: give(match, 0, "cafe-lotus") }), /on the table/);
+  });
+
+  it("drives a monster mad with Dose of Insanity, and leaves it weaker", () => {
+    const match = table();
+    const side = match.sides[0];
+    const golem = put(match, 0, "cindra-m4", DOCK, { tired: true }), small = put(match, 0, "cindra-match", DOCK);
+    const dose = (monster: number) => {
+      side.deck = ["cindra-m1"];
+      side.energy = CARDS["cafe-dose"].cost;
+      const held = side.hand.length;
+      act(match, 0, { type: "play", card: give(match, 0, "cafe-dose"), monster });
+      assert.deepStrictEqual([side.energy, side.hand.length], [0, held + 1], "paid, and drew a card");
+    };
+    dose(golem);
+    dose(small);
+    assert.deepStrictEqual([power(match, golem), power(match, small)], [8, 4]);
+    act(match, 0, { type: "move", monster: golem, to: 0 });
+    finishTurn(match);
+    assert.strictEqual(power(match, golem), 4);
+    assert.strictEqual(find(match, small), undefined, "1 Power doesn't survive the day after");
   });
 
   it("clears both moons with Dying Starlight, but not the docks", () => {
