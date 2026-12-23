@@ -190,8 +190,8 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   /** The card that a second press on Buy pays for, or on Sell with "sell/" before it. */
   let sure = "";
   let pile: number | null = null;
-  /** The card shown large, and the one clicked last: pointing at others only shows them for a moment. */
-  let selected = "", pinned = "";
+  /** The card shown large: the last one pointed at. It stays when the pointer leaves, so the gaps between cards don't make it flicker. */
+  let selected = "";
   let size = { width: 1280, height: 720 };
   let cards: { card: Card; node: Container; sprite: CardView; blank: Graphics; glow: Graphics; hovered: boolean; scale: number; count: Text; badge: Graphics }[] = [];
 
@@ -281,8 +281,8 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       node.addChild(glow, blank, sprite, badge, count);
       const entry = { card, node, sprite, blank, glow, count, badge, hovered: false, scale: 0.8 - i * 0.02 };
       node.on("pointerover", () => { entry.hovered = true; read(card.id); });
-      node.on("pointerout", () => { entry.hovered = false; read(pinned); });
-      node.on("pointertap", () => { pinned = card.id; read(card.id); });
+      node.on("pointerout", () => { entry.hovered = false; });
+      node.on("pointertap", () => read(card.id));
       grid.addChild(node);
       return entry;
     });
@@ -294,8 +294,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     title.style.fill = tab === "cafe" || tab === "words" || tab === "shop" ? COLORS.lamp : tab === "mine" ? COLORS.teal : PLANETS[tab].color;
     for (const { id, chip } of tabs) { chip.set(id === tab); }
     for (const { id, chip } of centuries) { chip.set((id?.id ?? null) === century); }
-    if (tab === "words") { words[0].show(); } else if (!list.some((card) => card.id === pinned)) { pinned = list[0]?.id ?? ""; }
-    if (tab !== "words") { read(pinned); }
+    if (tab === "words") { words[0].show(); } else { read(list.some((card) => card.id === selected) ? selected : list[0]?.id ?? ""); }
     refresh();
     layout(size.width, size.height);
   }
