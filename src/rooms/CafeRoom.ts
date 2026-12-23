@@ -3,7 +3,7 @@ import { CafeState, ChainState, MonsterState, MoonState, SideState, type Phase }
 import { nextAction } from "../shared/bot.js";
 import { discordName, loadProfile, updateProfile } from "../profiles.js";
 import { CARDS, PLANET_IDS, type PlanetId } from "../shared/cards.js";
-import { MIN_ACTIONS, buildDeck, payMatch, planetsOf, starterDeck, whyNotDeck } from "../shared/collection.js";
+import { MIN_ACTIONS, autoEnergy, buildDeck, payMatch, planetsOf, starterDeck, whyNotDeck } from "../shared/collection.js";
 import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, SHOWDOWN_SECONDS, SPECTATORS, TURN_SECONDS } from "../shared/constants.js";
 import { BOT_NAME, GUEST_NAMES, isNameOf, uniqueName } from "../shared/lobby.js";
 import {
@@ -68,6 +68,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   /** Whose profile each seat plays with and earns for. "" for a bot. Never in the state: it works like a password. */
   private players = ["", ""];
   private decks: string[][] = [[], []];
+  /** The energy deck that goes with each. */
+  private energies: string[][] = [[], []];
   /** Cards and moves made in this match, per seat. */
   private actions = [0, 0];
   /** This match began with a bot, so it pays less. */
@@ -191,7 +193,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   private startMatch() {
     this.lock();
     this.maxClients = 2 + SPECTATORS;
-    this.decks = this.seats.map((_, seat) => this.personalDeck(seat));
+    this.seats.forEach((_, seat) => { [this.decks[seat], this.energies[seat]] = this.personalDecks(seat); });
     this.state.sides.forEach((side, seat) => {
       side.rematch = false;
       if (side.bot) {
@@ -199,6 +201,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
         const strong = this.decks[1 - seat].filter((id) => ["rare", "super"].includes(CARDS[id].rarity)).length > 2;
         const planets = choosePlanets([...side.planets]);
         this.decks[seat] = strong ? buildDeck(planets, Math.random) : starterDeck(planets);
+        this.energies[seat] = autoEnergy(this.decks[seat], {});
       }
       const planets = planetsOf(this.decks[seat]);
       side.planets.clear();
@@ -207,18 +210,23 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     this.againstBot = this.state.sides.some((side) => side.bot);
     this.actions = [0, 0];
     const planets = this.state.sides.map((side) => [...side.planets] as PlanetId[]);
-    this.match = createMatch(planets, this.decks.map((deck) => shuffle([...deck])), this.first);
+    this.match = createMatch(planets, this.decks.map((deck) => shuffle([...deck])), this.first, this.energies.map((cards) => shuffle([...cards])));
+    this.match.sides.forEach(({ energies }, seat) => {
+      this.state.sides[seat].energies.clear();
+      this.state.sides[seat].energies.push(...energies);
+    });
     for (const client of this.clients) { this.sendDeck(client); }
     this.beginTurn();
   }
 
-  /** The deck a player made, or a borrowed starter deck when they have none. */
-  private personalDeck(seat: number): string[] {
+  /** The deck a player made and its energy deck, or borrowed ones when they have none. */
+  private personalDecks(seat: number): [deck: string[], energy: string[]] {
     if (this.players[seat]) {
-      const { deck, cards } = loadProfile(this.players[seat]);
-      if (whyNotDeck(deck, cards) === null) { return deck; }
+      const { deck, cards, energy } = loadProfile(this.players[seat]);
+      if (whyNotDeck(deck, cards) === null) { return [deck, energy]; }
     }
-    return starterDeck(choosePlanets([...this.state.sides[seat].planets]));
+    const deck = starterDeck(choosePlanets([...this.state.sides[seat].planets]));
+    return [deck, autoEnergy(deck, {})];
   }
 
   /** Coins and a stamp for who stayed until the end and took part. */
@@ -338,7 +346,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     state.winner = match.winner;
     state.winMoon = match.winMoon;
     match.sides.forEach((side, seat) => {
-      const { pile, energy, score, lost } = side;
+      const { energy, score, lost } = side;
+      const pile = [...side.pile].sort((a, b) => a - b);
       const shown = state.sides[seat].pile;
       if (shown.join() !== pile.join()) { shown.clear(); shown.push(...pile); }
       Object.assign(state.sides[seat], { energy, score, lost, hand: side.hand.length, deck: side.deck.length });

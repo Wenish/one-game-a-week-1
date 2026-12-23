@@ -158,6 +158,93 @@ void main() {
 }
 `;
 
+/** What a super rare has instead of a metal frame, and the light on what stands in its window. */
+const GOLD = `
+vec3 goldLines(vec3 c, float edge, float smoothing) {
+  // two gold lines, a chain of petals between them and a lotus in each corner
+  vec2 q = abs(vP), corner = vec2(1.0, 1.38667) - 0.1 - q;
+  float along = q.x > q.y - 0.38667 ? vP.y : vP.x;
+  float chain = abs(edge + 0.052) - 0.017 * abs(sin(along * 22.0));
+  float line = min(abs(edge + 0.026) - 0.007, min(abs(edge + 0.078) - 0.004, abs(chain) - 0.002));
+  float leaf = atan(corner.y, corner.x) / 1.5708;
+  float size = 0.27 * (0.55 + 0.45 * abs(sin(leaf * 3.0 * 3.14159)));
+  float inner = step(0.0, min(corner.x, corner.y));
+  // the cost sits in the top left corner
+  float ornament = min(abs(length(corner) - size), abs(length(corner) - size * 0.62)) - 0.004;
+  if (inner > 0.5 && (vP.x > 0.0 || vP.y > 0.0)) { line = min(line, ornament); }
+  float run = atan(vP.y, vP.x) / TAU + dot(uTilt, vec2(0.16, 0.12));
+  float gleam = pow(0.5 + 0.5 * sin(run * TAU * 3.0 - uTime * 0.8), 5.0);
+  vec3 gold = mix(TRIM * 0.62, vec3(1.0, 0.95, 0.8), gleam) + (rainbow(run * 3.0) - 0.4) * 0.16;
+  c *= 1.0 - 0.6 * ramp(-0.1, -0.06, edge);
+  c += TRIM * exp(-max(line, 0.0) * 45.0) * (0.12 + gleam * 0.4);
+  return mix(c, gold, ramp(smoothing, -smoothing * 0.5, line));
+}
+vec3 polish(vec2 p, vec3 color) {
+  float light = dot(color, vec3(0.35, 0.45, 0.2));
+  float band = pow(0.5 + 0.5 * sin(dot(p, vec2(5.0, 3.5)) + light * 6.0 + dot(uTilt, vec2(5.0, 4.0)) - uTime * 0.6), 3.0);
+  return rainbow(light * 1.5 + dot(p, vec2(0.7, 0.9)) + dot(uTilt, vec2(0.7, 0.5))) * (0.05 + band * 0.34);
+}
+`;
+
+/**
+ * The world of an energy card: light streaming past its planet, in rings that come toward you. "flow" is the
+ * pattern of the clouds around it and "press" the one in the foil, both 0 to 1 for a vec2 p.
+ */
+const energyWorld = (trim: string, deep: string, bright: string, flow: string, press: string, isSuper: boolean) => `
+${isSuper ? "#define SUPER" : ""}
+const vec3 TRIM = ${isSuper ? "vec3(1.0, 0.8, 0.42)" : trim};
+const vec3 DEEP = ${deep};
+const vec3 BRIGHT = ${bright};
+float flow(vec2 p) { ${flow} }
+float press(vec2 p) { ${press} }
+vec3 scene() {
+  vec3 c = DEEP * 0.16 + vec3(0.02, 0.015, 0.05);
+  c += vec3(0.9, 0.9, 1.0) * (motes(at(4.2), 6.0, vec2(0), 0.09) + motes(at(3.4) + 5.0, 9.0, vec2(0), 0.1) * 0.6);
+  for (int i = 0; i < 4; i++) {
+    float n = float(i);
+    float cloud = flow(at(3.2 - n * 0.65) * (0.9 + n * 0.12) + n * 4.7);
+    c = mix(c, mix(DEEP, BRIGHT, cloud * 0.6 + n * 0.08), cloud * 0.4);
+  }
+  vec2 q = at(2.0) - MID;
+  c += BRIGHT * exp(-length(q) * 2.3) * 0.9;
+  for (int i = 0; i < 5; i++) {
+    float n = float(i), z = fract(n / 5.0 + uTime * 0.05);
+    vec2 ring = turn(n) * (at(3.4 - z * 3.0) - MID);
+    float r = length(ring), wide = 0.35 + z * 1.5;
+    float arc = 0.35 + 0.65 * ramp(-0.4, 0.7, sin(atan(ring.y, ring.x) * 2.0 + uTime * 0.3));
+    c += mix(BRIGHT, vec3(1), 0.25) * exp(-abs(r - wide) * 34.0) * arc * ramp(0.0, 0.2, z) * ramp(1.0, 0.6, z) * 0.75;
+  }
+  ${isSuper ? "float a = atan(q.y, q.x); c += (rainbow(a / TAU + uTime * 0.02) * 0.5 + BRIGHT * 0.5) * pow(0.5 + 0.5 * sin(a * 14.0 + sin(uTime * 0.2) * 2.0), 6.0) * exp(-length(q) * 0.9) * 0.55;" : ""}
+  return c;
+}
+vec3 foil(vec2 p) {
+  float lines = press(p);
+  float lit = pow(0.5 + 0.5 * sin(dot(p, vec2(2.0, 1.5)) + dot(uTilt, vec2(4.0, 3.2))), 3.0);
+  return mix(BRIGHT, rainbow(dot(p, vec2(0.3, 0.4)) + dot(uTilt, vec2(0.6, 0.5))), ${isSuper ? "0.75" : "0.4"}) * lines * (0.08 + lit * 0.5)
+    + vec3(1.0, 0.92, 0.8) * glitter(p, 22.0) * ${isSuper ? "0.9" : "0.4"};
+}
+vec3 front() { return BRIGHT * (motes(at(-0.45), 2.6, vec2(0.05, -0.3), 0.08) + motes(at(-0.8) + 4.0, 1.7, vec2(-0.06, -0.2), 0.05)); }
+${isSuper ? GOLD : ""}`;
+
+const ENERGY_LOOKS: Record<string, [trim: string, deep: string, bright: string, flow: string, press: string]> = {
+  // flames, and the cracks of cooling rock
+  cindra: ["vec3(1.0, 0.55, 0.3)", "vec3(0.6, 0.08, 0.05)", "vec3(1.0, 0.6, 0.22)",
+    "return ramp(0.36, 0.66, fbm(vec2(p.x * 2.1, p.y * 1.2 + uTime * 0.25)));",
+    "p += fbm(p * 2.4) * 0.9; vec2 f = abs(fract(p * 2.6) - 0.5); return ramp(0.07, 0.0, abs(f.x - f.y));"],
+  // bands of storm, and waves
+  vitrix: ["vec3(0.55, 0.82, 1.0)", "vec3(0.05, 0.2, 0.62)", "vec3(0.4, 0.86, 1.0)",
+    "return ramp(0.2, 0.95, 0.5 + 0.5 * sin(p.y * 4.5 + fbm(vec2(p.x * 1.4 + uTime * 0.12, p.y * 2.0)) * 5.0));",
+    "return pow(0.5 + 0.5 * sin(p.y * 26.0 + sin(p.x * 5.0 + uTime * 0.4) * 2.2), 7.0);"],
+  // drifting leaves of light, and a lattice of seeds
+  mosshara: ["vec3(0.6, 0.95, 0.5)", "vec3(0.04, 0.34, 0.16)", "vec3(0.66, 1.0, 0.42)",
+    "p = turn(0.5) * p; return ramp(0.32, 0.7, fbm(p * vec2(1.0, 2.6) + vec2(0, uTime * 0.08)));",
+    "vec2 f = turn(0.785) * (fract(p * 4.2) - 0.5); return ramp(0.05, 0.0, abs(length(vec2(abs(f.x) + 0.16, f.y)) - 0.36));"],
+  // the smoke of an eclipse, and rings around it
+  nocthra: ["vec3(0.74, 0.55, 1.0)", "vec3(0.2, 0.06, 0.46)", "vec3(0.78, 0.45, 1.0)",
+    "return ramp(0.35, 0.72, fbm(turn(length(p) * 0.9 - uTime * 0.06) * p * 1.8));",
+    "return pow(0.5 + 0.5 * sin(length(p - MID) * 24.0), 9.0) * (0.4 + 0.6 * step(0.0, sin(atan(p.y - MID.y, p.x) * 9.0)));"],
+};
+
 /**
  * One world per rare card. Each has a frame color (TRIM) and three functions: scene() is what's behind the
  * window, foil() the pattern pressed into the surface, front() what floats between the card and you.
@@ -165,6 +252,7 @@ void main() {
  * draws the lines at the edge instead of the metal frame, and polish() is the light on what stands in the window.
  */
 const WORLDS: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(ENERGY_LOOKS).flatMap(([planet, look]) => [[`${planet}-e3`, energyWorld(...look, false)], [`${planet}-e4`, energyWorld(...look, true)]])),
   // Kiln Drake: the inside of a furnace, and dragon scales
   "cindra-m6": `
 const vec3 TRIM = vec3(1.0, 0.66, 0.3);
@@ -1197,31 +1285,7 @@ vec3 foil(vec2 p) {
   shine += mix(TRIM, colors, 0.4) * lines * (0.16 + 0.85 * wave + fan * 0.5);
   return shine + mix(vec3(1), colors, 0.35) * (glitter(p, 21.0) + glitter(p + 3.0, 34.0) * 0.8);
 }
-vec3 goldLines(vec3 c, float edge, float smoothing) {
-  // two gold lines, a chain of petals between them and a lotus in each corner
-  vec2 q = abs(vP), corner = vec2(1.0, 1.38667) - 0.1 - q;
-  float along = q.x > q.y - 0.38667 ? vP.y : vP.x;
-  float chain = abs(edge + 0.052) - 0.017 * abs(sin(along * 22.0));
-  float line = min(abs(edge + 0.026) - 0.007, min(abs(edge + 0.078) - 0.004, abs(chain) - 0.002));
-  float leaf = atan(corner.y, corner.x) / 1.5708;
-  float size = 0.27 * (0.55 + 0.45 * abs(sin(leaf * 3.0 * 3.14159)));
-  float inner = step(0.0, min(corner.x, corner.y));
-  // the cost sits in the top left corner
-  float ornament = min(abs(length(corner) - size), abs(length(corner) - size * 0.62)) - 0.004;
-  if (inner > 0.5 && (vP.x > 0.0 || vP.y > 0.0)) { line = min(line, ornament); }
-  float run = atan(vP.y, vP.x) / TAU + dot(uTilt, vec2(0.16, 0.12));
-  float gleam = pow(0.5 + 0.5 * sin(run * TAU * 3.0 - uTime * 0.8), 5.0);
-  vec3 gold = mix(TRIM * 0.62, vec3(1.0, 0.95, 0.8), gleam) + (rainbow(run * 3.0) - 0.4) * 0.16;
-  c *= 1.0 - 0.6 * ramp(-0.1, -0.06, edge);
-  c += TRIM * exp(-max(line, 0.0) * 45.0) * (0.12 + gleam * 0.4);
-  return mix(c, gold, ramp(smoothing, -smoothing * 0.5, line));
-}
-vec3 polish(vec2 p, vec3 color) {
-  float light = dot(color, vec3(0.35, 0.45, 0.2));
-  float band = pow(0.5 + 0.5 * sin(dot(p, vec2(5.0, 3.5)) + light * 6.0 + dot(uTilt, vec2(5.0, 4.0)) - uTime * 0.6), 3.0);
-  return rainbow(light * 1.5 + dot(p, vec2(0.7, 0.9)) + dot(uTilt, vec2(0.7, 0.5))) * (0.05 + band * 0.34);
-}
-vec3 front() {
+${GOLD}vec3 front() {
   // petals of light and stars rising out of the flower
   vec2 q = at(-0.55) * 1.6 + vec2(sin(uTime * 0.4) * 0.2, uTime * 0.17);
   vec2 cell = floor(q), h = hash2(cell);

@@ -6,7 +6,10 @@ export const MOONS = 2;
 /** How many can watch one match: the whole café but its two players. */
 export const SPECTATORS = 22;
 export const MOON_SLOTS = 4;
-export const PLANET_PILE = 8;
+/** Energy cards in an energy deck, and so the most planets a player can have on the table. */
+export const PLANET_PILE = 12;
+/** Energy cards that flip at the start of each turn. */
+export const CHANNEL = 2;
 export const OPENING_HAND = 4;
 /** How many cards Stacked Coffee shows. */
 export const LOOK_CARDS = 3;

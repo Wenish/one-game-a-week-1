@@ -33,14 +33,14 @@ describe("CafeRoom", () => {
     assert.deepStrictEqual([...room.state.sides[1].planets], ["mosshara", "nocthra"]);
     assert.deepStrictEqual(hands[0].cards, room.match.sides[0].hand);
     assert.deepStrictEqual(hands[1].cards, room.match.sides[1].hand);
-    assert.ok(!JSON.stringify(clients[1].state.toJSON()).includes('"cindra-'), "hands stay out of the shared state");
+    assert.ok(!/"cindra-(?!e\d)/.test(JSON.stringify(clients[1].state.toJSON())), "hands stay out of the shared state");
   });
 
   it("plays a card and passes the turn, only for the player whose turn it is", async () => {
     const { room, clients, hands } = await seatTwo();
     const turn = room.match.turn;
     const hand = room.match.sides[turn].hand;
-    hand[0].card = turn === 0 ? "cindra-m1" : "nocthra-m1";
+    hand[0].card = turn === 0 ? "cindra-m1" : "vitrix-m1"; // both cost the 2 energy there is
     const waiting = clients[1 - turn];
     waiting.send("endTurn");
     waiting.send("act", { type: "play", card: hands[1 - turn].cards[0].id });
@@ -48,7 +48,8 @@ describe("CafeRoom", () => {
     clients[turn].send("act", { type: "play", card: hand[0].id });
     await until("the monster lands", () => waiting.state.monsters.size === 1);
     await until("everyone sees the energy it took", () => waiting.state.sides[turn].energy === room.match.sides[turn].energy);
-    assert.deepStrictEqual([...waiting.state.sides[turn].pile], room.match.sides[turn].pile);
+    assert.deepStrictEqual([...waiting.state.sides[turn].pile], [...room.match.sides[turn].pile].sort((a, b) => a - b), "in order, so nobody learns what flips next");
+    assert.deepStrictEqual([...waiting.state.sides[turn].energies], room.match.sides[turn].energies);
     assert.strictEqual(room.match.turn, turn);
     clients[turn].send("endTurn");
     await until("the turn passes", () => waiting.state.turn === 1 - turn && waiting.state.phase === "playing");

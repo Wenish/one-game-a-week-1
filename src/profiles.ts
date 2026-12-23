@@ -1,5 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { NAME_LENGTH, PASSWORD_LENGTH, freshProfile, isCard, type OwnProfile, type Profile } from "./shared/collection.js";
+import { NAME_LENGTH, PASSWORD_LENGTH, fitEnergy, freshProfile, isCard, type OwnProfile, type Profile } from "./shared/collection.js";
 import { newCopy, type Copy } from "./shared/grading.js";
 import { readDiscordTicket } from "./discord.js";
 import { cleanName } from "./shared/lobby.js";
@@ -48,6 +48,7 @@ export function loadProfile(player: string): OwnProfile {
   }
   // cards can be taken out of the game
   profile.deck = profile.deck.filter(isCard);
+  profile.energy = fitEnergy(profile.energy, profile.deck, profile.cards);
   if (!profile.unopened?.pulls.every(({ card }) => isCard(card))) { profile.unopened = null; }
   return { ...profile, account: (accountByPlayer.get(player)?.name as string | undefined) ?? null, discord: discordName(player) };
 }

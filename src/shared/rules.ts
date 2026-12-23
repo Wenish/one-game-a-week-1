@@ -1,5 +1,5 @@
 import { CARDS, CHEAPEST_RESPONSE, PLANETS, recycled, type Ability, type Card, type PlanetId, type Trigger } from "./cards.js";
-import { HOLD_CAP, LAST_ROUND, LOOK_CARDS, MOONS, MOON_SLOTS, OPENING_HAND, PLANET_PILE, WIN_SCORE } from "./constants.js";
+import { CHANNEL, HOLD_CAP, LAST_ROUND, LOOK_CARDS, MOONS, MOON_SLOTS, OPENING_HAND, PLANET_PILE, WIN_SCORE } from "./constants.js";
 
 export type Seat = 0 | 1;
 /** Where a monster stands: its owner's dock, or a moon's index (0 is the left one). */
@@ -39,7 +39,9 @@ export interface Side {
   looking: HandCard[];
   /** The card of the last monster it lost, "" for none. */
   lost: string;
-  /** Planets face down, the next to flip first, by their place on the table (`planetAt` tells the color). The others are face up. */
+  /** Its energy deck: a card for each place on the table, sorted by color. */
+  energies: string[];
+  /** The places still face down in the energy deck, the next to flip first. The others are planets on the table. Clients get them sorted, because the order is a secret. */
   pile: number[];
   /** Refills to one for each planet face up. */
   energy: number;
@@ -134,13 +136,20 @@ function draw(match: Match, seat: number): boolean {
   return true;
 }
 
-/** Decks come in already shuffled: this file has no randomness. The last card is the top. */
-export function createMatch(planets: PlanetId[][], decks: string[][], first: number): Match {
+/** An energy deck of commons, half of each color, taking turns. */
+const plainEnergies = (planets: PlanetId[]) => Array.from({ length: PLANET_PILE }, (_, i) => `${planets[i % planets.length]}-e1`);
+
+/** Decks and energy decks come in already shuffled: this file has no randomness. The last card is the top, but of energy decks the first. */
+export function createMatch(planets: PlanetId[][], decks: string[][], first: number, shuffled: string[][] = planets.map(plainEnergies)): Match {
+  // each energy card gets a place on the table, by color and with the rarest first
+  const places = shuffled.map((cards, seat) => cards.map((_, i) => i)
+    .sort((a, b) => planets[seat].indexOf(CARDS[cards[a]].planet) - planets[seat].indexOf(CARDS[cards[b]].planet) || (cards[a] < cards[b] ? 1 : -1)));
   const match: Match = {
     round: 1, turn: first, first, sudden: false, winner: -1, winMoon: -1, nextId: 1, monsters: [], showdown: null,
     sides: decks.map((deck, seat) => ({
       planets: planets[seat], deck: [...deck], hand: [] as HandCard[], looking: [] as HandCard[], lost: "", energy: 0, score: 0,
-      pile: Array.from({ length: PLANET_PILE }, (_, i) => i).slice(seat === first ? 0 : 1),
+      energies: places[seat].map((i) => shuffled[seat][i]),
+      pile: shuffled[seat].map((_, i) => places[seat].indexOf(i)).slice(seat === first ? 0 : 1), // going second is worth one more
     })),
     moons: Array.from({ length: MOONS }, () => ({ holder: -1, heldAtStart: -1, shadow: 0 })),
   };
@@ -183,8 +192,8 @@ export const totalPower = (match: Match, moon: number, seat: number) =>
 export const isContested = (match: Match, moon: number) =>
   at(match, moon, 0).length > 0 && at(match, moon, 1).length > 0;
 
-/** The color of a planet, by its place on the table: a column for each color. */
-export const planetAt = (side: Side, place: number) => side.planets[place % 2];
+/** The color of a planet, by its place on the table. */
+export const planetAt = (side: Side, place: number) => CARDS[side.energies[place]].planet;
 
 /** The places of a side's planets that lie face up, of one color or of all. */
 export const flippedOf = (side: Side, planet?: PlanetId) =>
@@ -193,18 +202,22 @@ export const flippedOf = (side: Side, planet?: PlanetId) =>
 /** Which of them glow: one for each energy left. What color they have doesn't matter, dark ones still pay Power. */
 export const glowing = (side: Side) => flippedOf(side).slice(0, side.energy);
 
-/** Turns the next planet of the pile face up. That alone gives no energy. */
-function flip(side: Side) { side.pile = side.pile.slice(1); }
+/** Flips the next energy cards, or as many as there are. That alone gives no energy. Returns how many it were. */
+function flip(side: Side, count: number): number {
+  const before = side.pile.length;
+  side.pile = side.pile.slice(count);
+  return before - side.pile.length;
+}
 
 /** Why this side can't pay for a card, or null. Energy and Power are paid apart: the same planet can give both. */
 export function whyNotPay(side: Side, card: Card): string | null {
   for (const [planet, count] of recycled(card)) {
-    if (flippedOf(side, planet).length < count) { return `It destroys ${count} ${PLANETS[planet].name} planet${count > 1 ? "s" : ""}: you don't have enough`; }
+    if (flippedOf(side, planet).length < count) { return `It recycles ${count} ${PLANETS[planet].name} energy card${count > 1 ? "s" : ""}: you don't have enough`; }
   }
   return card.cost <= side.energy ? null : `Not enough energy: it costs ${card.cost}`;
 }
 
-/** Pays for a card: its energy, then its Power, which puts planets of that color under the pile. They cost no energy. */
+/** Pays for a card: its energy, then its Power, which puts planets of that color at the bottom of the energy deck. They cost no energy. */
 function pay(side: Side, card: Card) {
   side.energy -= card.cost;
   for (const [planet, count] of recycled(card)) { side.pile = [...side.pile, ...flippedOf(side, planet).slice(-count)]; }
@@ -271,7 +284,7 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
 }
 
 const someOnMoons = (match: Match) => match.monsters.some((m) => m.zone !== DOCK) ? null : "There are no monsters on the moons";
-const unflipped = (match: Match, seat: number) => match.sides[seat].pile.length === 0 ? "All your planets are already flipped" : null;
+const unflipped = (match: Match, seat: number) => match.sides[seat].pile.length === 0 ? "All your energy cards are on the table" : null;
 
 /** What else a Trick needs besides its aim: why it can't be played, or null. Checked again as it leaves the chain. */
 const NEEDS: Record<string, (match: Match, seat: number, target: Monster) => string | null> = {
@@ -404,7 +417,7 @@ const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
     hit(target, 2, events);
     return true;
   },
-  "cindra-boar": (match, self) => { match.sides[self.owner].energy += 2; return true; },
+  "cindra-boar": (match, self) => { match.sides[self.owner].energy += 3; return true; },
   "cindra-rooster": (match, self) => { for (const m of allOf(match, self.owner)) { surge(m, 1); } return true; },
   "cindra-bull": (match, self, events) => {
     const [target] = byPower(match, at(match, DOCK, other(self.owner)));
@@ -441,7 +454,7 @@ const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
     boost(target, 1);
     return true;
   },
-  "mosshara-ladybug": (match, self) => { match.sides[self.owner].energy += 1; return true; },
+  "mosshara-ladybug": (match, self) => { match.sides[self.owner].energy += 2; return true; },
   "mosshara-queen": (match, self, events) => sprout(match, self.owner, events),
 
   "nocthra-moth": (match, self) => {
@@ -462,7 +475,7 @@ const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
     destroy(match, target, events);
     return true;
   },
-  "nocthra-raccoon": (match, self) => { match.sides[self.owner].energy += 1; return true; },
+  "nocthra-raccoon": (match, self) => { match.sides[self.owner].energy += 2; return true; },
   "nocthra-ferry": (match, self, events) => {
     const side = match.sides[self.owner];
     if (!side.lost) { return false; }
@@ -673,10 +686,9 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
   },
   "mosshara-t2": (_match, _seat, target) => boost(target, 2),
   "mosshara-t3": (match, seat) => {
-    flip(match.sides[seat]);
-    match.sides[seat].energy++;
+    match.sides[seat].energy += flip(match.sides[seat], 2);
   },
-  "cafe-lotus": (match, seat) => flip(match.sides[seat]), // its energy comes next turn
+  "cafe-lotus": (match, seat) => { flip(match.sides[seat], 2); }, // its energy comes next turn
   "nocthra-t2": (_match, _seat, target) => pin(target),
   "cafe-t1": (match, seat) => { look(match, seat, LOOK_CARDS); },
   "nocthra-t3": (match, seat, _target, moon) => { match.moons[moon].shadow |= 1 << seat; },
@@ -959,7 +971,7 @@ export function startTurn(match: Match): GameEvent[] {
       events.push({ type: "hold", seat, moon: i });
     }
   });
-  flip(side);
+  flip(side, CHANNEL);
   side.energy = flippedOf(side).length;
   for (const m of match.monsters) {
     if (m.owner !== seat) { continue; }

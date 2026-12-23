@@ -3,10 +3,11 @@ import { Room, matchMaker, type Client } from "colyseus";
 import type { CafeRoom } from "./CafeRoom.js";
 import { GuestState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
 import { AccountError, discordName, loadProfile, login, logout, playerOf, register, signInWithDiscord, updateProfile } from "../profiles.js";
-import { BOOSTER_PRICE, DECK_MAX, addCopy, buyPrice, copiesIn, isCard, isPlanet, openBooster, sellPrice, starterDeck, takeCopy, whyNotDeck, type Profile } from "../shared/collection.js";
+import { BOOSTER_PRICE, DECK_MAX, addCopy, buyPrice, isCard, isPlanet, openBooster, sellPrice, sellable, starterDeck, takeCopy, whyNotDeck, type Profile } from "../shared/collection.js";
 import { GRADING_FEE, gradeAt, newCopy, newId, readWare, wareKey } from "../shared/grading.js";
 import { restock, stock } from "../shop.js";
 import { CARDS } from "../shared/cards.js";
+import { PLANET_PILE } from "../shared/constants.js";
 import { activeSeat } from "../shared/rules.js";
 import { GUEST_NAMES, LOBBY_CLIENTS, TABLES, chairSpot, cleanChat, clearSpot, isNameOf, step, uniqueName, writePreview, type Walker } from "../shared/lobby.js";
 
@@ -160,7 +161,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       const ids: unknown[] = Array.isArray(data?.ids) ? [...new Set(data.ids)] : [];
       this.change(client, (profile) => {
         if (!isCard(card) || !ids.length) { return OLD_PAGE; }
-        if (ids.length > (profile.cards[card] ?? 0) - copiesIn(profile.deck, card)) { return "You can only sell cards that aren't in your deck"; }
+        if (ids.length > sellable(profile, card)) { return "You can only sell cards that aren't in your deck"; }
         const sold = ids.map((id) => takeCopy(profile, card, id as number));
         if (!sold.every((copy) => copy)) { return "You don't have that card anymore"; }
         for (const copy of sold) {
@@ -197,6 +198,12 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         if (reason) { return reason; }
         profile.deck = deck;
       });
+    },
+    /** The energy deck. What doesn't go with the deck, or isn't theirs, is replaced as it's loaded. */
+    energy: (client: Client, data: any) => {
+      const cards = data?.cards;
+      if (!Array.isArray(cards) || cards.length !== PLANET_PILE || !cards.every(isCard)) { return; }
+      this.change(client, (profile) => { profile.energy = cards; });
     },
     register: (client: Client, data: any) => this.account(client, async () => {
       const player = this.players.get(client.sessionId);

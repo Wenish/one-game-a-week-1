@@ -2,6 +2,7 @@ import assert from "assert";
 
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import type { LobbyRoom } from "../src/rooms/LobbyRoom.js";
+import { CARDS } from "../src/shared/cards.js";
 import { CHAT_LENGTH, TABLES, TABLE_RADIUS, cleanChat, clearSpot, distance, readPreview, step, type Walker } from "../src/shared/lobby.js";
 import { colyseus, until } from "./server.js";
 
@@ -164,7 +165,7 @@ describe("LobbyRoom", () => {
       return readPreview(preview)?.pieces.length === 1 && turn !== -1;
     });
     const chair = [a, b].map((g) => room.state.guests.get(g.id)).find((g) => g.name === cafe.state.sides[turn].name).chair;
-    assert.deepStrictEqual(readPreview(room.state.tables[2].preview).pieces[0], { chair, zone: -1, planet: 0, cost: 1 });
+    assert.deepStrictEqual(readPreview(room.state.tables[2].preview).pieces[0], { chair, zone: -1, planet: 0, cost: CARDS["cindra-m1"].cost });
     await view.leave();
     await until("they stopped watching", () => cafe.clients.length === 3);
     assert.strictEqual(cafe.state.phase, "playing");

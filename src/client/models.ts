@@ -1,6 +1,7 @@
 import {
   ConeGeometry, Container3D, CubeGeometry, CylinderGeometry, IcosahedronGeometry, Material3D, Mesh3D, TorusGeometry,
 } from "@pixi/3d";
+import { PLANETS, PLANET_IDS, type PlanetId } from "../shared/cards.js";
 
 /** Every model is a list of unit primitives, so one batch draws them all. Models face +Z and are about 1 unit tall. */
 type Shape = "box" | "ball" | "gem" | "tube" | "cone" | "ring" | "hoop";
@@ -55,7 +56,39 @@ export const pair = (make: (side: number) => Part): Part[] => [make(-1), make(1)
 /** For those whose antlers or ears would stick out of the picture. */
 const shrink = (by: number, parts: Part[]) => parts.map(([shape, color, [x, y, z], [w, h, d], ...rest]): Part => [shape, color, [x * by, y * by, z * by], [w * by, h * by, d * by], ...rest]);
 
+/** The planet of an energy card. From 1, a common, to 4, a super rare, there's more around it. */
+function planetModel(planet: PlanetId, tier: number): Part[] {
+  const { color } = PLANETS[planet];
+  const [dark, light, glow] = { cindra: [0x5a1a16, 0xff8a5c, 0xffb866], vitrix: [0x2564b5, 0x8fd0ff, 0xd8f0ff], mosshara: [0x2f7a3c, 0x8fdc7a, 0xfff27a], nocthra: [0x2a1d4f, 0xb79cff, 0xff9ae8] }[planet];
+  const Y = 0.54;
+  /** Something on the surface: how far around, how far up, how large, and how high. */
+  const on = (shape: "ball" | "gem" | "cone", tone: number, around: number, up: number, size: number, high = 1, shine?: number): Part => {
+    const r = shape === "ball" ? 0.34 - size * 0.4 : 0.31, flat = Math.cos(up) * r;
+    return [shape, tone, [Math.sin(around) * flat, Y + Math.sin(up) * r, Math.cos(around) * flat], [size, size * high, size], [0, 0, 0], shine];
+  };
+  const face: Part[] = {
+    cindra: [on("ball", dark, 0.5, 0.35, 0.24), on("ball", dark, -0.6, -0.3, 0.28), on("ball", dark, 0.9, -0.5, 0.18), on("ball", dark, -0.4, 0.8, 0.2), on("gem", glow, 0, 0.05, 0.14, 1, 1.5), on("gem", glow, -0.75, 0.35, 0.1, 1, 1.5), on("gem", glow, 0.45, -0.35, 0.11, 1, 1.5)],
+    vitrix: [-0.17, 0.02, 0.19].map((y, i): Part => ["tube", [dark, light, dark][i], [0, Y + y, 0], [Math.sqrt(0.41 - 4 * y * y) + 0.02, 0.07, Math.sqrt(0.41 - 4 * y * y) + 0.02]]),
+    mosshara: [on("ball", light, 0.4, 0.3, 0.28), on("ball", dark, -0.5, -0.2, 0.32), on("ball", light, 0.6, -0.6, 0.2), ...[0.1, 0.5, 0.9].map((around) => on("cone", dark, around - 0.2, 0.75, 0.11, 2)), on("gem", glow, -0.3, 0.35, 0.09, 1, 1.4)],
+    nocthra: [on("ball", dark, -0.35, 0.25, 0.3), on("ball", dark, 0.6, -0.1, 0.24), on("ball", dark, -0.2, -0.6, 0.24), on("gem", glow, 0.25, 0.4, 0.09, 1.6, 1.5), on("gem", glow, -0.7, -0.2, 0.07, 1.6, 1.5)],
+  }[planet];
+  return [
+    ["ball", color, [0, Y, 0], [0.64, 0.64, 0.64]], ...face,
+    ...(tier > 1 ? [["ring", light, [0, Y, 0], [1.0, 0.36, 1.0], [0.42, 0, -0.32]], ["ball", CREAM, [0.4, Y + 0.32, 0.12], [0.13, 0.13, 0.13]]] as Part[] : []),
+    ...(tier > 2 ? [["hoop", glow, [0, Y, 0], [1.16, 1.4, 1.16], [0.42, 0, -0.32], 1.5], ["gem", glow, [-0.46, Y - 0.22, 0.2], [0.1, 0.16, 0.1], undefined, 1.6], ["gem", light, [-0.32, Y + 0.42, 0], [0.07, 0.12, 0.07], undefined, 1.4]] as Part[] : []),
+    ...(tier > 3 ? [
+      ["hoop", 0xffd166, [0, Y, 0], [1.04, 1.8, 1.04], [1.2, 0.5, 0.3], 1.6], ["hoop", 0xffd166, [0, Y, 0], [1.1, 1.8, 1.1], [1.5, -0.6, 0], 1.6],
+      ...Array.from({ length: 7 }, (_, i): Part => {
+        const a = (i / 7) * Math.PI * 2;
+        return ["cone", 0xffd166, [Math.cos(a) * 0.45, Y + Math.sin(a) * 0.45, -0.14], [0.08, 0.2, 0.05], [0, 0, a - Math.PI / 2], 0.8];
+      }),
+    ] as Part[] : []),
+  ];
+}
+
 const MODELS: Record<string, Part[]> = {
+  ...Object.fromEntries(PLANET_IDS.flatMap((planet) => [1, 2, 3, 4].map((tier) => [`${planet}-e${tier}`, planetModel(planet, tier)]))),
+
   // Cindra: roasted reds with ember glow
   "cindra-m1": [ // a coffee bean with a flame on top
     ["ball", 0xb8432c, [0, 0.38, 0], [0.62, 0.74, 0.55]],

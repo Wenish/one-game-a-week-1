@@ -1,18 +1,18 @@
 import { Container, Graphics, Rectangle, type Text } from "pixi.js";
 import { CARDS, CENTURIES, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, keywordTerm, keywordsOn, type Card, type Century, totalCost, type Keyword, type PlanetId, type Term, type Trigger } from "../shared/cards.js";
-import { COPIES, DECK_MAX, DECK_MIN, autoDeck, bestCopy, buyPrice, copiesIn, freshProfile, mainPlanets, planetsOf, sellPrice, sellable, spares, whyNotAdd, whyNotDeck, type OwnProfile } from "../shared/collection.js";
+import { COPIES, DECK_MAX, DECK_MIN, autoDeck, autoEnergy, bestCopy, buyPrice, changeEnergy, copiesIn, freshProfile, isEnergy, isLent, mainPlanets, planetsOf, sellPrice, sellable, spares, whyNotAdd, whyNotDeck, type OwnProfile } from "../shared/collection.js";
 import { GRADING_FEE, TOP_GRADE, gradeName, readWare, type Copy } from "../shared/grading.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt, type CardView } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
 import { COLORS, explainText, label, term, termTags } from "./theme.js";
 import { Button } from "./widgets.js";
 
-type CardTab = "mine" | "shop" | "new" | "cafe" | PlanetId;
+type CardTab = "mine" | "energy" | "shop" | "new" | "cafe" | PlanetId;
 type Tab = CardTab | "words";
 /** Reading or building the deck, buying and selling at the cashier, or having cards graded. */
 type Mode = "deck" | "trade" | "grade";
 /** The first is "shop" at the cashier, and "new" where cards are graded: all that have no grade yet. */
-const TABS: CardTab[] = ["mine", ...PLANET_IDS, "cafe"];
+const TABS: CardTab[] = ["mine", "energy", ...PLANET_IDS, "cafe"];
 const RARITIES = ["super", "rare", "uncommon", "common"];
 /** One picture in the grid: a card with the best copy you have of it, one of your copies, or one kind the cashier has. */
 interface Item { key: string; card: Card; copy: Copy | null; }
@@ -31,7 +31,7 @@ const SIDE = 276;
 const BIG = 0.72;
 /** The most cards on a page, so they stay readable. */
 const PER_PAGE = 18, PER_NARROW_PAGE = 12;
-const TYPES = ["monster", "trick", "gear"];
+const TYPES = ["monster", "trick", "gear", "energy"];
 
 /** A small switch: one of a row is on. */
 function createChip(text: string, color: number, onPick: () => void, icon?: (g: Graphics) => void) {
@@ -74,6 +74,8 @@ function tabIcon(tab: CardTab) {
   return (g: Graphics) => {
     if (tab === "mine") {
       g.roundRect(-9, -9, 12, 17, 3).fill(0x1f8f86).roundRect(-3, -7, 12, 17, 3).fill(COLORS.teal);
+    } else if (tab === "energy") {
+      drawPlanet(g, "cindra", -6, -4, 5, 1); drawPlanet(g, "mosshara", 6, -4, 5, 1); g.circle(0, 6, 5).fill(COLORS.lamp);
     } else if (tab === "shop") {
       g.circle(0, 1, 10).fill(0x9a6230).circle(0, 0, 9).fill(COLORS.lamp).star(0, 0, 5, 5, 2.5).fill(0x9a6230);
     } else if (tab === "new") {
@@ -91,6 +93,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export interface DeckActions {
   /** A finished deck to play with from now on. */
   save(deck: string[]): void;
+  /** The energy deck, always a full one. */
+  saveEnergy(energy: string[]): void;
   /** One of a kind the cashier has, by its `wareKey`. */
   buy(ware: string): void;
   sell(card: string, ids: number[]): void;
@@ -181,7 +185,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     refresh();
   });
   const grade = new Button("", SIDE, 44, "quiet", () => actions.grade(selected.card.id, selected.copy.id));
-  const auto = new Button("Build it for me", 172, 44, "quiet", () => edit(autoDeck(profile.cards, mainPlanets(profile.cards, draft))));
+  const auto = new Button("Build it for me", 172, 44, "quiet", () => (tab === "energy" ? editEnergy(autoEnergy(profile.deck, profile.cards)) : edit(autoDeck(profile.cards, mainPlanets(profile.cards, draft)))));
   const clear = new Button("Clear", 96, 44, "quiet", () => edit([]));
   tools.addChild(less, more, amount, sell, sellSpares, buy, grade, auto, clear);
   const refusal = label("", 15, { fill: COLORS.danger, align: "center", wordWrap: true, wordWrapWidth: SIDE });
@@ -196,6 +200,8 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   let dirty = false;
   /** The deck of the match being played, or null outside of one. */
   let playing: string[] | null = null;
+  /** The energy deck of that match. */
+  let playingEnergy: string[] = [];
   let editable = false;
   let mode: Mode = "deck";
   /** What the cashier has, by `wareKey`. */
@@ -217,8 +223,8 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
 
   const tabs = (["shop", "new", ...TABS] as CardTab[]).map((id) => ({
     id,
-    chip: createChip(id === "mine" ? "Your deck" : id === "shop" ? "For sale" : id === "new" ? "No grade" : id === "cafe" ? "Café" : PLANETS[id].name,
-      id === "mine" || id === "new" ? COLORS.teal : id === "cafe" || id === "shop" ? COLORS.lamp : PLANETS[id].color, () => open(id), tabIcon(id)),
+    chip: createChip(id === "mine" ? "Your deck" : id === "shop" ? "For sale" : id === "new" ? "No grade" : id === "cafe" ? "Café" : id === "energy" ? "Energy" : PLANETS[id].name,
+      id === "mine" || id === "new" ? COLORS.teal : id === "cafe" || id === "shop" || id === "energy" ? COLORS.lamp : PLANETS[id].color, () => open(id), tabIcon(id)),
   }));
   const wordsChip = createChip("Keywords", COLORS.lamp, () => { moments = false; open("words"); });
   /** Phones don't have the height for the whole glossary: there the triggers are a page of their own. */
@@ -235,6 +241,11 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   root.addChild(dim, page);
 
   const deck = () => playing ?? draft;
+  const energy = () => (playing ? playingEnergy : profile.energy);
+  /** How many of a card are in the deck it goes in. */
+  const usedOf = (card: Card) => copiesIn(isEnergy(card) ? energy() : deck(), card.id);
+  /** The colors of your deck first, and the plainest of each first. */
+  const energyOrder = (card: Card) => (planetsOf(playing ?? profile.deck).includes(card.planet) ? 0 : 100) + PLANET_IDS.indexOf(card.planet) * 10 - RARITIES.indexOf(card.rarity);
   const tabIds = (): CardTab[] => (mode === "trade" ? ["shop", ...TABS.slice(1)] : mode === "grade" ? ["new", ...TABS.slice(1)] : TABS);
   const sorted = (list: Card[]) => list.sort((a, b) => totalCost(a) - totalCost(b) || a.cost - b.cost || TYPES.indexOf(a.type) - TYPES.indexOf(b.type));
 
@@ -246,7 +257,18 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     refusal.text = "";
     if (tab === "mine") { fill(); } else { refresh(); }
   }
-  function change(by: number) {
+  function editEnergy(next: string[]) {
+    profile.energy = next;
+    actions.saveEnergy(next);
+    refusal.text = "";
+    refresh();
+  }
+  function change(by: 1 | -1) {
+    if (isEnergy(selected.card)) {
+      const next = changeEnergy(profile.energy, selected.card.id, by, profile.deck, profile.cards);
+      if (typeof next === "string") { refusal.text = next; } else { editEnergy(next); }
+      return;
+    }
     if (by > 0) {
       const reason = whyNotAdd(draft, selected.card.id, profile.cards);
       if (reason) { refusal.text = reason; return; }
@@ -264,6 +286,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     fill();
   }
 
+  const inTab = (card: Card) => (tab === "energy" ? isEnergy(card) : tab === "cafe" ? !card.planet : card.planet === tab && !isEnergy(card));
   /** What's in the open tab, in order: the cards themselves, at a counter those in stock or each of your copies. */
   function find(): Item[] {
     if (tab === "words") { return []; }
@@ -273,7 +296,8 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
         .sort((a, b) => buyPrice(b.card.id, b.copy) - buyPrice(a.card.id, a.copy) || (a.key < b.key ? -1 : 1));
     }
     const all = sorted((tab === "mine" ? [...new Set(deck())].map((id) => CARDS[id])
-      : Object.values(CARDS).filter((card) => (tab === "new" || (tab === "cafe" ? !card.planet : card.planet === tab)) && (mode === "deck" || profile.cards[card.id]))).filter(shown));
+      : Object.values(CARDS).filter((card) => (tab === "new" || inTab(card)) && (mode === "deck" || profile.cards[card.id]))).filter(shown));
+    if (tab === "energy") { all.sort((a, b) => energyOrder(a) - energyOrder(b)); }
     if (mode === "deck") { return all.map((card) => ({ key: card.id, card, copy: bestCopy(profile, card.id) })); }
     if (tab === "new") { all.sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity)); }
     // copies without a grade are in no order that would give it away
@@ -324,7 +348,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     empty.text = tab === "mine" && deck().length === 0 ? (profile.starter ? "An empty deck. Add cards from the other tabs" : "Your free starter deck is waiting at the cashier")
       : century !== null ? "No cards from this century here yet"
       : tab === "shop" ? "No single cards right now. The cashier sells what players sell him" : tab === "new" ? "All your cards have a grade" : "You have none of these";
-    title.style.fill = tab === "cafe" || tab === "words" || tab === "shop" ? COLORS.lamp : tab === "mine" || tab === "new" ? COLORS.teal : PLANETS[tab].color;
+    title.style.fill = tab === "cafe" || tab === "energy" || tab === "words" || tab === "shop" ? COLORS.lamp : tab === "mine" || tab === "new" ? COLORS.teal : PLANETS[tab].color;
     for (const { id, chip } of tabs) { chip.set(id === tab); }
     for (const { id, chip } of centuries) { chip.set((id?.id ?? null) === century); }
     if (tab === "words") { words[0].show(); } else { read(list.find(({ key }) => key === selected?.key) ?? list[Math.max(0, Math.min(before, list.length - 1))] ?? null); }
@@ -347,24 +371,29 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       summary.text = "X is the number on the card";
       summary.style.fill = COLORS.muted;
     } else if (mode === "grade") {
-      title.text = tab === "new" ? "Card grading" : tab === "cafe" ? "Your café cards" : `Your ${PLANETS[tab as PlanetId].name} cards`;
+      title.text = tab === "new" ? "Card grading" : tab === "cafe" ? "Your café cards" : tab === "energy" ? "Your energy cards" : `Your ${PLANETS[tab as PlanetId].name} cards`;
       summary.text = `${plural(profile.coins, "coin")} · Click the one to grade`;
       summary.style.fill = COLORS.muted;
     } else if (mode === "trade") {
       const total = Object.values(stock).reduce((sum, count) => sum + count, 0);
-      title.text = tab === "shop" ? "Single cards" : tab === "cafe" ? "Your café cards" : `Your ${PLANETS[tab as PlanetId].name} cards`;
+      title.text = tab === "shop" ? "Single cards" : tab === "cafe" ? "Your café cards" : tab === "energy" ? "Your energy cards" : `Your ${PLANETS[tab as PlanetId].name} cards`;
       summary.text = `${plural(profile.coins, "coin")} · ${tab === "shop" ? `${plural(total, "card")} sold by players` : "Click the one to sell"}`;
       summary.style.fill = COLORS.muted;
+    } else if (tab === "energy") {
+      title.text = "Energy deck";
+      const counts = planetsOf(playing ?? profile.deck).map((planet) => `${energy().filter((id) => CARDS[id].planet === planet).length} ${PLANETS[planet].name}`);
+      summary.text = counts.length ? `${counts.join(" + ")} · 2 flip each turn` : "It comes with your first deck";
+      summary.style.fill = COLORS.muted;
     } else {
-      const here = Object.values(CARDS).filter((card) => (tab === "cafe" ? !card.planet : card.planet === tab));
+      const here = Object.values(CARDS).filter(inTab);
       title.text = tab === "cafe" ? "Café cards" : PLANETS[tab as PlanetId].name;
       summary.text = `${here.filter((card) => profile.cards[card.id]).length} of ${here.length} found${editable ? ` · Deck ${all.length} of ${DECK_MIN}–${DECK_MAX}` : ""}`;
       summary.style.fill = COLORS.muted;
     }
     for (const { item: { key, card, copy }, count, badge, sprite } of cards) {
-      const own = profile.cards[card.id] ?? 0, used = copiesIn(all, card.id), missing = mode === "deck" && tab !== "mine" && !own;
+      const own = profile.cards[card.id] ?? 0, used = usedOf(card), missing = mode === "deck" && tab !== "mine" && !own && !isLent(card);
       count.text = tab === "shop" ? `${(stock[key] ?? 0) > 1 ? `${stock[key]} × ` : ""}${buyPrice(card.id, copy)} coins` : mode === "trade" ? (sellable(profile, card.id) ? `+${sellPrice(card.id, copy)}` : "In deck")
-        : mode === "grade" ? (copy.graded ? gradeName(copy.grade) : "No grade") : tab === "mine" ? `×${used}` : missing ? "Not yet" : editable ? `${used} of ${own}` : `×${own}`;
+        : mode === "grade" ? (copy.graded ? gradeName(copy.grade) : "No grade") : tab === "mine" ? `×${used}` : missing ? "Not yet" : isLent(card) || (playing && isEnergy(card)) ? `×${used}` : editable ? `${used} of ${own}` : `×${own}`;
       const width = Math.max(76, count.width + 36);
       badge.clear().roundRect(-width / 2, -23, width, 46, 23).fill(COLORS.panel).stroke({ width: 4, color: missing ? COLORS.line : mode === "deck" && used ? COLORS.teal : mode === "grade" && !copy.graded ? COLORS.line : COLORS.lamp });
       count.style.fill = missing ? COLORS.muted : COLORS.text;
@@ -381,10 +410,10 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     const extra = sell.visible ? spares(profile, card.id) : [];
     sellSpares.visible = extra.length > 1;
     if (card && mode === "deck") {
-      const used = copiesIn(draft, card.id);
-      amount.text = own ? `${used} in deck\nof ${own} owned` : "Not found yet";
+      const used = usedOf(card), lent = isLent(card);
+      amount.text = lent ? `${used} in deck\nThe café lends it` : own ? `${used} in deck\nof ${own} owned` : "Not found yet";
       less.set("−", used > 0);
-      more.set("+", used < own);
+      more.set("+", lent || used < own);
     }
     if (buy.visible) {
       const price = buyPrice(card.id, copy), left = stock[selected.key] ?? 0;
@@ -400,7 +429,8 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       const fee = GRADING_FEE[card.rarity];
       grade.set(copy.graded ? "This grade stays forever" : profile.coins < fee ? `Grading costs ${fee} coins` : `Grade it for ${fee} coins`, !copy.graded && profile.coins >= fee);
     }
-    auto.visible = clear.visible = tab === "mine";
+    auto.visible = tab === "mine" || (tab === "energy" && mode === "deck");
+    clear.visible = tab === "mine";
   }
 
   /** What to know before paying for a grade: it's all about how the card looks. */
@@ -442,7 +472,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     back.clear().roundRect(0, 0, width, height, 24).fill({ color: COLORS.panel, alpha: 0.98 }).stroke({ width: 2, color: COLORS.line });
 
     const area = narrow ? width - EDGE * 2 : width - SIDE - EDGE * 3;
-    const perRow = narrow ? 3 : TABS.length;
+    const perRow = narrow ? 4 : TABS.length;
     const tabWidth = (area - (perRow - 1) * 8) / perRow;
     for (const { id, chip } of tabs) { chip.root.visible = tabIds().includes(id); }
     tabs.filter(({ id }) => tabIds().includes(id)).forEach(({ chip }, i) => chip.place(EDGE + (i % perRow) * (tabWidth + 8), 20 + Math.floor(i / perRow) * 54, tabWidth));
@@ -538,10 +568,11 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       if (mode === "trade") { update(); }
     },
     /** Reads the deck of the match being played, with `left` cards still to be drawn. Without one it's for building, or for what's done at a counter. */
-    show(match: { deck: string[]; left: number } | null, next: Mode = "deck") {
+    show(match: { deck: string[]; left: number; energy: string[] } | null, next: Mode = "deck") {
       root.visible = true;
       mode = next;
       playing = match?.deck ?? null;
+      playingEnergy = match?.energy ?? [];
       const left = pile = match?.left ?? null;
       editable = match === null;
       refusal.text = sure = "";

@@ -4,9 +4,10 @@ import { loadProfile, playerOf, updateProfile } from "../src/profiles.js";
 import type { CafeRoom } from "../src/rooms/CafeRoom.js";
 import { CARDS, PLANET_IDS, type PlanetId } from "../src/shared/cards.js";
 import {
-  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, SELL_COINS, STAMPS, SUPER_CHANCE, START_COINS, addCopy, autoDeck, boosterPool, buyPrice, freshProfile, openBooster, payMatch,
+  BOOSTER, BOOSTER_PRICE, CARD_PRICE, COINS, COPIES, DECK_MIN, SELL_COINS, STAMPS, SUPER_CHANCE, START_COINS, addCopy, autoDeck, autoEnergy, boosterPool, buyPrice, changeEnergy, copiesIn, fitEnergy, freshProfile, isEnergy, openBooster, payMatch,
   planetsOf, sellPrice, sellable, spares, starterDeck, whyNotAdd, whyNotDeck, type OwnProfile,
 } from "../src/shared/collection.js";
+import { PLANET_PILE } from "../src/shared/constants.js";
 import { AGAIN_CHANCE, GRADE_WORTH, GRADING_FEE, NEW_GRADES, gradeAt, improveChance, newCopy, readWare, wareKey, type Copy } from "../src/shared/grading.js";
 import { loadStock, restock, stock } from "../src/shop.js";
 import { db, savePlayer } from "../src/storage.js";
@@ -28,18 +29,23 @@ describe("collecting", () => {
 
   it("fills boosters with the planet's cards, without a limit and missing ones more often", () => {
     const profile = freshProfile(), owned = profile.cards;
+    let energies = 0;
     for (let i = 0; i < 300; i++) {
       const pulls = openBooster("mosshara", profile, Math.random);
+      const charged = pulls.filter(({ card }) => isEnergy(CARDS[card])).length;
+      assert.ok(charged <= 1, "one energy card at most");
+      energies += charged;
       assert.deepStrictEqual(pulls.map(({ card }) => CARDS[card].rarity === "super" ? "rare" : CARDS[card].rarity), BOOSTER);
       assert.ok(pulls.every(({ card }) => [undefined, "mosshara"].includes(CARDS[card].planet)));
     }
+    assert.ok(energies > 10 && energies < 90, `${energies} energy cards in 300 boosters`);
     assert.strictEqual(Object.values(owned).reduce((sum, count) => sum + count), 300 * BOOSTER.length);
     assert.ok(Object.values(owned).some((count) => count > COPIES));
-    // the one that's missing takes as much of the roll as three others
+    // the one that's missing takes as much of the roll as three others, and the energy card before them half of that
     const pool = boosterPool("cindra", "uncommon");
     const most = Object.fromEntries(pool.slice(0, -1).map((card) => [card.id, COPIES]));
     const at = (random: number) => openBooster("cindra", { cards: { ...most }, copies: {} }, () => random)[3].card;
-    assert.strictEqual(at((pool.length - 1) / (pool.length + 2) + 0.01), pool.at(-1).id);
+    assert.strictEqual(at((pool.length + 0.5) / (pool.length + 3.5) + 0.01), pool.at(-1).id);
     assert.ok(BOOSTER.reduce((sum, rarity) => sum + SELL_COINS[rarity], 0) < BOOSTER_PRICE, "opening boosters to sell doesn't pay");
     for (const rarity of BOOSTER) { assert.ok(SELL_COINS[rarity] < CARD_PRICE[rarity]); }
   });
@@ -61,6 +67,40 @@ describe("collecting", () => {
     assert.match(whyNotDeck([...deck, deck[0]], { ...owned, [deck[0]]: 9 }), /copies/);
     assert.ok(whyNotAdd(deck, "nocthra-m1", owned));
     assert.strictEqual(whyNotAdd(deck.slice(1), deck[0], owned), null);
+  });
+
+  it("has an energy card of each rarity per planet, which don't go in a deck", () => {
+    for (const planet of PLANET_IDS) {
+      assert.deepStrictEqual(Object.values(CARDS).filter((card) => isEnergy(card) && card.planet === planet).map(({ rarity }) => rarity), ["common", "uncommon", "rare", "super"]);
+    }
+    const deck = starterDeck(["cindra", "vitrix"]);
+    assert.match(whyNotDeck([...deck, "cindra-e2"], { ...count(deck), "cindra-e2": 1 }), /energy deck/);
+    assert.match(whyNotAdd(deck, "cindra-e2", { "cindra-e2": 1 }), /energy deck/);
+  });
+
+  it("always has an energy deck that goes with the deck", () => {
+    const deck = starterDeck(["cindra", "vitrix"]);
+    const colors = (energy: string[]) => count(energy.map((id) => CARDS[id].planet));
+    const plain = fitEnergy([], deck, {});
+    assert.deepStrictEqual(colors(plain), { cindra: 6, vitrix: 6 });
+    assert.deepStrictEqual(colors(fitEnergy(plain, starterDeck(["cindra", "nocthra"]), {})), { cindra: 6, nocthra: 6 }, "a new color gets its place");
+    assert.deepStrictEqual(colors(fitEnergy(Array(PLANET_PILE).fill("cindra-e1"), deck, {})), { cindra: 6, vitrix: 6 });
+    assert.deepStrictEqual(fitEnergy(["cindra-e4", "cindra-e4", "gone", "cindra-m1"], deck, { "cindra-e4": 1 }).sort(), autoEnergy(deck, { "cindra-e4": 1 }).sort(), "only what they own");
+    assert.strictEqual(fitEnergy([], [], {}).length, 0);
+    const heavy = [...deck, "cindra-wyvern", "cindra-wyvern", "cindra-chain", "cindra-chain"];
+    assert.ok(colors(autoEnergy(heavy, {})).cindra > 6, "more of the color that costs more Power");
+
+    const owned = { "vitrix-e3": 1 };
+    let energy = changeEnergy(plain, "vitrix-e3", 1, deck, owned) as string[];
+    assert.deepStrictEqual([colors(energy), copiesIn(energy, "vitrix-e3")], [{ cindra: 6, vitrix: 6 }, 1], "it takes the place of a plain one");
+    assert.match(changeEnergy(energy, "vitrix-e3", 1, deck, owned) as string, /more of it/);
+    assert.match(changeEnergy(energy, "vitrix-e4", 1, deck, owned) as string, /yet/);
+    assert.match(changeEnergy(energy, "nocthra-e1", 1, deck, owned) as string, /Nocthra/);
+    energy = changeEnergy(energy, "cindra-e1", 1, deck, owned) as string[];
+    assert.deepStrictEqual(colors(energy), { cindra: 7, vitrix: 5 });
+    for (let next: string[] | string = energy; typeof next !== "string"; next = changeEnergy(energy, "vitrix-e1", -1, deck, owned)) { energy = next; }
+    assert.deepStrictEqual([energy.length, copiesIn(energy, "vitrix-e3")], [PLANET_PILE, 1], "the rare one stays, alone");
+    assert.match(changeEnergy(energy, "cindra-e1", 1, deck, owned) as string, /needs Vitrix/);
   });
 
   it("pays for matches, once a day more, with a free booster for a full stamp card", () => {
@@ -132,7 +172,7 @@ describe("collecting", () => {
   it("reads profiles saved by older versions", () => {
     const player = playerOf("an old key of 24 letters");
     savePlayer(player, { coins: 5, deck: ["gone", "cindra-m1"] });
-    assert.deepStrictEqual(loadProfile(player), { ...freshProfile(), coins: 5, deck: ["cindra-m1"], account: null, discord: null });
+    assert.deepStrictEqual(loadProfile(player), { ...freshProfile(), coins: 5, deck: ["cindra-m1"], energy: Array(PLANET_PILE).fill("cindra-e1"), account: null, discord: null });
   });
 });
 
@@ -270,6 +310,18 @@ describe("collecting in the café", () => {
     lobby.send("grade", { card, id: 3 });
     await until("a second time, without coins, or one that's not there is refused", () => got.denied.length === 3);
     assert.deepStrictEqual(loadProfile(playerOf(key)), saved);
+  });
+
+  it("saves an energy deck, and keeps its cards from being sold", async () => {
+    const { lobby, got, key } = await enter();
+    lobby.send("starter", { planets: ["cindra", "nocthra"] });
+    await until("the energy deck comes with the deck", () => got.profile.energy.length === PLANET_PILE);
+    updateProfile(playerOf(key), (profile) => { addCopy(profile, "cindra-e4", { id: 7, grade: 5, graded: false }); });
+    lobby.send("energy", { cards: ["cindra-e4", "cindra-e4", ...got.profile.energy.slice(0, 10)] });
+    await until("it's saved, with the one they own", () => copiesIn(got.profile.energy, "cindra-e4") === 1 && got.profile.energy.length === PLANET_PILE);
+    lobby.send("sell", { card: "cindra-e4", ids: [7] });
+    await until("it stays", () => got.denied.length === 1);
+    assert.strictEqual(loadProfile(playerOf(key)).cards["cindra-e4"], 1);
   });
 
   it("sells single cards, and saves only decks of owned cards", async () => {

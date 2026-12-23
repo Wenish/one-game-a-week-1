@@ -58,7 +58,7 @@ The first version is built. "Later" lists what isn't yet.
 
 **Deck browser** (asked for by endel): the Deck button in the café and in a match. The cashier's single cards use the same screen.
 - **Building:** click a card, then − and + change how many are in the deck. It's saved whenever it can be played; until then you play with the last one. "Build it for me" makes a good deck of your planets from what you own: the rarest cards first, on a curve of costs, with about 7 Tricks and Gear (`pickDeck` in `src/shared/collection.ts`). Clear it first to switch planets. In a match it's only for reading.
-- Tabs: your deck, each planet and the café cards. Cards are sorted by cost, up to 18 on a page (12 on phones), with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean. **Keywords** opens the glossary (see Cards); on phones its triggers are a page of their own.
+- Tabs: your deck, the energy deck, each planet and the café cards. Cards are sorted by cost, up to 18 on a page (12 on phones), with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean. **Keywords** opens the glossary (see Cards); on phones its triggers are a page of their own.
 - **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's two sets of 40 are the 2nd and 3rd.
 - In a match it shows how many cards are left to draw (never which) and whose move it is, with the clock. It closes when you have to pick a card or the match ends.
 - Left and Right change tabs. Space or Escape close it.
@@ -68,11 +68,11 @@ The first version is built. "Later" lists what isn't yet.
 - **Trick:** a one-time effect.
 - **Gear:** stays on one monster. A monster wears one at most.
 
-**Planets** are the resource cards, in a separate pile of 8. One flips automatically each turn. Each one face up gives 1 energy per turn, whatever its color, and glows until that is spent. Power costs destroy planets (see there). The second player starts with one extra. Energy refills at the start of your turn; what you keep can pay for Showdown Tricks on the enemy's turn.
+**Energy cards** are the resource, in an energy deck of their own (asked for by wenish, after Riftbound's runes): 12 cards, shuffled. 2 flip at the start of each turn and become planets on the table. Each gives 1 energy per turn, whatever its color, and glows until that is spent. Power costs recycle them (see there). The second player flips 3 on their first turn. Energy refills at the start of your turn; what you keep can pay for Showdown Tricks on the enemy's turn.
 
 **Your turn (45 seconds; the enemy can only act in showdowns):**
 1. Score 1 point per moon you hold.
-2. Flip a planet, refill energy, ready your monsters, draw a card. Opening hand is 4. An empty deck has no penalty.
+2. Flip 2 energy cards, refill energy, ready your monsters, draw a card. Opening hand is 4. An empty deck has no penalty.
 3. In any order, as often as you can: play cards (monsters land in your dock, tired) and move each ready monster once, dock to moon or back. Each side fits 4 monsters per moon.
 4. Moving onto a moon with enemies is an attack. It starts a showdown there at once; afterwards your turn goes on, so you can play cards or attack again.
 5. End the turn: you capture the moons you stand on.
@@ -104,9 +104,9 @@ The Colyseus server owns shuffles, timers, moves and scores. Hands are sent only
 
 ## Cards
 
-In the 1st century each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base Power 2, 3, 5, 8), two Tricks and one Gear. The 2- and 6-cost monsters have the planet's keyword. Gear costs 2 and gives +2 Power and that keyword. The 1- and 4-cost monsters each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
+In the 1st century each planet has 7 cards: monsters of four sizes, called 1, 2, 4 and 6 in their ids (base Power 2, 3, 5, 8), two Tricks and one Gear. Sizes 2 and 6 have the planet's keyword. Gear gives +2 Power and that keyword. Sizes 1 and 4 each have a triggered effect (below). Names and texts are in `src/shared/cards.ts`.
 
-**Every monster does something** (asked for by endel): each has a keyword or an effect that fits its color, and new ones must too. The 1-cost ones have a small one:
+**Every monster does something** (asked for by endel): each has a keyword or an effect that fits its color, and new ones must too. The smallest have a small one:
 
 | Monster | Text | Fits because |
 |---|---|---|
@@ -115,23 +115,26 @@ In the 1st century each planet has 7 cards: monsters costing 1, 2, 4 and 6 (base
 | Sproutling, green | On Death: Boost 1 for your weakest | many that make each other bigger |
 | Inkling, violet | On Death: Pin the strongest enemy in their dock | losses that pay, and pinning |
 
-Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster costing 4 with 3 Power that draws a card whenever it moves. It shares the 4-cost place with Fern Stag.
+Mosshara has an eighth card, **Space Unicorn** (asked for by wenish): a monster with 3 Power that draws a card whenever it moves.
 
-Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare Trick costing 6 that destroys all monsters on both moons, your own too. The docks are safe, "On Death" still fires, and it can't be played in a showdown. Keep a ready monster in the dock and you can take an empty moon in the same turn.
+Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an expensive rare Trick that destroys all monsters on both moons, your own too. The docks are safe, "On Death" still fires, and it can't be played in a showdown. Keep a ready monster in the dock and you can take an empty moon in the same turn.
 
-| Planet | Inspired by | Keyword | 2-cost Trick | 3-cost Trick |
+| Planet | Inspired by | Keyword | Common Trick | Rare Trick |
 |---|---|---|---|---|
 | Cindra, red | 55 Cancri e | Ambush | 3 damage to an enemy monster | 2 damage to all enemies on a moon |
 | Vitrix, blue | HD 189733 b | Drift | Send an enemy to its dock | Ready two monsters: the one you pick and your strongest other one that can't move |
-| Mosshara, green | K2-18 b | Grow 3 | Boost 2 | Flip an extra planet, with its energy right away |
+| Mosshara, green | K2-18 b | Grow 3 | Boost 2 | Flip 2 extra energy cards, with their energy right away |
 | Nocthra, violet | TrES-2 b | Shell 2 | Pin an enemy | Your monsters on a moon get +2 Power each until your next turn |
 
 **Power costs** (asked for by wenish): a card can cost Power of its planet's color besides energy. The code calls it `recycle`, so it isn't mixed up with the Power of monsters; players read "2 Cindra Power".
-- **Planets on the table:** flipped ones alternate between the deck's two colors, a column each. One that can still pay energy floats and glows in its color; a spent one lies dark, and a destroyed one bursts and leaves its place empty. Both players see both piles, and dots at the side of the screen repeat them. That is how much energy and which Power someone has.
-- **Paying:** energy and Power are paid apart, as in Riftbound (asked for by wenish; before, a planet paid only one of them). First the energy, then each Power destroys one planet of its color, dark or glowing. With a blue and a red planet you can play a card for 2 energy and 1 Vitrix Power: both go dark and the blue one is destroyed. Destroying takes no energy away: what the planet gave this turn stays.
-- **Destroyed planets** go to the bottom of the pile and flip again once the others have. Until then their owner has less energy each turn, so Power is the lasting price and energy the one that comes back.
+- **Planets on the table:** three columns, sorted by color. One that can still pay energy floats and glows; a spent one lies dark, and a recycled one bursts and leaves its place empty. Both players see both sides, and dots at the edge of the screen repeat them. What flips next is a secret, even to its owner. Rarer energy cards have rings, a moon or gold hoops around their planet.
+- **Paying:** energy and Power are paid apart, as in Riftbound. First the energy, then each Power recycles one planet of its color, dark or glowing. Recycling takes no energy away: what the planet gave this turn stays.
+- **Recycled energy cards** go to the bottom of the energy deck and flip again once the others have. Until then their owner has less energy each turn, so Power is the lasting price and energy the one that comes back.
 - **Gained energy** (Cinder Boar, Eclipse Pact and others) lights up dark planets. Energy beyond the planets face up shows as sparks next to the pile.
-- A deck of one planet has all eight in its color. In a deck of two, 3 Power needs five or six flipped planets, if none was destroyed.
+- **The energy deck** always has 12 cards of the deck's one or two colors, at least 1 of each. You choose how many of each color in the Energy tab of the deck browser: + swaps a card in for a plainer one of its color, or for one of the other color. By default it follows the Power your cards cost, at least 4 of each. It's made to fit whenever the deck changes (`fitEnergy`), so it can always be played.
+- **Energy cards to collect:** each planet has a common, an uncommon, a rare and a super rare one (Ember, Flare, Corona and Heart of Cindra; Drizzle, Squall, Aurora, Heart of Vitrix; Sprout, Blossom, Canopy, Heart of Mosshara; Dusk, Midnight, Eclipse, Heart of Nocthra). As in Riftbound all of a color play the same; rarity is about looks. The café lends everyone the commons. Any number of copies fits.
+- **In boosters** an energy card can take any place of its rarity, half as likely as another card there, and at most 1 per booster.
+- **What cards cost** is energy, plus Power on the 3rd century, older rares and the 1st century's biggest common. Prices were set by simulation (`scripts/balance.ts <games> tune`), so there's no fixed curve.
 - Costs of two colors work in the rules, but no card has one: it would only fit one of the six pairs of planets.
 
 **The 3rd century** (asked for by wenish) adds 10 more to each planet, 5 commons, 3 uncommons and 2 rares, and all of them have a Power cost. They're stronger for the energy they show, and pay for it with planets. No monster is plain.
@@ -140,66 +143,66 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 
 | Card | Type | Energy | Cindra Power | Power stat | Text |
 |---|---|---|---|---|---|
-| Fuse Ferret, common | Monster | 1 | 1 | 3 | On Attack: Deal 2 damage to the weakest enemy there. |
-| Magma Mole, common | Monster | 2 | 1 | 4 | On Recycle: Give this monster Surge 2. |
-| Lava Lynx, common | Monster | 3 | 1 | 4 | Ambush. On Kill: Give this monster Boost 2. |
-| Pocket Meteor, common | Showdown Trick | 2 | 1 |  | Deal 4 damage to 1 enemy. |
-| Flashover, common | Showdown Trick | 1 | 1 |  | Give your monsters on 1 moon Surge 2. |
+| Fuse Ferret, common | Monster | 3 | 1 | 3 | On Attack: Deal 2 damage to the weakest enemy there. |
+| Magma Mole, common | Monster | 4 | 1 | 4 | On Recycle: Give this monster Surge 2. |
+| Lava Lynx, common | Monster | 6 | 1 | 4 | Ambush. On Kill: Give this monster Boost 2. |
+| Pocket Meteor, common | Showdown Trick | 5 | 1 |  | Deal 4 damage to 1 enemy. |
+| Flashover, common | Showdown Trick | 4 | 1 |  | Give your monsters on 1 moon Surge 2. |
 | Ember Hyena, uncommon | Monster | 2 | 2 | 4 | On Recycle: Deal 2 damage to the weakest enemy. |
-| Backdraft, uncommon | Showdown Trick | 1 | 2 |  | Deal 4 damage to all monsters on 1 moon, yours too. |
-| Siege Salamander, uncommon | Monster | 4 | 2 | 7 | On Capture: Deal 3 damage to all enemies on the other moon. |
-| Nova Wyvern, rare | Monster | 4 | 3 | 7 | Ambush. On Attack: Deal 2 damage to all enemies there. |
-| Chain Reaction, rare | Trick | 3 | 3 |  | Deal 4 damage to 1 enemy. If that destroys it, repeat this on the strongest one left. |
+| Backdraft, uncommon | Showdown Trick | 2 | 2 |  | Deal 4 damage to all monsters on 1 moon, yours too. |
+| Siege Salamander, uncommon | Monster | 6 | 2 | 7 | On Capture: Deal 3 damage to all enemies on the other moon. |
+| Nova Wyvern, rare | Monster | 8 | 3 | 7 | Ambush. On Attack: Deal 2 damage to all enemies there. |
+| Chain Reaction, rare | Trick | 5 | 3 |  | Deal 4 damage to 1 enemy. If that destroys it, repeat this on the strongest one left. |
 
 *Vitrix: position and answers. Warp, whole moons sent home, and the first counterspell.*
 
 | Card | Type | Energy | Vitrix Power | Power stat | Text |
 |---|---|---|---|---|---|
-| Blink Minnow, common | Monster | 1 | 1 | 3 | Warp. |
-| Lens Turtle, common | Monster | 2 | 1 | 3 | On Recycle: Give this monster Shield. |
-| Tractor Squid, common | Monster | 3 | 1 | 5 | On Play: Send the weakest enemy on a moon to its dock. |
-| Rain Check, common | Showdown Trick | 2 | 1 |  | Send all attackers in this showdown to their dock. |
-| Star Charts, common | Trick | 1 | 2 |  | Draw 2 cards. |
-| Portal Belt, uncommon | Gear | 1 | 1 | +2 | Gives +2 Power and Warp. |
-| Umbrella Ray, uncommon | Monster | 3 | 2 | 4 | On Attack: Give all your monsters there Shield. |
-| High Tide, uncommon | Trick | 2 | 2 |  | Send all enemies on 1 moon to their dock. |
-| Gravity Manta, rare | Monster | 4 | 3 | 6 | Warp. On Attack: Send the strongest enemy there to its dock and Pin it. |
-| Null Signal, rare | Showdown Trick | 1 | 2 |  | Stop the enemy Trick it answers and put that card in your hand. |
+| Blink Minnow, common | Monster | 3 | 1 | 3 | Warp. |
+| Lens Turtle, common | Monster | 4 | 1 | 3 | On Recycle: Give this monster Shield. |
+| Tractor Squid, common | Monster | 5 | 1 | 5 | On Play: Send the weakest enemy on a moon to its dock. |
+| Rain Check, common | Showdown Trick | 3 | 1 |  | Send all attackers in this showdown to their dock. |
+| Star Charts, common | Trick | 1 | 1 |  | Draw 2 cards. |
+| Portal Belt, uncommon | Gear | 4 | 1 | +2 | Gives +2 Power and Warp. |
+| Umbrella Ray, uncommon | Monster | 5 | 2 | 4 | On Attack: Give all your monsters there Shield. |
+| High Tide, uncommon | Trick | 2 | 1 |  | Send all enemies on 1 moon to their dock. |
+| Gravity Manta, rare | Monster | 6 | 3 | 6 | Warp. On Attack: Send the strongest enemy there to its dock and Pin it. |
+| Null Signal, rare | Showdown Trick | 1 | 1 |  | Stop the enemy Trick it answers and put that card in your hand. |
 
 *Mosshara: spread and grow. Sproutlings on the moons themselves, and copies.*
 
 | Card | Type | Energy | Mosshara Power | Power stat | Text |
 |---|---|---|---|---|---|
-| Pollen Bee, common | Monster | 1 | 1 | 3 | On Move: Give your strongest other monster Boost 1. |
-| Beetroot Badger, common | Monster | 2 | 1 | 4 | On Capture: Put 1 Sproutling in your dock. |
-| Thicket Ram, common | Monster | 3 | 1 | 4 | Grow 2, Formation 2. |
-| Regrowth, common | Showdown Trick | 1 | 1 |  | Heal your monsters on 1 moon and give them Boost 1. |
-| Garden Path, common | Trick | 1 | 1 |  | Put 1 Sproutling on each moon where you have monsters. |
-| Orchard Otter, uncommon | Monster | 2 | 2 | 4 | On Recycle: Put 1 Sproutling in your dock. |
+| Pollen Bee, common | Monster | 3 | 1 | 3 | On Move: Give your strongest other monster Boost 1. |
+| Beetroot Badger, common | Monster | 5 | 1 | 4 | On Capture: Put 1 Sproutling in your dock. |
+| Thicket Ram, common | Monster | 6 | 1 | 4 | Grow 2, Formation 2. |
+| Regrowth, common | Showdown Trick | 2 | 1 |  | Heal your monsters on 1 moon and give them Boost 1. |
+| Garden Path, common | Trick | 2 | 1 |  | Put 1 Sproutling on each moon where you have monsters. |
+| Orchard Otter, uncommon | Monster | 4 | 2 | 4 | On Recycle: Put 1 Sproutling in your dock. |
 | Flower Crown, uncommon | Gear | 1 | 1 | +1 | Gives +1 Power and Formation 3. |
-| Lantern Elk, uncommon | Monster | 4 | 2 | 5 | Start of Turn: Give all your monsters on moons Boost 1. |
-| Grandmother Oak, rare | Monster | 4 | 2 | 5 | On Play: Put a new copy of your strongest other monster in your dock. |
+| Lantern Elk, uncommon | Monster | 6 | 2 | 5 | Start of Turn: Give all your monsters on moons Boost 1. |
+| Grandmother Oak, rare | Monster | 7 | 2 | 5 | On Play: Put a new copy of your strongest other monster in your dock. |
 | Overbloom, rare | Trick | 2 | 3 |  | Double the Power of 1 of your monsters for as long as it lives. |
 
 *Nocthra: bargains. Losses turn into Inklings, damage, energy and Weaken.*
 
 | Card | Type | Energy | Nocthra Power | Power stat | Text |
 |---|---|---|---|---|---|
-| Ink Slime, common | Monster | 1 | 1 | 2 | On Death: Put 1 Inkling in your dock. |
-| Hex Hedgehog, common | Monster | 2 | 1 | 4 | On Recycle: Give the strongest enemy Weaken 1. |
-| Dusk Jackal, common | Monster | 3 | 1 | 4 | Shell 2. On Kill: Draw 1 card. |
+| Ink Slime, common | Monster | 3 | 1 | 2 | On Death: Put 1 Inkling in your dock. |
+| Hex Hedgehog, common | Monster | 5 | 1 | 4 | On Recycle: Give the strongest enemy Weaken 1. |
+| Dusk Jackal, common | Monster | 5 | 1 | 4 | Shell 2. On Kill: Draw 1 card. |
 | Dark Bargain, common | Showdown Trick | 1 | 1 |  | Destroy 1 of your monsters. Deal its Power as damage to the strongest enemy. |
-| Creeping Dark, common | Showdown Trick | 2 | 2 |  | Give all enemies on 1 moon Weaken 2. |
-| Puppet Spider, uncommon | Monster | 4 | 2 | 4 | On Play: Take the weakest enemy into your dock. |
+| Creeping Dark, common | Showdown Trick | 4 | 2 |  | Give all enemies on 1 moon Weaken 2. |
+| Puppet Spider, uncommon | Monster | 8 | 2 | 4 | On Play: Take the weakest enemy into your dock. |
 | Eclipse Pact, uncommon | Trick | 1 | 1 |  | Destroy 1 of your monsters. Gain energy equal to its Power. |
-| Mourning Moose, uncommon | Monster | 3 | 2 | 5 | On Loss: Give the strongest enemy Weaken 2. |
-| Midnight Empress, rare | Monster | 4 | 2 | 6 | On Loss: Put 1 Inkling in your dock. |
-| Total Eclipse, rare | Trick | 3 | 3 |  | Destroy all monsters but the strongest one of each player. |
+| Mourning Moose, uncommon | Monster | 5 | 2 | 5 | On Loss: Give the strongest enemy Weaken 2. |
+| Midnight Empress, rare | Monster | 7 | 2 | 6 | On Loss: Put 1 Inkling in your dock. |
+| Total Eclipse, rare | Trick | 5 | 3 |  | Destroy all monsters but the strongest one of each player. |
 
 - **Build around it:** On Recycle rewards a deck full of Power costs (Magma Mole, Ember Hyena, Lens Turtle, Orchard Otter, Hex Hedgehog).
-- **With older cards:** Midnight Empress and Ink Slime feed Dark Roast and Umbra Cat. Eclipse Pact and Cinder Boar give back energy after planets were destroyed, and Moonbloom flips a new one. Garden Path fills moons for Bramble Marshal, Pollen Bee likes Drift Fins, Backdraft prepares Last Bite, and Overbloom doubles a Great Grove Bear.
+- **With older cards:** Midnight Empress and Ink Slime feed Dark Roast and Umbra Cat. Eclipse Pact and Cinder Boar give back energy after planets were destroyed, and Moonbloom flips new ones. Garden Path fills moons for Bramble Marshal, Pollen Bee likes Drift Fins, Backdraft prepares Last Bite, and Overbloom doubles a Great Grove Bear.
 - **Colors checked by what a card does:** no card had to change its color. Eclipse Pact makes energy, but out of a sacrifice, so it's violet and not green. Puppet Spider moves an enemy, but keeps it, so it isn't blue.
-- **Balance**, bot against bot with decks of all three centuries, since Power destroys planets: Cindra 50%, Vitrix 47%, Mosshara 52%, Nocthra 51%, 9 rounds. The 3rd century goes from Puppet Spider (+3.5) to Orchard Otter (-3.9) and Ink Slime (-5.2). Losing a planet hurts cheap cards most, early on. Costs weren't changed.
+- **Balance** with energy decks, bot against bot with all three centuries: Cindra 52%, Vitrix 48%, Mosshara 49%, Nocthra 51%, 9 rounds, the first player wins 54%. Starter decks: 46% (Nocthra) to 53% (Mosshara). Most cards are within 2 points per copy; the weakest are Star Charts (-5) and Great Grove Bear (-4), which bots play badly.
 
 **The 2nd century** (asked for by wenish) adds 10 cards to each planet: 5 commons, 3 uncommons and 2 rares. They come from boosters or as single cards; starter decks stay as they were.
 
@@ -207,66 +210,65 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): a rare
 
 | Card | Type | Cost | Power | Text |
 |---|---|---|---|---|
-| Match Gremlin, common | Monster | 1 | 1 | On Attack: Surge 2 for itself |
-| Popcorn Toad, common | Monster | 2 | 2 | On Death: 2 damage to the strongest enemy on its moon |
-| Cinder Boar, common | Monster | 3 | 4 | On Kill: 2 energy |
-| Overheat, common | Showdown Trick | 1 | | Surge 3 for 1 of yours |
-| Ember Rain, common | Showdown Trick | 2 | | 1 damage to all enemies, in the dock too |
-| Pepper Rooster, uncommon | Monster | 3 | 3 | On Attack: Surge 1 for all of yours |
-| Last Bite, uncommon | Showdown Trick | 2 | | Destroy 1 damaged enemy |
-| Caldera Bull, uncommon | Monster | 5 | 6 | On Kill: 3 damage to the strongest enemy in their dock |
-| Comet Phoenix, rare | Monster | 5 | 5 | Ambush. On Death: back to your hand |
-| Solar Rhino, rare | Monster | 6 | 6 | On Kill: Ready all of yours |
+| Match Gremlin, common | Monster | 3 | 1 | On Attack: Surge 2 for itself |
+| Popcorn Toad, common | Monster | 4 | 2 | On Death: 2 damage to the strongest enemy on its moon |
+| Cinder Boar, common | Monster | 5 | 4 | On Kill: 3 energy |
+| Overheat, common | Showdown Trick | 4 | | Surge 3 for 1 of yours |
+| Ember Rain, common | Showdown Trick | 3 | | 1 damage to all enemies, in the dock too |
+| Pepper Rooster, uncommon | Monster | 5 | 3 | On Attack: Surge 1 for all of yours |
+| Last Bite, uncommon | Showdown Trick | 4 | | Destroy 1 damaged enemy |
+| Caldera Bull, uncommon | Monster | 8 | 6 | On Kill: 3 damage to the strongest enemy in their dock |
+| Comet Phoenix, rare | Monster | 8 + 1 | 5 | Ambush. On Death: back to your hand |
+| Solar Rhino, rare | Monster | 7 + 1 | 6 | On Kill: Ready all of yours |
 
 *Vitrix, blue: control.* Shields win time, On Trick rewards a deck full of Tricks, and monsters end up where they shouldn't be.
 
 | Card | Type | Cost | Power | Text |
 |---|---|---|---|---|
-| Static Shrimp, common | Monster | 1 | 1 | On Trick: Boost 1 for itself |
-| Bubble Seal, common | Monster | 2 | 2 | Shield |
-| Telescope Heron, common | Monster | 3 | 3 | On Play: keep 1 of your top 2 cards |
-| Slipstream, common | Showdown Trick | 1 | | Send 1 of yours to your dock and Ready it |
+| Static Shrimp, common | Monster | 2 | 1 | On Trick: Boost 1 for itself |
+| Bubble Seal, common | Monster | 4 | 2 | Shield |
+| Telescope Heron, common | Monster | 4 | 3 | On Play: keep 1 of your top 2 cards |
+| Slipstream, common | Showdown Trick | 2 | | Send 1 of yours to your dock and Ready it |
 | Bubble Wrap, common | Showdown Trick | 2 | | Shield for 1 of yours, draw 1 |
-| Bubble Helmet, uncommon | Gear | 1 | +1 | Shield |
-| Absolute Zero, uncommon | Trick | 4 | | Pin all enemies in their dock |
-| Undertow Eel, uncommon | Monster | 5 | 4 | On Attack: the weakest enemy there goes to its dock |
-| Orbit Swap, rare | Trick | 4 | | Swap the monsters of both moons |
-| Library Kraken, rare | Monster | 5 | 5 | On Trick: draw 1 |
+| Bubble Helmet, uncommon | Gear | 3 | +1 | Shield |
+| Absolute Zero, uncommon | Trick | 7 | | Pin all enemies in their dock |
+| Undertow Eel, uncommon | Monster | 8 | 4 | On Attack: the weakest enemy there goes to its dock |
+| Orbit Swap, rare | Trick | 3 + 1 | | Swap the monsters of both moons |
+| Library Kraken, rare | Monster | 6 + 1 | 5 | On Trick: draw 1 |
 
 *Mosshara, green: grow wide.* It fills the table with Sproutlings, and Formation, the Marshal, Garden Party and the Bear turn numbers into Power.
 
 | Card | Type | Cost | Power | Text |
 |---|---|---|---|---|
-| Clover Cub, common | Monster | 1 | 1 | Formation 2 |
-| Compost Slug, common | Monster | 2 | 2 | On Death: Boost 2 for your strongest |
-| Acorn Squirrel, common | Monster | 3 | 2 | On Play: 1 Sproutling in your dock |
-| Rain Newt, common | Monster | 3 | 3 | End of Turn: Boost 1 for your weakest other one |
-| Garden Party, common | Trick | 3 | | Boost 1 for all of yours |
-| Seed Bomb, uncommon | Trick | 2 | | 2 Sproutlings in your dock |
-| Solar Ladybug, uncommon | Monster | 3 | 2 | Start of Turn: 1 energy |
-| Bramble Marshal, uncommon | Monster | 4 | 4 | On a Moon: +1 Power for your others there |
-| Mushroom Queen, rare | Monster | 5 | 4 | End of Turn: 1 Sproutling in your dock |
-| Great Grove Bear, rare | Monster | 6 | 4 | On a Moon: +1 Power for each other monster you have, anywhere |
+| Clover Cub, common | Monster | 2 | 1 | Formation 2 |
+| Compost Slug, common | Monster | 4 | 2 | On Death: Boost 2 for your strongest |
+| Acorn Squirrel, common | Monster | 5 | 2 | On Play: 1 Sproutling in your dock |
+| Rain Newt, common | Monster | 6 | 3 | End of Turn: Boost 1 for your weakest other one |
+| Garden Party, common | Trick | 4 | | Boost 1 for all of yours |
+| Seed Bomb, uncommon | Trick | 5 | | 2 Sproutlings in your dock |
+| Solar Ladybug, uncommon | Monster | 4 | 2 | Start of Turn: 2 energy |
+| Bramble Marshal, uncommon | Monster | 5 | 4 | On a Moon: +1 Power for your others there |
+| Mushroom Queen, rare | Monster | 8 + 1 | 4 | End of Turn: 1 Sproutling in your dock |
+| Great Grove Bear, rare | Monster | 8 + 1 | 4 | On a Moon: +1 Power for each other monster you have, anywhere |
 
 *Nocthra, violet: trade.* Its own losses pay in cards, energy and Power, and Weaken makes enemies small enough to take.
 
 | Card | Type | Cost | Power | Text |
 |---|---|---|---|---|
-| Gloom Moth, common | Monster | 1 | 1 | On Death: Weaken 2 for the strongest enemy |
-| Umbra Cat, common | Monster | 2 | 2 | On Loss: Boost 1 for itself |
-| Siphon Bat, common | Monster | 3 | 3 | On Attack: Weaken 1 for all enemies there |
-| Dark Roast, common | Trick | 1 | | Destroy 1 of yours, draw 2 |
-| Dim the Lights, common | Showdown Trick | 2 | | Weaken 2 for 1 enemy |
-| Night Echo, uncommon | Trick | 1 | | The last monster you lost returns to your hand |
-| Abyss Angler, uncommon | Monster | 3 | 5 | On Play: destroy your weakest other monster |
-| Midnight Raccoon, uncommon | Monster | 3 | 3 | On Loss: 1 energy |
-| Moonlit Invitation, rare | Trick | 5 | | Take 1 enemy with 4 Power or less, as shown now, into your dock |
-| Nebula Ferryman, rare | Monster | 6 | 5 | On Play: the last monster you lost returns to your dock |
+| Gloom Moth, common | Monster | 3 | 1 | On Death: Weaken 2 for the strongest enemy |
+| Umbra Cat, common | Monster | 3 | 2 | On Loss: Boost 1 for itself |
+| Siphon Bat, common | Monster | 5 | 3 | On Attack: Weaken 1 for all enemies there |
+| Dark Roast, common | Trick | 2 | | Destroy 1 of yours, draw 2 |
+| Dim the Lights, common | Showdown Trick | 4 | | Weaken 2 for 1 enemy |
+| Night Echo, uncommon | Trick | 2 | | The last monster you lost returns to your hand |
+| Abyss Angler, uncommon | Monster | 5 | 5 | On Play: destroy your weakest other monster |
+| Midnight Raccoon, uncommon | Monster | 4 | 3 | On Loss: 2 energy |
+| Moonlit Invitation, rare | Trick | 9 + 1 | | Take 1 enemy with 4 Power or less, as shown now, into your dock |
+| Nebula Ferryman, rare | Monster | 8 + 1 | 5 | On Play: the last monster you lost returns to your dock |
 
 - **Across planets:** Dark Roast sets off every On Death (Popcorn Toad, Compost Slug, Comet Phoenix), Drift Fins make Undertow Eel attack more, Shields save a Bramble Marshal, and any cheap Tricks feed Library Kraken.
 - **Colors checked by what a card does:** the Phoenix comes back like a violet card, but it's an Ambush attacker, so it's red. Pinning is violet's, but a whole dock standing still is control, so Absolute Zero is blue. Energy comes from kills in red, over time in green and from losses in violet.
 - **"Strongest" and "weakest"** go by Power, ties by who arrived first (last for the weakest). Sproutlings stop at 8 monsters in a dock. Monsters put into a dock have their keywords, but no On Play. "The last monster you lost" is one card, seen by hovering Night Echo or Nebula Ferryman; a Phoenix isn't lost.
-- **Balance**, bot against bot with random decks of both centuries: Cindra 52%, Vitrix 46%, Mosshara 53%, Nocthra 50%. No card moves its deck's win rate by more than about 3 points per copy, from Seed Bomb (+3.1) to Cold Gust (-2.8).
 
 **Keywords** (asked for by wenish): a mechanic that several cards share has one name and one definition, in `KEYWORDS` (`src/shared/cards.ts`). Cards show only the name, monsters as a label and texts in color. Hovering or holding a card explains it, and **Keywords** in the deck browser lists them all, with the triggers and an example card for each.
 
@@ -313,14 +315,14 @@ Effect wording: start with a verb (Deal, Destroy, Draw, Give, Pin, Ready, Send, 
 
 **Café cards** belong to no planet and go with every deck, on top of the two planet colors:
 - **The café's own monsters** (common): everyone has two of each from the start and no booster holds them. They have no color, so they share: small gifts to whoever is with them, which go with any deck.
-  - Sugar Mouse (cost 2, Power 3): On Play: Surge 2 for your strongest other monster.
-  - Teapot Pup (3, 4): On Play: Boost 1 for your weakest other monster.
-  - Croissant Ram (5, 6): On Attack: Surge 2 for itself.
-  - Cake Colossus (6, 7): On Death: Boost 1 for all of yours, a slice for everyone.
+  - Sugar Mouse (cost 4, Power 3): On Play: Surge 2 for your strongest other monster.
+  - Teapot Pup (5, 4): On Play: Boost 1 for your weakest other monster.
+  - Croissant Ram (8, 6): On Attack: Surge 2 for itself.
+  - Cake Colossus (9, 7): On Death: Boost 1 for all of yours, a slice for everyone.
 - **Stacked Coffee** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
-- **Dark Space Lotus** (super rare Trick, cost 1; asked for by wenish as "flips 1 moon", built as a planet, because planets are what flips in this game): flip 1 extra planet. Its energy comes from your next turn on, unlike Moonbloom's. Bots never have it.
+- **Dark Space Lotus** (super rare Trick, cost 2; asked for by wenish as "flips 1 moon", built as energy cards, because they are what flips in this game): flip 2 extra energy cards. Their energy comes from your next turn on, unlike Moonbloom's. Bots never have it.
 
-The full decks of bots and balance runs are 25 random cards of two planets and Stacked Coffee, never super rares, at most two copies of each, on a curve of costs and with up to 9 Tricks and Gear where possible (`buildDeck`).
+The full decks of bots and balance runs are 25 random cards of two planets and Stacked Coffee, never super rares, at most two copies of each, on a curve of costs and with up to 6 Tricks and Gear where possible (`buildDeck`).
 
 Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`, with `<games> <card id> [cost]` for what one card is worth, and with `<games> cards` for all of them).
 

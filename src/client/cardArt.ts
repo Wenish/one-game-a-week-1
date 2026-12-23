@@ -388,7 +388,7 @@ export function createCardArt(app: Application) {
     };
     const name = add(card.name, 30, 150, 262, { fontWeight: "800" });
     if (name.width > 262) { name.scale.set(262 / name.width); }
-    const type = card.type === "monster" ? "Monster" : card.type === "gear" ? "Gear" : card.showdown ? "Showdown Trick" : "Trick";
+    const type = card.type === "monster" ? "Monster" : card.type === "gear" ? "Gear" : card.type === "energy" ? "Energy" : card.showdown ? "Showdown Trick" : "Trick";
     add(`${planetName} · ${type}`, 18, 150, 290, { fill: mix(color, 0xffffff, 0.45) });
     // what's below that shares the room down to the edge: keywords as labels, then the text
     const keyword = mix(color, 0xffffff, 0.5);
@@ -416,6 +416,11 @@ export function createCardArt(app: Application) {
         tagStyles: { ...termTags(keyword), t: { fill: COLORS.lamp, fontWeight: "800" } },
       }));
     }
+    if (card.type === "energy") {
+      for (const line of [`<t>Each turn:</t> ${term("1 energy")}`, `<t>Recycle:</t> ${term(`1 ${planetName} Power`)}`]) {
+        lines.push(label(line, 20, { fontWeight: "600", padding: 6, tagStyles: { ...termTags(keyword), t: { fill: COLORS.lamp, fontWeight: "800" } } }));
+      }
+    }
     const room = 94, gap = 8;
     const total = lines.reduce((sum, line) => sum + line.height + gap, -gap);
     const fit = Math.min(1, room / total);
@@ -428,6 +433,7 @@ export function createCardArt(app: Application) {
       root.addChild(line);
     }
 
+    if (card.type === "energy") { return root; }
     root.addChild(new Graphics().circle(42, 42, 31).fill(COLORS.panel).circle(42, 42, 27).fill(COLORS.lamp));
     add(String(card.cost), 38, 42, 42, { fill: 0x2a1a20, fontWeight: "900" });
     // its Power cost: a planet for each, in a column so they show when cards overlap in the hand

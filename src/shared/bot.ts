@@ -1,16 +1,19 @@
 import { CARDS, totalCost } from "./cards.js";
-import { HOLD_CAP, MOONS } from "./constants.js";
+import { CHANNEL, HOLD_CAP, MOONS } from "./constants.js";
 import {
   DOCK, act, activeSeat, at, clash, finishTurn, flippedOf, movesLeft, other, abilityOf, passThrough, powerOf, whyNot, whyNotCard,
   type Action, type HandCard, type Match,
 } from "./rules.js";
+
+/** A card the bot may draw but not see. */
+const UNKNOWN = "?";
 
 /** Copies what a turn can change. The bot never looks at decks or at the other hand: it only knows how many cards are left. */
 function copy(match: Match, seat: number): Match {
   return {
     ...match,
     sides: match.sides.map((side, i) => ({
-      ...side, deck: side.deck.map(() => ""),
+      ...side, deck: side.deck.map(() => UNKNOWN),
       hand: i === seat ? [...side.hand] : [], looking: i === seat ? [...side.looking] : [],
     })),
     moons: match.moons.map((moon) => ({ ...moon })),
@@ -26,10 +29,12 @@ function judge(before: Match, seat: number): number {
   finishTurn(match);
   if (match.winner !== -1) { return match.winner === seat ? 10_000 : -10_000; }
   let value = 0;
+  // a planet pays for as long as the match goes on
+  const planet = 0.4 + 0.1 * Math.max(0, 8 - match.round);
   for (const s of [0, 1]) {
     const sign = s === seat ? 1 : -1;
     const side = match.sides[s];
-    value += sign * (side.score * 9 + flippedOf(side).length * 1.5);
+    value += sign * (side.score * 9 + flippedOf(side).length * planet);
     match.moons.forEach((moon, i) => {
       if (moon.holder === s) {
         value += sign * (side.score >= HOLD_CAP ? 4 : 8);
@@ -42,7 +47,7 @@ function judge(before: Match, seat: number): number {
       value += sign * (1 + powerOf(match, m) * (m.zone === DOCK ? 1 : 1.25) - (m.pinned ? 2 : 0) + (m.shielded ? 2 : 0));
     }
   }
-  for (const { card } of match.sides[seat].hand) { value += 0.6 + (CARDS[card] ? totalCost(CARDS[card]) : 2.5) * 0.5; } // unknown cards count as average
+  for (const { card } of match.sides[seat].hand) { value += 0.6 + (CARDS[card] ? totalCost(CARDS[card]) : 5) * 0.25; } // unknown cards count as average
   return value;
 }
 
@@ -87,7 +92,7 @@ export function nextAction(match: Match, seat: number): Action | null {
   const { looking } = match.sides[seat];
   if (looking.length > 0) {
     // the biggest card it can pay for next turn, or else the cheapest
-    const energy = flippedOf(match.sides[seat]).length + 1;
+    const energy = flippedOf(match.sides[seat]).length + CHANNEL;
     const worth = ({ card }: HandCard) => (CARDS[card].cost <= energy ? totalCost(CARDS[card]) : -totalCost(CARDS[card]));
     return { type: "pick", card: [...looking].sort((a, b) => worth(b) - worth(a))[0].id };
   }

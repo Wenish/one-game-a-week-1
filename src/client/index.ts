@@ -71,7 +71,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: Ha
       deck: Array.from({ length: side.deck }, () => ""),
       hand: i === seat ? hand : [],
       looking: i === seat ? looking : [],
-      pile: [...side.pile], energy: side.energy, score: side.score, lost: side.lost,
+      energies: [...side.energies], pile: [...side.pile], energy: side.energy, score: side.score, lost: side.lost,
     })),
     moons: [...state.moons].map(({ holder, heldAtStart, shadow }) => ({ holder, heldAtStart, shadow })),
     monsters: [...state.monsters.values()].map((m) => m.toJSON() as Monster),
@@ -188,7 +188,7 @@ async function main() {
     rematch: () => room?.send("rematch"),
     browse: () => {
       if (!match) { return; }
-      browse({ deck: matchDeck, left: match.sides[seat].deck.length });
+      browse({ deck: matchDeck, left: match.sides[seat].deck.length, energy: match.sides[seat].energies });
       showTurn();
     },
   });
@@ -246,6 +246,7 @@ async function main() {
   });
   const deckView = createDeckView(art, {
     save: (cards) => floor?.send("deck", { cards }),
+    saveEnergy: (cards) => floor?.send("energy", { cards }),
     buy: (ware) => floor?.send("buy", { ware }),
     sell: (card, ids) => floor?.send("sell", { card, ids }),
     grade: (card, id) => floor?.send("grade", { card, id }),

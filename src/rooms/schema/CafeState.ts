@@ -56,7 +56,8 @@ export const SideState = schema({
   planets: t.array("string"),
   hand: t.uint8().default(0),
   deck: t.uint8().default(0),
-  /** Planets face down, see `Side` in `src/shared/rules.ts`. */
+  /** The energy deck and what of it is face down, see `Side` in `src/shared/rules.ts`. The order is left out: nobody may know what flips next. */
+  energies: t.array("string"),
   pile: t.array("uint8"),
   energy: t.uint8().default(0),
   score: t.uint8().default(0),

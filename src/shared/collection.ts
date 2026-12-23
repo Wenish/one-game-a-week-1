@@ -1,4 +1,5 @@
 import { CARDS, PLANETS, PLANET_IDS, totalCost, type Card, type PlanetId, type Rarity } from "./cards.js";
+import { PLANET_PILE } from "./constants.js";
 import { GRADE_WORTH, newCopy, type Copy } from "./grading.js";
 
 /** What each player collects: cards, coins and a deck made of the cards they own. The server keeps it, see `src/profiles.ts`. */
@@ -11,6 +12,8 @@ export interface Profile {
   /** Each of those copies with its condition, by card id. Change both together, with `addCopy` and `takeCopy`. */
   copies: Record<string, Copy[]>;
   deck: string[];
+  /** The energy deck that goes with it. `loadProfile` makes it fit whenever it's read, so it can always be played. */
+  energy: string[];
   /** Finished matches since the last free booster. */
   stamps: number;
   /** Free boosters not opened yet. */
@@ -47,16 +50,23 @@ export const BOOSTER: Rarity[] = ["common", "common", "common", "uncommon", "rar
 export const SUPER_CHANCE = 0.08;
 /** How much likelier a booster holds a card you have fewer than `COPIES` of than one you have enough of. */
 export const MISSING_WEIGHT = 3;
+/** How likely an energy card is next to another card of its rarity, in any place of a booster. There's never more than one. */
+export const ENERGY_WEIGHT = 0.5;
 
 export const NAME_LENGTH = { min: 3, max: 20 }, PASSWORD_LENGTH = { min: 8, max: 100 };
 
-export const freshProfile = (): Profile => ({ coins: START_COINS, starter: false, cards: {}, copies: {}, deck: [], stamps: 0, packs: 0, unopened: null, lastWin: "" });
+export const freshProfile = (): Profile => ({ coins: START_COINS, starter: false, cards: {}, copies: {}, deck: [], energy: [], stamps: 0, packs: 0, unopened: null, lastWin: "" });
 
 const all = Object.values(CARDS);
 export const isCard = (id: unknown): id is string => typeof id === "string" && Object.hasOwn(CARDS, id);
 export const isPlanet = (id: unknown): id is PlanetId => PLANET_IDS.includes(id as PlanetId);
 /** The café's own monsters: everyone has them from the start, so no booster holds them. */
 const isHouse = (card: Card) => !card.planet && card.rarity === "common";
+export const isEnergy = (card: Card) => card.type === "energy";
+/** The common energy cards: the café lends them to everyone, so nobody needs to own one to play it. */
+export const isLent = (card: Card) => isEnergy(card) && card.rarity === "common";
+/** How many copies of a card can be of use in a deck. */
+const useful = (card: Card) => (isEnergy(card) && !isLent(card) ? PLANET_PILE : COPIES);
 
 export function addCopy(profile: Pick<Profile, "cards" | "copies">, card: string, copy: Copy) {
   profile.cards[card] = (profile.cards[card] ?? 0) + 1;
@@ -75,19 +85,20 @@ export const bestCopy = (profile: Profile, card: string): Copy | null =>
   [...profile.copies[card] ?? []].sort((a, b) => Number(b.graded) - Number(a.graded) || b.grade - a.grade)[0] ?? null;
 /** The copies nobody misses: without a grade, the most worn first, as long as enough are left for a deck. */
 export const spares = (profile: Profile, card: string): Copy[] =>
-  (profile.copies[card] ?? []).filter((copy) => !copy.graded).sort((a, b) => a.grade - b.grade).slice(0, Math.max(0, (profile.cards[card] ?? 0) - COPIES));
+  (profile.copies[card] ?? []).filter((copy) => !copy.graded).sort((a, b) => a.grade - b.grade).slice(0, Math.max(0, (profile.cards[card] ?? 0) - useful(CARDS[card])));
 
 /** The free cards for two planets: two of each of their 1st century commons and of the café's. They're also a deck. */
 export const starterDeck = (planets: PlanetId[]) =>
   all.filter((card) => card.rarity === "common" && card.century === 1 && (!card.planet || planets.includes(card.planet))).flatMap((card) => [card.id, card.id]);
 
 export const copiesIn = (deck: string[], id: string) => deck.filter((other) => other === id).length;
-/** How many copies can be sold: all but those in the deck. */
-export const sellable = (profile: Profile, id: string) => Math.max(0, (profile.cards[id] ?? 0) - copiesIn(profile.deck, id));
+/** How many copies can be sold: all but those in the deck or the energy deck. */
+export const sellable = (profile: Profile, id: string) => Math.max(0, (profile.cards[id] ?? 0) - copiesIn(profile.deck, id) - (isLent(CARDS[id]) ? 0 : copiesIn(profile.energy, id)));
 export const planetsOf = (deck: string[]) => PLANET_IDS.filter((id) => deck.some((card) => CARDS[card].planet === id));
 
 /** Why this deck can't be played, in words for the player, or null when it can. */
 export function whyNotDeck(deck: string[], owned: Record<string, number>): string | null {
+  if (deck.some((id) => isEnergy(CARDS[id]))) { return "Energy cards go in the energy deck"; }
   if (planetsOf(deck).length > 2) { return "A deck holds cards of two planets at most"; }
   for (const id of new Set(deck)) {
     const count = copiesIn(deck, id);
@@ -103,6 +114,7 @@ export function whyNotDeck(deck: string[], owned: Record<string, number>): strin
 export function whyNotAdd(deck: string[], id: string, owned: Record<string, number>): string | null {
   const planets = planetsOf(deck);
   const { planet } = CARDS[id];
+  if (isEnergy(CARDS[id])) { return "Energy cards go in the energy deck"; }
   if (!owned[id]) { return "You don't have this card yet"; }
   if (copiesIn(deck, id) >= COPIES) { return `${COPIES} copies at most`; }
   if (copiesIn(deck, id) >= owned[id]) { return "You only have one of it"; }
@@ -118,20 +130,79 @@ export function mainPlanets(owned: Record<string, number>, deck: string[]): Plan
   return [...chosen, ...PLANET_IDS.filter((id) => !chosen.includes(id)).sort((a, b) => count(b) - count(a))].slice(0, 2);
 }
 
-/** How many cards of each cost, Power included and 6 for all above, make a deck that has something to play every turn, and how many of all may be Tricks or Gear. */
-const CURVE: Record<number, number> = { 1: 4, 2: 7, 3: 5, 4: 4, 5: 2, 6: 3 };
-const SUPPORT = 9;
+const cheapFirst = (a: Card, b: Card) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity);
+const energyOf = (planet: PlanetId) => all.filter((card) => isEnergy(card) && card.planet === planet);
+
+/** How many energy cards of each of its planets suit a deck: by the Power its cards cost, but at least 4 of each. */
+function energySplit(deck: string[]): Map<PlanetId, number> {
+  const planets = planetsOf(deck);
+  if (planets.length < 2) { return new Map(planets.map((planet) => [planet, PLANET_PILE])); }
+  // one more for each, so a deck with little Power stays near half and half
+  const [a, b] = planets.map((planet) => deck.reduce((sum, id) => sum + (CARDS[id].recycle?.[planet] ?? 0), 2));
+  const first = Math.max(4, Math.min(PLANET_PILE - 4, Math.round((PLANET_PILE * a) / (a + b))));
+  return new Map([[planets[0], first], [planets[1], PLANET_PILE - first]]);
+}
+
+/** The energy deck someone chose, made to go with this deck: only its colors, both of them, only cards they own, and filled up with the café's. */
+export function fitEnergy(chosen: string[], deck: string[], owned: Record<string, number>): string[] {
+  const split = energySplit(deck);
+  const used: Record<string, number> = {};
+  let energy = chosen.filter((id) => isCard(id) && isEnergy(CARDS[id]) && split.has(CARDS[id].planet)
+    && (isLent(CARDS[id]) || (used[id] = (used[id] ?? 0) + 1) <= (owned[id] ?? 0))).slice(0, PLANET_PILE);
+  const count = (planet: PlanetId) => energy.filter((id) => CARDS[id].planet === planet).length;
+  // a color is new in the deck: make room for it
+  if ([...split.keys()].some((planet) => count(planet) === 0)) {
+    energy = [...split].flatMap(([planet, most]) => energy.filter((id) => CARDS[id].planet === planet).sort((a, b) => cheapFirst(CARDS[b], CARDS[a])).slice(0, most));
+  }
+  while (split.size > 0 && energy.length < PLANET_PILE) {
+    const [[planet]] = [...split].sort((a, b) => b[1] - count(b[0]) - (a[1] - count(a[0])));
+    energy.push(energyOf(planet).find(isLent).id);
+  }
+  return energy;
+}
+
+/** The energy deck that suits a deck best, with the rarest cards someone owns. */
+export const autoEnergy = (deck: string[], owned: Record<string, number>): string[] =>
+  [...energySplit(deck)].flatMap(([planet, most]) => energyOf(planet).sort((a, b) => cheapFirst(b, a))
+    .flatMap((card) => Array<string>(isLent(card) ? PLANET_PILE : Math.min(PLANET_PILE, owned[card.id] ?? 0)).fill(card.id)).slice(0, most));
+
+/**
+ * Puts one more or one less of an energy card into an energy deck. It always stays full: another card makes room,
+ * the plainest one of the same color if there is a plainer one. Returns why not, in words, when it can't.
+ */
+export function changeEnergy(energy: string[], id: string, by: 1 | -1, deck: string[], owned: Record<string, number>): string[] | string {
+  const card = CARDS[id], planets = planetsOf(deck);
+  const color = (other: string) => CARDS[other].planet;
+  if (!planets.includes(card.planet)) { return planets.length ? `Your deck has no ${PLANETS[card.planet].name} cards` : "Build your deck first"; }
+  const sorted = [...energy].sort((a, b) => cheapFirst(CARDS[a], CARDS[b]));
+  const elsewhere = planets.find((planet) => planet !== card.planet);
+  if (by > 0) {
+    if (!isLent(card) && copiesIn(energy, id) >= (owned[id] ?? 0)) { return owned[id] ? "You don't have more of it" : "You don't have this card yet"; }
+    const out = sorted.find((other) => color(other) === card.planet && cheapFirst(CARDS[other], card) < 0)
+      ?? (energy.filter((other) => color(other) === elsewhere).length > 1 ? sorted.find((other) => color(other) === elsewhere) : undefined);
+    if (!out) { return elsewhere ? `Your deck needs ${PLANETS[elsewhere].name} energy too` : "All of them are as rare already"; }
+    return energy.with(energy.indexOf(out), id);
+  }
+  if (!energy.includes(id)) { return "It isn't in there"; }
+  if (isLent(card) && !elsewhere) { return `An energy deck has ${PLANET_PILE} cards`; }
+  if (isLent(card) && energy.filter((other) => color(other) === card.planet).length === 1) { return `Your deck needs ${PLANETS[card.planet].name} energy too`; }
+  return energy.with(energy.indexOf(id), energyOf(isLent(card) ? elsewhere : card.planet).find(isLent).id);
+}
+
+/** How many cards up to each cost, Power included, make a deck that has something to play every turn, and how many of all may be Tricks or Gear. */
+const CURVE: [cost: number, count: number][] = [[2, 4], [4, 7], [6, 5], [8, 5], [Infinity, 4]];
+const SUPPORT = 6;
 
 /** The first cards of a list that make a full deck with a good curve. */
 function pickDeck(ids: string[]): string[] {
-  const room = { ...CURVE };
+  const room = CURVE.map(([, count]) => count);
   let support = SUPPORT;
   const deck: string[] = [], rest: string[] = [];
   for (const id of ids) {
-    const { type } = CARDS[id], cost = Math.min(6, totalCost(CARDS[id]));
-    if (room[cost] > 0 && (type === "monster" || support > 0)) {
+    const { type } = CARDS[id], size = CURVE.findIndex(([cost]) => totalCost(CARDS[id]) <= cost);
+    if (room[size] > 0 && (type === "monster" || support > 0)) {
       deck.push(id);
-      room[cost]--;
+      room[size]--;
       if (type !== "monster") { support--; }
     } else {
       rest.push(id);
@@ -140,9 +211,9 @@ function pickDeck(ids: string[]): string[] {
   return [...deck, ...rest].slice(0, DECK_MAX);
 }
 
-/** A full deck of any cards of two planets but the café's own monsters, for bots and balance runs. Super rares are only for who finds them. */
-export function buildDeck(planets: PlanetId[], random: () => number): string[] {
-  const pool = all.filter((card) => !isHouse(card) && card.rarity !== "super" && (!card.planet || planets.includes(card.planet))).flatMap((card) => [card.id, card.id]);
+/** A full deck of any cards of two planets, for bots and balance runs. The café's own monsters are only in it with "house". Super rares are only for who finds them. */
+export function buildDeck(planets: PlanetId[], random: () => number, house = false): string[] {
+  const pool = all.filter((card) => (house || !isHouse(card)) && !isEnergy(card) && card.rarity !== "super" && (!card.planet || planets.includes(card.planet))).flatMap((card) => [card.id, card.id]);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -154,7 +225,7 @@ const RARITIES: Rarity[] = ["super", "rare", "uncommon", "common"];
 
 /** A good deck of two planets from the cards someone owns, the rarest first, filled up with café monsters where it's short. */
 export function autoDeck(owned: Record<string, number>, planets: PlanetId[]): string[] {
-  const usable = all.filter((card) => !card.planet || planets.includes(card.planet)).sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity) || a.cost - b.cost);
+  const usable = all.filter((card) => !isEnergy(card) && (!card.planet || planets.includes(card.planet))).sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity) || a.cost - b.cost);
   const have = (card: Card) => Math.min(COPIES, owned[card.id] ?? 0);
   const own = usable.filter((card) => !isHouse(card) && have(card) > 0);
   const [monsters, support] = [own.filter((card) => card.type === "monster"), own.filter((card) => card.type !== "monster")];
@@ -175,15 +246,18 @@ export interface Booster { id: string; planet: PlanetId; pulls: Pull[]; }
 
 /** What a planet's booster can hold. The café's rare and super rare are in all of them. */
 export const boosterPool = (planet: PlanetId, rarity: Rarity) =>
-  all.filter((card) => card.rarity === rarity && (card.planet === planet || (!card.planet && !isHouse(card))));
+  all.filter((card) => card.rarity === rarity && !isEnergy(card) && (card.planet === planet || (!card.planet && !isHouse(card))));
 
 /** Opens a booster: adds its cards to the profile, rarest last. Any card of the planet can come up again, but missing ones are likelier. */
 export function openBooster(planet: PlanetId, profile: Pick<Profile, "cards" | "copies">, random: () => number): Pull[] {
-  const weight = (card: Card) => ((profile.cards[card.id] ?? 0) < COPIES ? MISSING_WEIGHT : 1);
+  const weight = (card: Card) => ((profile.cards[card.id] ?? 0) < COPIES ? MISSING_WEIGHT : 1) * (isEnergy(card) ? ENERGY_WEIGHT : 1);
+  let charged = false;
   return BOOSTER.map((slot) => {
-    const pool = boosterPool(planet, slot === "rare" && random() < SUPER_CHANCE ? "super" : slot);
+    const rarity = slot === "rare" && random() < SUPER_CHANCE ? "super" : slot;
+    const pool = [...(charged ? [] : energyOf(planet).filter((card) => card.rarity === rarity)), ...boosterPool(planet, rarity)];
     let roll = random() * pool.reduce((sum, card) => sum + weight(card), 0);
     const { id } = pool.find((card) => (roll -= weight(card)) < 0) ?? pool.at(-1);
+    charged ||= isEnergy(CARDS[id]);
     const copy = newCopy(random);
     addCopy(profile, id, copy);
     return { card: id, copy };
