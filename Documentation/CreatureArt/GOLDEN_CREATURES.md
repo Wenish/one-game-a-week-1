@@ -6,8 +6,8 @@ The measure for all others. Put new ones beside them: `view=showcase&ids=vitrix-
 |---|---|---|---|
 | Id | `vitrix-m4` | `cindra-g` | `vitrix-heron` |
 | Stands for | Clear, floating, glowing | Hard, made, many materials | Living, feathered, long lines |
-| Points / triangles | 3,855 / 4,974 | 5,437 / 6,635 | 4,672 / 5,138 |
-| File | 86 KB | 100 KB | 107 KB |
+| Points / triangles | 3,709 / 4,868 | 4,804 / 5,775 | 4,858 / 5,156 |
+| File | 84 KB | 90 KB | 107 KB |
 | Moves | Arms trail, ribbon and gem turn, crystals hover | Steam and fist | Wings, tail and neck |
 
 ![Storm Jelly from all sides](images/review-storm-jelly.webp)
@@ -26,7 +26,7 @@ Top row: front, three quarters, side, back. Bottom row: from the match camera, c
 
 ## Where they still differ from the sheet
 
-- **Jelly:** the sheet's is truly see-through, with arms showing behind arms. Ours fakes depth with light at the rim, because real transparency would cost sorting and shadows. Its brows are stronger than on the sheet, to keep it fierce.
-- **Kettle:** the steam is solid, not misty. The eye has an iron hood the sheet doesn't have, for the same reason. The sheet's stone stand is smaller here.
-- **Heron:** its head is bigger and its neck shorter than on the sheet, because the match camera looks down on it. The feathers are smaller and more regular.
-- **All:** the sheet is painted, with a line of light exactly where the artist wanted it. Ours come from rules and are less deliberate.
+- **Jelly:** the sheet's is truly see-through, with arms showing behind arms. Ours fakes depth with light at the rim, because real transparency would cost sorting and shadows. Its bell has fewer patches of light.
+- **Kettle:** the steam is solid, not misty. The sheet's stone stand is smaller here. Light patches on the claws have ragged borders.
+- **Heron:** its head is bigger and its neck shorter than on the sheet, because the match camera looks down on it. Its wings are grayer.
+- **All:** the sheet is painted by hand, with a line of light exactly where the artist wanted it. Ours come from rules, and from a few strokes placed in the roster file.

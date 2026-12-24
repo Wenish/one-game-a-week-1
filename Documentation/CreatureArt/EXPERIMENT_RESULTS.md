@@ -47,3 +47,17 @@ Plates, turned metal and crystals are made the same way in A and B. The differen
 One thing we took from the version without paint: its feathers had cleaner colors. Plates now get only 40% of the painted light.
 
 **No skeletons.** Every point stores how much it follows and how, and the shader moves it. Shadows follow too. That was enough for trailing arms, wings, a turning ring and hovering stones, and it costs one draw call.
+
+## Second round: chiselled and painted
+
+The first golden creatures were turned down: too round, not painterly enough, and with brows and hoods the sheet doesn't have. What changed:
+
+| Tried | Result |
+|---|---|
+| Brush strokes over round forms | Mottled, like watercolor. The strokes had no planes to describe |
+| Fused forms cut into planes (`chisel`), each painted by itself | Reads as an illustration at once. Kept |
+| The jelly's bell cut the same way | Dents and a smeared brim. It stays smooth, as on the sheet |
+| Pale base colors | Washed out. Darker, purer colors and a varnish came much closer |
+| Small regular feathers | Scales. Broad ones, two or three side by side, read as a wing |
+
+12 new monsters ran at 223 and 222 frames per second, 12 old ones at 209 and 205 (same call, M4). Building all three takes about 20 seconds.

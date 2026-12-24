@@ -466,11 +466,11 @@ Asked for by wenish:
 
 ## Art direction
 
-**Style:** Neon Cosmic Fantasy: a painted world in deep space, with dark carved stone, wild creatures and neon that is always a light source. Smooth, never low-poly. `Documentation/ArtDirection/` says how all of it is made; start with its README before making or changing art.
+**Style:** Neon Cosmic Fantasy: a painted world in deep space, with dark carved stone, wild creatures and neon that is always a light source. Creatures are cut into broad flat planes with crisp edges and look painted; the mesh itself never shows. `Documentation/ArtDirection/` says how all of it is made; start with its README before making or changing art.
 
 **Palette:** two thirds dark: void `#11111F`, deep space `#211B35`, plum `#392444`; a quarter in between: nebula `#71365E` and the creatures; a tenth neon: pink `#FF4FAD`, cyan `#40E5D0`, violet `#A66BFF`, amber `#FFB45E`. Text `#F6EFFF`, in Alegreya Sans. Planets: `#FF5A3C`, `#4DA3FF`, `#5FD068`, `#9B6BFF`.
 
-**Shape and scale:** Table 4 × 2.6 units, moons 0.6 wide, cards 0.36 × 0.5. Monsters stand 0.3 to 0.6 tall by cost, each with one clear silhouette. They're fierce, not cute (asked for by wenish): claws, horns and hoods, and narrow eyes of light. Power floats above them in large digits.
+**Shape and scale:** Table 4 × 2.6 units, moons 0.6 wide, cards 0.36 × 0.5. Monsters stand 0.3 to 0.6 tall by cost, each with one clear silhouette. They're fierce, not cute (asked for by wenish): claws, horns, weight and posture. Their faces follow the concept sheet: no brows, lids or hoods added to look angry. Power floats above them in large digits.
 
 **Café floor:** guests stand about 1 unit tall, with big heads, hoodies and one clear hat. 40° down, following your guest, with a teal ring under it. What you can use gets a lamp-colored ring.
 

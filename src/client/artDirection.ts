@@ -242,8 +242,11 @@ export const sculpted = () => sculptureMaterial ??= new Material3D({ baseColor: 
  */
 const LIVELY = matchMedia("(prefers-reduced-motion: reduce)").matches ? "0.2" : "1.0";
 export const creatureMotion: ShaderBit = {
-  name: "cosmicMotion", level: "shape", attributes: { aColor: "float32x4" },
+  name: "cosmicMotion", level: "shape", attributes: { aColor: "float32x4", aColor1: "float32x4" },
   gl: { vertex: { beforeTransform: `{
+    // the ink around a creature is a second skin, a little bigger and turned inside out (see creatures.ts)
+    bool ink = aColor1.w > 1.5 / 255.0 && aColor1.w < 2.5 / 255.0;
+    if (ink) { position.xyz += normalize(normal) * 0.0085; }
     float follow = aColor.x * ${LIVELY}, beat = aColor.y * 6.2832 + uTime * 1.5 + modelMatrix[3].x * 3.0;
     if (aColor.z < 0.25) {
       position.xyz += vec3(sin(beat - aColor.x * 2.6) * 0.10, sin(beat * 1.3 - aColor.x * 2.0) * 0.022, cos(beat * 0.8 - aColor.x * 2.2) * 0.075) * follow;
@@ -254,47 +257,37 @@ export const creatureMotion: ShaderBit = {
   }` } },
 };
 /**
- * For creatures: light, shadow and worn edges are already painted into `paint`. `detail` has the direction of the surface in red and
- * green, and in blue how much it glows. `aColor1` is roughness, metal, rim and how clear it is, `aColor.w` how open to the light.
+ * For creatures: `paint` is a finished painting, with its light, ink and edges, so the lamps only tint it a little. `detail` is how much
+ * it glows. `aColor1` is roughness, metal, rim and how clear it is, `aColor.w` how open to the light.
  */
 const creatureBit: ShaderBit = {
   name: "cosmicCreature",
   attributes: { aColor: "float32x4", aColor1: "float32x4" },
   textures: ["paint", "detail"],
-  interStage: { vPlace: "vec3<f32>", vFinish: "vec4<f32>", vOpen: "f32", vUV: "vec2<f32>" },
+  interStage: { vPlace: "vec3<f32>", vFinish: "vec4<f32>", vOpen: "f32", vInk: "f32" },
   gl: {
     header: HEADER,
-    vertex: { beforeTransform: "vPlace = position.xyz; vFinish = aColor1; vOpen = aColor.w;" },
+    vertex: { beforeTransform: "vPlace = position.xyz; vFinish = aColor1; vOpen = aColor.w; vInk = aColor1.w > 1.5 / 255.0 && aColor1.w < 2.5 / 255.0 ? 1.0 : 0.0;" },
     fragment: {
       material: `{
-        vec4 paint = samplePaint(paintUV), detail = sampleDetail(detailUV);
-        vec2 bend = (detail.xy * 2.0 - 1.0) * 1.1;
-        vec3 px = dFdx(vPosition), py = dFdy(vPosition); vec2 ux = dFdx(vUV), uy = dFdy(vUV);
-        vec3 a = cross(py, normal), b = cross(normal, px), T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y;
-        float size = max(dot(T, T), dot(B, B));
-        if (size > 0.0) { normal = normalize((T * bend.x + B * bend.y) * inversesqrt(size) + normal * sqrt(max(0.05, 1.0 - dot(bend, bend)))); }
-        vec3 tint = pow(max(paint.rgb, 0.0), vec3(2.2));
-        float glow = smoothstep(0.06, 1.0, detail.b);
-        // the painting is half the light: that's why it looks painted under any lamp
-        albedo = tint * (1.0 - glow * 0.85) * 0.26;
-        roughness = clamp(vFinish.x, 0.05, 1.0);
-        metallic = vFinish.y * 0.6;
+        vec3 tint = pow(max(samplePaint(paintUV).rgb, 0.0), vec3(2.2));
+        float glow = smoothstep(0.06, 1.0, sampleDetail(detailUV).b);
+        albedo = tint * (1.0 - glow) * 0.12;
+        roughness = 0.95; metallic = 0.0;
         occlusion = mix(0.45, 1.0, vOpen);
-        emissive = tint * (glow * 2.0 + 0.60 * mix(0.6, 1.0, vOpen));
+        emissive = tint * (0.86 + glow * 1.1);
       }`,
       lobePostLighting: `{
         float clear = vFinish.w, facing = clamp(dot(normal, viewDir), 0.0, 1.0), glow = smoothstep(0.06, 1.0, sampleDetail(detailUV).b);
+        vec3 tint = pow(max(samplePaint(paintUV).rgb, 0.0), vec3(2.2));
         // clear flesh is deep where you look into it, and bright where it curves away
-        float cloud = brushNoise(vPlace * 5.0 + viewDir * 0.8 + vec3(0.0, uTime * 0.12, 0.0));
-        finalColor *= mix(1.0, 0.62 + 0.85 * pow(1.0 - facing, 1.4) + 0.35 * smoothstep(0.35, 0.8, cloud), clear * (1.0 - glow));
-        finalColor += (albedo * 2.2 + vec3(0.14, 0.18, 0.40)) * clear * pow(1.0 - facing, 2.4) * 1.1;
-        // the thin line of light that every form on the concept sheet has around it
-        finalColor += (albedo * 2.6 + vec3(0.30, 0.16, 0.42)) * smoothstep(0.58, 0.86, 1.0 - facing) * vFinish.z * mix(0.25, 1.0, vOpen) * 0.55 * (1.0 - glow);
-        finalColor += mirrored(normal, viewDir, albedo) * vFinish.y * vOpen * 0.35;
-        finalColor += edgeLight(normal, viewDir, albedo, vFinish.z * vOpen * 0.8) * (1.0 - glow);
-        // richer darks: the lamps of the match are strong and pale
-        vec3 rich = max(mix(vec3(dot(finalColor, vec3(0.3, 0.55, 0.15))), finalColor, 1.12), 0.0);
-        finalColor = mix(pow(rich, vec3(1.22)) * 1.12, finalColor, glow);
+        finalColor *= mix(1.0, 0.66 + 1.1 * pow(1.0 - facing, 1.8), clear * (1.0 - glow));
+        // the thin line of light around each form, drawn by hand: it swells, breaks off, and is warm on one side
+        float hand = brushNoise(vPlace * 7.0), line = smoothstep(0.50 + hand * 0.18, 0.58 + hand * 0.18, 1.0 - facing);
+        vec3 light = mix(vec3(0.42, 0.18, 0.66), vec3(0.95, 0.62, 0.62), smoothstep(-0.3, 0.6, normal.x));
+        light = mix(light, vec3(0.35, 0.75, 1.15), clear);
+        finalColor = mix(finalColor, tint * 0.8 + light * 0.62, line * vFinish.z * mix(0.35, 0.95, vOpen) * (1.0 - glow));
+        finalColor = mix(finalColor, vec3(0.012, 0.004, 0.022), vInk);
       }`,
     },
   },

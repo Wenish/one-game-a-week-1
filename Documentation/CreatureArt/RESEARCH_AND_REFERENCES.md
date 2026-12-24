@@ -21,6 +21,8 @@ How other artists reach a painted look in 3D, and what we took from it. Each fin
 
 **What we took:** light, shadow, wear and gaps belong into the texture. They come from baked occlusion and curvature, laid on in strokes. The lamps of the game only add to that. We don't use black lines: the sheet has thin *light* lines instead.
 
+**The recipe we follow.** Wenish sent [CG Geek: Arcane style rendering in Blender](https://www.youtube.com/watch?v=EWHCjienXJ0) and its transcript (read in full; the video itself wasn't watched). Low-poly rocks with sharp edges, then Ucupaint layers: edge detect, cracks masked by edges and noise, occlusion with a hard blue step, strokes at 20% strength, dark contact lines, thin cream highlights. How each became a rule is in [3D_ASSET_PIPELINE.md](3D_ASSET_PIPELINE.md). None of the video's files, brushes or textures are used.
+
 ## What the concept sheet does
 
 All of this is **seen**.

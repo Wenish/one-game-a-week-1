@@ -9,7 +9,7 @@ import bpy
 import numpy as np
 from mathutils import Vector, bvhtree, kdtree
 from .materials import PRESETS
-from .shape import Mesh, join, ramp, rgb, unit, vec
+from .shape import Mesh, join, ramp, rgb, spline, unit, vec
 
 def to_object(m, name="piece"):
     me = bpy.data.meshes.new(name); me.vertices.add(len(m.v)); me.vertices.foreach_set("co", m.v.astype(np.float32).ravel()); me.loops.add(len(m.f) * 3); me.loops.foreach_set("vertex_index", m.f.astype(np.int32).ravel()); me.polygons.add(len(m.f)); me.polygons.foreach_set("loop_start", np.arange(len(m.f), dtype=np.int32) * 3); me.update(); me.validate()
@@ -48,13 +48,13 @@ def area(m): t = m.v[m.f]; return np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:
 
 class Creature:
     def __init__(self, id, seed=0, budget=7000, way="fuse"):
-        self.id, self.budget, self.way, self.pieces, self.rng = id, budget, way, [], np.random.default_rng(seed)
+        self.id, self.budget, self.way, self.pieces, self.rng = id, budget, way, [], np.random.default_rng(seed); self.marks = []; self.slant = 1.0  # how far the painted light comes from its left; 0 for creatures that are seen from the side
 
     # --- making pieces ---
-    def fuse(self, name, *parts, mat="hide", voxel=0.0085, melt=6, plane=0.5, cell=0.085, dents=(), sharpen=0.0, **more):
+    def fuse(self, name, *parts, mat="hide", voxel=0.0085, melt=6, chisel=0.09, cut=1.0, lean=1.0, dents=(), **more):
         """
-        Overlapping forms become one skin. `melt` softens the creases between them, `plane` flattens it into broad planes about
-        `cell` wide, `dents` are (point, radius, depth): pushed in where depth is above 0, pulled out where it's below.
+        Overlapping forms become one skin. `melt` softens the creases between them, `chisel` then cuts it into flat
+        planes about that wide (`cut` below 1 leaves it rounder, 0 smooth; a higher `lean` lets planes follow the form in long strips), `dents` are (point, radius, depth): pushed in where depth is above 0, pulled out where it's below.
         """
         parts = [m for g in parts for m in (g if isinstance(g, (list, tuple)) else [g])]; parts = [m.outward() for m in parts]; source = join(*parts)
         if self.way == "cage": v, f = self._cage(parts)
@@ -66,10 +66,10 @@ class Creature:
             n = m.normals(); pull = web.mean(m.v) - m.v; hollow = np.clip((pull * n).sum(1) / voxel * 6, 0, 1)[:, None]; m.v = m.v + pull * (0.12 + 0.55 * hollow)
         for at, r, deep in dents:
             d = np.linalg.norm((m.v - vec(at)) / np.maximum(vec([r] * 3 if np.isscalar(r) else r), 1e-6), axis=1); k = np.clip(1 - d * d, 0, 1) ** 2; n = m.normals(); m.v = m.v - n * (k * deep)[:, None]
-        if plane: self._plane(m, web, cell, plane)
+        if cut: self._chisel(m, chisel, cut, lean)
         m.color = web.mean(m.color) * 0.5 + m.color * 0.5; return self._keep(name, [m], mat, **more)
 
-    def add(self, name, *parts, mat="hide", hard=False, bevel=0.007, fine=0.03, plane=0.0, cell=0.07, **more):
+    def add(self, name, *parts, mat="hide", hard=False, bevel=0.007, fine=0.03, chisel=0.0, **more):
         """Forms that keep to themselves: plates, metal, gems. `hard` cuts a small bevel into every edge."""
         parts = [m for g in parts for m in (g if isinstance(g, (list, tuple)) else [g])]; parts = [m.outward() for m in parts]; done = []
         for m in parts:
@@ -79,9 +79,18 @@ class Creature:
             if hard:
                 v, f = with_modifier(weld(m), "BEVEL", width=bevel, segments=2, limit_method="ANGLE", angle_limit=math.radians(24)); c, u, e = carry(m, v); m = weld(Mesh(v, f, c, u, e))
             m = weld(self._finer(m, 0.014 if hard else fine))
-            if plane: self._plane(m, Web(m.f, len(m.v)), cell, plane)
-            m.light = light; done.append(m)
+            m.light = light
+            if chisel: m = weld(self._finer(m, 0.012)); self._chisel(m, chisel)
+            done.append(m)
         return self._keep(name, done, mat, **more)
+
+    def mark(self, names, path, wide, color, strength=0.9, taper=(0.15, 0.1)):
+        """
+        One deliberate stroke of the brush, where an artist would put it: shine that runs down a glaze, a plane of light on a neck. `path` runs
+        near the surface and is laid onto it, `wide` is half its width, `taper` how wide it still is at its start and end, `names` the pieces it may touch.
+        """
+        q = spline(path, 28); u = np.linspace(0, 1, 28); w = wide * np.clip(np.minimum(taper[0] + (1 - taper[0]) * np.sqrt(u / 0.35), taper[1] + (1 - taper[1]) * np.sqrt((1 - u) / 0.45)), 0, 1)
+        self.marks.append(dict(names=[names] if isinstance(names, str) else list(names), path=np.column_stack([q[:, :3], w]), color=rgb(color), strength=strength))
 
     def _keep(self, name, meshes, mat, detail=1.0, glow=None, follow=None, mode="sway", phase=0.0, finish=None, bright=1.0, fall=1.0, ground=True):
         """`follow` is (root, reach, amount): how far a point lags behind, growing with distance from the root. Or a function of points."""
@@ -125,20 +134,27 @@ class Creature:
             m = Mesh(mid(m.v), np.array(out), mid(m.color), mid(m.u), mid(m.edge))
         return m
 
-    def _plane(self, m, web, cell, strength):
-        """Flattens the form into broad planes with soft borders, as a sculptor's flat brush does. Thin parts are left alone."""
-        n = m.normals()
-        for _ in range(4): n = unit(web.mean(n) + n)
-        count = max(6, int(area(m) / cell ** 2 * 1.1)); rng = np.random.default_rng(len(m.v)); pick = rng.permutation(len(m.v)); seeds = []; t = kdtree.KDTree(count * 2 + 8)
-        grid = {}; r = cell * 0.8
-        for i in pick:
-            p = m.v[i]; k = tuple((p // r).astype(int))
-            if any(np.linalg.norm(m.v[j] - p) < r and n[j] @ n[i] > 0.3 for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) for j in grid.get((k[0] + a, k[1] + b, k[2] + c), ())): continue
-            grid.setdefault(k, []).append(i); seeds.append(i)
-        t = kdtree.KDTree(len(seeds))
-        for j, i in enumerate(seeds): t.insert(m.v[i], j)
-        t.balance(); seeds = np.array(seeds); near = min(4, len(seeds)); hits = [t.find_n(p, near) for p in m.v]; idx = np.array([[h[1] for h in x] for x in hits]); d = np.array([[h[2] for h in x] for x in hits]); s = seeds[idx]; w = np.exp(-(d - d[:, :1]) / (cell * 0.10)) * np.clip((n[s] * n[:, None]).sum(-1) * 2 - 0.4, 0, 1); off = ((m.v[s] - m.v[:, None]) * n[s]).sum(-1); off = np.clip(off, -cell * 0.28, cell * 0.28); move = (w[..., None] * off[..., None] * n[s]).sum(1) / np.maximum(w.sum(1), 1e-6)[:, None]
-        m.v = m.v + move * strength; m.v = m.v + (web.mean(m.v) - m.v) * 0.45
+    def _chisel(self, m, size, strength=1.0, lean=1.0):
+        """
+        Cuts a form into flat planes about `size` wide with crisp edges between them, as one would block out stone. Points are gathered into
+        patches that look the same way; each patch gets its best plane; points on a border move to where the planes meet.
+        """
+        web = Web(m.f, len(m.v)); n = m.normals()
+        for _ in range(3): n = unit(web.mean(n) + n)
+        count = max(8, int(area(m) / size ** 2 * 1.15)); rng = np.random.default_rng(len(m.v)); x = np.column_stack([m.v / size, n * lean]); pick = [int(rng.integers(len(x)))]; near = ((x - x[pick[0]]) ** 2).sum(1)
+        for _ in range(count - 1): i = int(near.argmax()); pick.append(i); near = np.minimum(near, ((x - x[i]) ** 2).sum(1))
+        c = x[pick]
+        for _ in range(9):
+            label = np.concatenate([((part[:, None] - c[None]) ** 2).sum(-1).argmin(1) for part in np.array_split(x, max(1, len(x) * count // 4_000_000))]); size_ = np.maximum(np.bincount(label, minlength=count), 1); c = np.stack([np.bincount(label, x[:, i], count) for i in range(6)], -1) / size_[:, None]; c[:, 3:] = unit(c[:, 3:]) * lean
+        # borders without teeth: a point goes with most of its neighbors
+        for _ in range(4):
+            votes = np.zeros((len(x), 3)); same = np.bincount(web.a, label[web.b] == label[web.a], len(x)) / web.k; loose = np.flatnonzero(same < 0.5); by = {}
+            for a, b in zip(web.a, web.b):
+                if same[a] < 0.5: by.setdefault(a, []).append(label[b])
+            for a in loose: v, k = np.unique(by[a], return_counts=True); label[a] = v[k.argmax()]
+        middle = c[:, :3] * size; plane = unit(np.stack([np.bincount(label, n[:, i], count) for i in range(3)], -1)); used = np.unique(label); middle = np.stack([np.bincount(label, m.v[:, i], count) for i in range(3)], -1) / np.maximum(np.bincount(label, minlength=count), 1)[:, None]
+        N = plane[label]; d = (N * middle[label]).sum(1); outer = np.einsum("ni,nj->nij", N, N).reshape(-1, 9); A = web.mean(outer).reshape(-1, 3, 3) * web.k[:, None, None] + outer.reshape(-1, 3, 3) * 2; b = web.mean(N * d[:, None]) * web.k[:, None] + N * d[:, None] * 2; e = 0.06 * (web.k + 2)
+        v = np.linalg.solve(A + np.eye(3) * e[:, None, None], (b + m.v * e[:, None])[..., None])[..., 0]; go = v - m.v; far = np.linalg.norm(go, axis=1, keepdims=True); go *= np.minimum(1, size * 0.35 / np.maximum(far, 1e-9)); m.v = m.v + go * strength; m.light = None
 
     # --- finishing ---
     def finish(self, path):
@@ -155,8 +171,10 @@ class Creature:
         ao = self._open(high); count = len(pieces); get = lambda key, base=0.0: np.array([p["finish"].get(key, PRESETS[p["mat"]].get(key, base)) for p in pieces], float); glow = np.zeros(len(high.v))
         for k, p in enumerate(pieces):
             s = piece == k; g = p["glow"] if p["glow"] is not None else PRESETS[p["mat"]].get("glow", 0.0); glow[s] = g if np.isscalar(g) else np.interp(high.u[s], [a for a, _ in g], [b for _, b in g])
-        keys = ("rough", "metal", "rim", "clear", "light", "cells", "crisp", "edge", "cavity", "gloss", "tight"); shade, lit = (np.array([rgb(p["finish"].get(x, PRESETS[p["mat"]][x])) for p in pieces]) for x in ("shade", "lit"))
-        np.savez(path, v=high.v.astype(np.float32), f=high.f.astype(np.int32), n=normals.astype(np.float32), color=np.clip(high.color, 0, 1).astype(np.float32), u=high.u.astype(np.float32), rim_line=high.edge.astype(np.float32), glow=glow.astype(np.float32), ao=ao, piece=piece.astype(np.int16), part=part.astype(np.int16), bright=np.array([p["bright"] for p in pieces]), ground=np.array([p["ground"] for p in pieces]), eye=np.array([p["mat"] == "eye" for p in pieces]), names=np.array([p["name"] for p in pieces]), mats=np.array([p["mat"] for p in pieces]), shade=shade, lit=lit, **{f"p_{k}": get(k) for k in keys},
+        keys = ("rough", "metal", "rim", "clear", "light", "cells", "crack", "edge", "cavity", "gloss", "tight", "line", "loose"); shade, lit = (np.array([rgb(p["finish"].get(x, PRESETS[p["mat"]][x])) for p in pieces]) for x in ("shade", "lit"))
+        for m in self.marks: assert all(any(p["name"] == n for p in pieces) for n in m["names"]), m["names"]
+        marks = dict(mark_path=np.array([m["path"] for m in self.marks]).reshape(-1, 28, 4), mark_color=np.array([[*m["color"], m["strength"]] for m in self.marks]).reshape(-1, 4), mark_on=np.array([[p["name"] in m["names"] for p in pieces] for m in self.marks]).reshape(-1, count))
+        np.savez(path, **marks, slant=self.slant, v=high.v.astype(np.float32), f=high.f.astype(np.int32), n=normals.astype(np.float32), color=np.clip(high.color, 0, 1).astype(np.float32), u=high.u.astype(np.float32), rim_line=high.edge.astype(np.float32), glow=glow.astype(np.float32), ao=ao, piece=piece.astype(np.int16), part=part.astype(np.int16), bright=np.array([p["bright"] for p in pieces]), ground=np.array([p["ground"] for p in pieces]), eye=np.array([p["mat"] == "eye" for p in pieces]), names=np.array([p["name"] for p in pieces]), mats=np.array([p["mat"] for p in pieces]), shade=shade, lit=lit, **{f"p_{k}": get(k) for k in keys},
             lv=lv.astype(np.float32), lf=lf.astype(np.int32), lpart=lpart.astype(np.int16), lpiece=lpiece.astype(np.int16), motion=np.stack([follow, phase, mode], -1).astype(np.float32))
         print(f"SCULPTED {self.id}: {count} pieces, {len(high.f)} faces, light {len(lf)}", flush=True); each = np.bincount(lpiece[lf[:, 0]], minlength=count); print(f"NOTE {self.id}: most of it in " + ", ".join(f"{pieces[k]['name']} {each[k]}" for k in np.argsort(-each)[:9]), flush=True)
 

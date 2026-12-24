@@ -16,9 +16,14 @@ function unpack(source: Scene3DSource): Creature {
   const { position = [0, 0, 0], scale = [1, 1, 1] } = source._descriptor.nodes.find(({ geometry }) => geometry !== undefined), [[packed]] = source.geometries;
   const positions = getAttributeData(packed, "aPosition", 3).map((v, i) => v * scale[0] + position[i % 3]);
   const bytes = (name: string) => Uint8Array.from(getAttributeData(packed, name, 4), (v) => Math.round(v * 255));
+  const normals = getAttributeData(packed, "aNormal", 3), uvs = getAttributeData(packed, "aUV", 2).map((v) => v / 2048), colors = bytes("aColor"), finish = bytes("aColor1"), indices = packed.indexBuffer.data as Uint16Array;
+  // the ink around it: the same skin again, inside out, which the shader makes a little bigger. Only clear and glowing things go without.
+  const count = positions.length / 3, inked: number[] = [], twice = <T extends Float32Array | Uint8Array>(a: T): T => { const b = new (a.constructor as any)(a.length * 2); b.set(a); b.set(a, a.length); return b; };
+  for (let i = 0; i < indices.length; i += 3) { if (finish[indices[i] * 4 + 3] < 40) { inked.push(indices[i] + count, indices[i + 2] + count, indices[i + 1] + count); } }
+  const finishes = twice(finish);
+  for (let i = 0; i < count; i++) { finishes[i * 4 + 3] = finish[i * 4 + 3] < 40 ? 0 : finish[i * 4 + 3]; finishes[(count + i) * 4 + 3] = 2; }
   const geometry = new Geometry3D({
-    positions, normals: getAttributeData(packed, "aNormal", 3), uvs: getAttributeData(packed, "aUV", 2).map((v) => v / 2048), colors: bytes("aColor"), colors1: bytes("aColor1"),
-    indices: (packed.indexBuffer.data as Uint16Array).slice(), extraBits: [creatureMotion],
+    positions: twice(positions as Float32Array), normals: twice(normals as Float32Array), uvs: twice(uvs as Float32Array), colors: twice(colors), colors1: finishes, indices: Uint16Array.from([...indices, ...inked]), extraBits: [creatureMotion],
   });
   const { baseColor, normal } = (source.materials[0] as any).textures as Record<string, Texture>;
   return { geometry, material: creatureSkin(baseColor, normal) };
