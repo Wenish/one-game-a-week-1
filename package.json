@@ -13,6 +13,11 @@
     "typecheck": "tsc --noEmit",
     "test": "mocha -r tsx 'test/**/*.test.ts' --exit --timeout 15000",
     "smoke": "node scripts/smoke.mjs",
+    "art:models": "tsx scripts/art/sculpt.ts",
+    "art:cards": "node scripts/art/illustrate.mjs",
+    "art:check": "tsx scripts/art/check.ts",
+    "art:look": "node scripts/art/gallery/shoot.mjs",
+    "art:states": "node scripts/art/gallery/states.mjs",
     "build": "vite build",
     "build:client": "vite build --mode client"
   },

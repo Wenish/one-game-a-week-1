@@ -458,17 +458,17 @@ Asked for by wenish:
 
 ## Art direction
 
-**Style:** Cozy neon, low-poly 3D, flat-shaded.
+**Style:** Neon Cosmic Fantasy: a painted world in deep space, with dark carved stone, soft creatures and neon that is always a light source. Smooth, never low-poly. `Documentation/ArtDirection/` says how all of it is made; start with its README before making or changing art.
 
-**Palette:** space `#0B1026`, table `#3A2A3F`, lamp `#FFB866`, neon pink `#FF5FA2`, neon teal `#3DE0D0`, text `#FFF3E0`. Planets: `#FF5A3C`, `#4DA3FF`, `#5FD068`, `#9B6BFF`.
+**Palette:** two thirds dark: void `#11111F`, deep space `#211B35`, plum `#392444`; a quarter in between: nebula `#71365E` and the creatures; a tenth neon: pink `#FF4FAD`, cyan `#40E5D0`, violet `#A66BFF`, amber `#FFB45E`. Text `#F6EFFF`, in Alegreya Sans. Planets: `#FF5A3C`, `#4DA3FF`, `#5FD068`, `#9B6BFF`.
 
 **Shape and scale:** Table 4 × 2.6 units, moons 0.6 wide, cards 0.36 × 0.5. Monsters stand 0.3 to 0.6 tall by cost, each with one clear silhouette. Power floats above them in large digits.
 
 **Café floor:** guests stand about 1 unit tall, with big heads, hoodies and one clear hat. 40° down, following your guest, with a teal ring under it. What you can use gets a lamp-colored ring.
 
-**Light and camera (match):** Warm lamp overhead, pink and teal rim lights, a window showing stars and the orbited planet. Fixed camera, 50° down, 40° field of view. The finisher swings low, freezes the winning monster in speed lines, then bursts the moon in its color.
+**Light and camera (match):** A cool lamp overhead, pink light from the left and cyan from the right on every edge. The table is a stone arena that floats among rocks and crystals, with your edge cyan and theirs pink, before a nebula and the orbited planet's bright rings. Fixed camera, 50° down, 40° field of view. The finisher swings low, freezes the winning monster in speed lines, then bursts the moon in its color.
 
-**Assets:** Everything is made in code: meshes from primitives (`src/client/models.ts`), card art from layered shapes, gradients and photos of those same models (`src/client/cardArt.ts`). Commons are framed, uncommons get metallic trim, rares are holo windows (below). Super rares have animated edge-to-edge art and fine gold lines instead of a frame. Wear and the cases of graded cards are drawn over all of them (`src/client/wear.ts`). Wear should look like it happened to real printed card (asked for by wenish), not like shapes on top: a shader frays its borders down to paper fibers, gives every scratch and fold a lit and a shadowed side, and lets scratches on rares catch the light. Coffee (asked for by wenish too) soaks in: a crooked, broken print of a cup with a puddle beside it, dark where it dried, with the picture showing through and bare paper around it stained brown.
+**Assets:** Creatures and things are lists of simple parts (`src/client/parts.ts`), which `scripts/art/sculpt.ts` melts into smooth sculptures. Every card is a painting of the same creature at home on its planet, made by `pnpm art:cards`. Only the two cards after paintings from the community are drawn stroke by stroke, so people recognize them. Commons are framed, uncommons get metallic trim, rares are holo windows (below). Super rares have animated edge-to-edge art and fine gold lines instead of a frame. Wear and the cases of graded cards are drawn over all of them (`src/client/wear.ts`). Wear should look like it happened to real printed card (asked for by wenish), not like shapes on top: a shader frays its borders down to paper fibers, gives every scratch and fold a lit and a shadowed side, and lets scratches on rares catch the light. Coffee (asked for by wenish too) soaks in: a crooked, broken print of a cup with a puddle beside it, dark where it dried, with the picture showing through and bare paper around it stained brown.
 
 **Rare cards** (asked for by wenish): each is a window into its own small world, with a shader of its own (`src/client/foil.ts`).
 - The card leans in perspective with the mouse and sways a little by itself, less for people whose system asks for less motion. Touchscreens only get the sway.

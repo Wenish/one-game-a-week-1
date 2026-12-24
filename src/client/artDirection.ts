@@ -1,0 +1,236 @@
+/**
+ * How surfaces are drawn: every solid thing in the game goes through `paint()` or `sculpted()`, which share one way
+ * of painting (brush strokes, plum shadows, and a pink and a cyan light catching edges). The numbers are in `style.ts`.
+ * The bits are GLSL only, like the rare cards' shaders in `foil.ts`: the game runs on WebGL.
+ */
+import { FlatMaterial, Material3D, type ShaderBit } from "@pixi/3d";
+import { mixColor, FINISHES, grade, type MaterialKind } from "./style.js";
+
+const HEADER = /* glsl */ `
+float brushHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float brushNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(brushHash(i), brushHash(i + vec3(1, 0, 0)), f.x), mix(brushHash(i + vec3(0, 1, 0)), brushHash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(brushHash(i + vec3(0, 0, 1)), brushHash(i + vec3(1, 0, 1)), f.x), mix(brushHash(i + vec3(0, 1, 1)), brushHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+/** Strokes of a wide brush, -1 to 1: long in one direction, with the hairs showing. */
+float brushStrokes(vec3 p) {
+  vec3 q = vec3(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6, p.z);
+  q += (brushNoise(p * 3.0) - 0.5) * 0.5;
+  float wide = brushNoise(q * vec3(5.0, 16.0, 7.0)), hairs = brushNoise(q * vec3(9.0, 52.0, 16.0));
+  return (wide * 0.7 + hairs * 0.3) * 2.0 - 1.0;
+}
+/** What the brush does to a color: dark strokes go towards plum, light ones get warmer. */
+vec3 brushed(vec3 color, float stroke, float amount) {
+  vec3 dark = mix(color, vec3(0.035, 0.018, 0.07), 0.45), light = color * vec3(1.42, 1.28, 1.3) + 0.012;
+  return mix(color, stroke < 0.0 ? dark : light, abs(stroke) * amount);
+}
+/** Pink light from the left and cyan from the right, only on edges. */
+vec3 edgeLight(vec3 normal, vec3 viewDir, vec3 color, float amount) {
+  float edge = pow(clamp(1.0 - dot(normal, viewDir), 0.0, 1.0), 3.0);
+  float side = dot(normal, normalize(cross(vec3(0, 1, 0), viewDir) + vec3(1e-4, 0, 0)));
+  vec3 light = vec3(1.0, 0.1, 0.42) * (1.0 - smoothstep(-0.75, 0.15, side)) + vec3(0.06, 0.8, 0.68) * smoothstep(-0.15, 0.75, side) + vec3(0.36, 0.16, 1.0) * 0.35 * max(normal.y, 0.0);
+  return light * edge * amount * (0.45 + color * 1.6);
+}
+/** Metal needs something to mirror: a pale sky above, a dark horizon, and a violet floor. */
+vec3 mirrored(vec3 normal, vec3 viewDir, vec3 color) {
+  float up = reflect(-viewDir, normal).y;
+  return color * (vec3(1.15, 1.05, 1.1) * smoothstep(0.25, 0.95, up) + vec3(0.42, 0.3, 0.6) * smoothstep(0.0, -0.8, up) + 0.12);
+}
+`;
+
+/** Where on the thing itself a point is, in real size, so strokes stay on what moves and don't stretch. */
+const PLACE = "vPlace = position.xyz * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));";
+
+const paintBit: ShaderBit = {
+  name: "cosmicPaint",
+  bindings: { material: { brush: "vec4<f32>" } },
+  interStage: { vPlace: "vec3<f32>" },
+  gl: {
+    header: HEADER,
+    vertex: { beforeTransform: PLACE },
+    fragment: {
+      material: `{ float stroke = brushStrokes(vPlace * 3.2); albedo = brushed(albedo, stroke, material.brush.x); roughness = clamp(roughness - stroke * 0.12 * material.brush.x, 0.05, 1.0); }`,
+      lobePostLighting: `{ finalColor += edgeLight(normal, viewDir, albedo, material.brush.y); }`,
+    },
+  },
+};
+
+/** Light isn't flat either: it runs in streaks, hotter where you look straight at it. */
+const lightBit: ShaderBit = {
+  name: "cosmicLight",
+  interStage: { vPlace: "vec3<f32>" },
+  gl: {
+    header: HEADER,
+    vertex: { beforeTransform: PLACE },
+    fragment: { material: `{ float stroke = brushStrokes(vPlace * 2.2); emissive *= 0.86 + 0.3 * stroke; }`, lobePostLighting: `{ finalColor *= 0.62 + 0.5 * pow(clamp(dot(normal, viewDir), 0.0, 1.0), 1.5); }` },
+  },
+};
+
+/** For sculptures: color, openness and finish come with each point. */
+const sculptBit: ShaderBit = {
+  name: "cosmicSculpt",
+  attributes: { aColor: "float32x4", aColor1: "float32x4" },
+  interStage: { vPlace: "vec3<f32>", vTint: "vec4<f32>", vFinish: "vec4<f32>" },
+  gl: {
+    header: HEADER,
+    vertex: { beforeTransform: "vPlace = position.xyz; vTint = aColor; vFinish = aColor1;" },
+    fragment: {
+      material: `{
+        float stroke = brushStrokes(vPlace * 1.7), soft = step(0.36, vFinish.y) * step(vFinish.x, 0.01);
+        // the brush leaves ridges that take the light, so nothing looks like plastic
+        float height = (stroke * 0.5 + brushNoise(vPlace * 11.0) + brushNoise(vPlace * 27.0) * 0.4) * soft;
+        vec3 px = dFdx(vPosition), py = dFdy(vPosition), across = cross(py, normal), along = cross(normal, px);
+        float area = dot(px, across);
+        vec3 slope = sign(area) * (dFdx(height) * across + dFdy(height) * along);
+        normal = normalize(abs(area) * normal - slope * 0.0036 + normal * 1e-9);
+        float glow = max(vFinish.x, 0.0) * 4.0, solid = 1.0 - smoothstep(0.0, 0.12, vFinish.x);
+        vec3 tint = pow(max(vTint.rgb, 0.0), vec3(2.2));
+        albedo = brushed(tint, stroke, 0.62 * solid * step(0.1, vFinish.y)) * solid;
+        roughness = clamp(vFinish.y - stroke * 0.1, 0.05, 1.0);
+        metallic = vFinish.z;
+        occlusion = vTint.a;
+        emissive = tint * glow;
+      }`,
+      lobePostLighting: `{
+        float clear = smoothstep(0.55, 0.95, vFinish.w), facing = clamp(dot(normal, viewDir), 0.0, 1.0);
+        finalColor *= mix(0.55, 1.0, vTint.a) * mix(1.0, 0.5, clear);
+        // light has a body: white-hot where you look straight into it, its own color at the edge
+        float lit = smoothstep(0.02, 0.2, vFinish.x);
+        finalColor *= mix(1.0, 0.42 + 0.72 * pow(facing, 1.4), lit);
+        finalColor = mix(finalColor, vec3(max(finalColor.r, max(finalColor.g, finalColor.b))), lit * 0.3 * pow(facing, 5.0));
+        // clear flesh: you look past the dark skin into a light with clouds moving through it
+        float cloud = brushNoise(vPlace * 5.0 + viewDir * 0.8 + vec3(0.0, uTime * 0.12, 0.0));
+        finalColor += (albedo * vec3(0.7, 1.5, 1.6) + vec3(0.01, 0.05, 0.08)) * clear * pow(facing, 2.5) * smoothstep(0.3, 0.9, cloud) * 1.5;
+        finalColor += mirrored(normal, viewDir, albedo) * vFinish.z * vTint.a;
+        finalColor += edgeLight(normal, viewDir, albedo, min(vFinish.w * 2.0, 1.25) * vTint.a * 1.5);
+      }`,
+    },
+  },
+};
+
+const materials = new Map<string, Material3D>();
+
+/** A painted surface, or a light with a glow above 0. The color is authored: it's graded here. */
+export function paint(color: number, glow = 0, kind: MaterialKind = "painted"): Material3D {
+  const key = `${color}/${glow}/${glow ? "" : kind}`;
+  let material = materials.get(key);
+  if (!material) {
+    const { roughness, metallic, rim, strokes } = FINISHES[kind];
+    if (glow) {
+      material = new Material3D({ baseColor: 0x0c0a16, roughness: 0.6, emissive: { color, strength: glow }, extraBits: [lightBit] });
+    } else {
+      material = new Material3D({ baseColor: kind === "eye" ? color : grade(color), roughness, metallic, flatShading: kind === "crystal", extraBits: [paintBit] });
+      material.data.brush = [strokes, rim, 0, 0];
+    }
+    materials.set(key, material);
+  }
+  return material;
+}
+
+/** Light without a surface, on a flat square: a soft pool, or a thin ring with a glow on both sides. */
+const haloBit: ShaderBit = {
+  name: "cosmicHalo",
+  bindings: { material: { halo: "vec4<f32>" } },
+  interStage: { vPlace: "vec3<f32>" },
+  gl: {
+    header: HEADER,
+    vertex: { beforeTransform: "vPlace = position.xyz;" },
+    fragment: { material: `{
+      float r = length(vPlace) * 2.0, streaks = 0.82 + 0.36 * brushNoise(vec3(normalize(vPlace.xy + 1e-4) * 3.0, r * 9.0));
+      float pool = pow(clamp(1.0 - r, 0.0, 1.0), 1.7), line = exp(-pow(abs(r - material.halo.y) / material.halo.z, 1.5)), spread = exp(-abs(r - material.halo.y) * 9.0) * 0.34;
+      float shape = mix(pool, clamp(line + spread, 0.0, 1.0), material.halo.x) * (1.0 - smoothstep(0.86, 1.0, r));
+      albedo = mix(albedo, vec3(1.0), line * 0.45 * material.halo.x);
+      alpha *= clamp(shape * streaks, 0.0, 1.0);
+    }` },
+  },
+};
+/** `ring` 0 is a pool of light and 1 a ring, whose line is `thin`. Not cached: whoever makes one may fade its `alpha`. */
+export function halo(color: number, alpha = 1, ring = 0, thin = 0.022): FlatMaterial {
+  const material = new FlatMaterial({ baseColor: color, alphaMode: "blend", alpha, doubleSided: true, extraBits: [haloBit] });
+  material.data.halo = [ring, 0.72, thin, 0];
+  return material;
+}
+
+/** A spark: a white-hot core in a soft drop of its color. A flat square that has to face the camera; stretched, it's a streak. */
+const moteBit: ShaderBit = {
+  name: "cosmicMote",
+  interStage: { vPlace: "vec3<f32>" },
+  gl: {
+    vertex: { beforeTransform: "vPlace = position.xyz;" },
+    fragment: { material: `{
+      float r = length(vPlace) * 2.0, core = exp(-r * r * 40.0), glow = pow(clamp(1.0 - r, 0.0, 1.0), 2.4);
+      albedo = mix(albedo, vec3(1.0), core * 0.55);
+      alpha *= clamp(core + glow * 0.75, 0.0, 1.0);
+    }` },
+  },
+};
+const motes = new Map<number, FlatMaterial>();
+export function mote(color: number): FlatMaterial {
+  if (!motes.has(color)) { motes.set(color, new FlatMaterial({ baseColor: mixColor(color, 0xffffff, 0.12), alphaMode: "blend", doubleSided: true, extraBits: [moteBit] })); }
+  return motes.get(color);
+}
+
+/** The film of a Shield: clear in the middle, bright where it curves away. */
+const bubbleBit: ShaderBit = {
+  name: "cosmicBubble",
+  interStage: { vPlace: "vec3<f32>" },
+  gl: { header: HEADER, vertex: { beforeTransform: PLACE }, fragment: { lobePostLighting: `{
+    float edge = pow(clamp(1.0 - abs(dot(normal, viewDir)), 0.0, 1.0), 2.2);
+    finalColor = mix(albedo, vec3(1.0, 0.62, 0.95), 0.5 + 0.5 * brushStrokes(vPlace * 2.0 + vec3(uTime * 0.04))) * (0.1 + 1.25 * edge);
+    alpha *= 0.05 + 0.6 * edge;
+  }` } },
+};
+let bubbleMaterial: Material3D | null = null;
+export const bubble = (color: number) => bubbleMaterial ??= new Material3D({ baseColor: color, alphaMode: "blend", roughness: 0.2, extraBits: [bubbleBit] });
+
+/** A small world: bands and storms in its color, and a thin bright sky around it. `lit` shines by itself. */
+const planetBit: ShaderBit = {
+  name: "cosmicPlanet",
+  bindings: { material: { world: "vec4<f32>" } },
+  interStage: { vPlace: "vec3<f32>" },
+  gl: {
+    header: HEADER,
+    vertex: { beforeTransform: "vPlace = position.xyz;" },
+    fragment: {
+      material: `{
+        vec3 p = vPlace * 2.0; float swirl = brushNoise(p * 2.2) - 0.5, bands = brushNoise(vec3(p.x * 0.7, p.y * 5.5 + swirl * 2.4, p.z * 0.7)), storm = brushNoise(p * 6.0 + swirl * 3.0);
+        float land = bands * 0.7 + storm * 0.3;
+        vec3 base = albedo;
+        albedo = mix(base * 0.16 + vec3(0.02, 0.008, 0.04), base * 0.85, smoothstep(0.3, 0.7, land));
+        emissive = base * material.world.x * (0.16 + 1.25 * smoothstep(0.42, 0.78, land));
+      }`,
+      lobePostLighting: `{ float edge = pow(clamp(1.0 - dot(normal, viewDir), 0.0, 1.0), 2.4); finalColor += mix(material.baseColor.rgb, vec3(1.0, 0.75, 0.95), 0.3) * edge * (0.35 + material.world.x); }`,
+    },
+  },
+};
+const worlds = new Map<string, Material3D>();
+export function planetSkin(color: number, lit: number): Material3D {
+  const key = `${color}/${lit}`;
+  if (!worlds.has(key)) {
+    const material = new Material3D({ baseColor: color, roughness: 0.7, emissive: { color: 0x000000, strength: 1 }, extraBits: [planetBit] });
+    material.data.world = [lit, 0, 0, 0];
+    worlds.set(key, material);
+  }
+  return worlds.get(key);
+}
+
+/** Stars on the sky's dome, sharp however close the camera looks. They fade where clouds are bright. */
+export const starsBit: ShaderBit = {
+  name: "cosmicStars",
+  interStage: { vPlace: "vec3<f32>" },
+  gl: { header: HEADER, vertex: { beforeTransform: "vPlace = normalize(position.xyz);" }, fragment: { material: `{
+    vec3 dir = normalize(vPlace); float cloud = dot(albedo, vec3(0.4));
+    for (int k = 0; k < 2; k++) {
+      vec3 p = dir * (k == 0 ? 58.0 : 25.0), cell = floor(p); float h = brushHash(cell + 3.0), g = brushHash(cell + 17.0);
+      float d = length(p - cell - 0.3 - 0.4 * vec3(h, g, brushHash(cell + 41.0))), px = max(length(fwidth(p)), 0.004);
+      float size = (k == 0 ? 0.045 : 0.034) * (0.5 + g), core = clamp((size - d) / px + 0.5, 0.0, 1.0) * min(1.0, size / px * 1.4);
+      albedo += mix(vec3(0.72, 0.8, 1.0), vec3(1.0, 0.8, 0.86), h) * (core + 0.12 * exp(-d * (k == 0 ? 26.0 : 15.0))) * step(k == 0 ? 0.6 : 0.8, h) * (0.35 + 0.65 * g) * clamp(1.0 - cloud * 1.6, 0.15, 1.0);
+    }
+  }` } },
+};
+
+let sculptureMaterial: Material3D | null = null;
+/** What every sculpture is drawn with. */
+export const sculpted = () => sculptureMaterial ??= new Material3D({ baseColor: 0xffffff, roughness: 0.5, emissive: { color: 0, strength: 0 }, extraBits: [sculptBit] });

@@ -1,21 +1,35 @@
-import { Container, Graphics, Rectangle } from "pixi.js";
+import { Container, FillGradient, Graphics, Rectangle } from "pixi.js";
 import { CARDS, PLANETS, PLANET_IDS, keywordName, keywordTerm, type PlanetId } from "../shared/cards.js";
 import { BOOSTER_PRICE, COINS, ENERGY_BOOSTER_PRICE, STAMPS, boosterPrice, freshProfile, isEnergy, isFree, planetsOf, type BoosterKind, type OwnProfile } from "../shared/collection.js";
 import { drawPack } from "./booster.js";
 import { audio } from "./sound.js";
+import { PALETTE, mixColor } from "./style.js";
 import { COLORS, label } from "./theme.js";
-import { Button, panel, soundButton, type Tooltip } from "./widgets.js";
+import { Button, panel, soundButton, tile as surface, type Tooltip } from "./widgets.js";
 
 const TILE = { width: 172, height: 188, gap: 16 };
 
+const shades = new Map<number, FillGradient>();
+/** A ball lit from the top left, that falls into plum on the other side. */
+function planetShade(color: number): FillGradient {
+  if (!shades.has(color)) {
+    shades.set(color, new FillGradient({
+      type: "radial", center: { x: 0.34, y: 0.28 }, innerRadius: 0, outerCenter: { x: 0.45, y: 0.42 }, outerRadius: 0.62, textureSpace: "local",
+      colorStops: [[0, mixColor(color, 0xffffff, 0.55)], [0.3, color], [0.72, mixColor(color, PALETTE.plum, 0.6)], [1, mixColor(color, PALETTE.void, 0.8)]].map(([offset, tone]) => ({ offset, color: tone })),
+    }));
+  }
+  return shades.get(color);
+}
+
 export function drawPlanet(g: Graphics, id: PlanetId, x: number, y: number, r: number, ring = 4) {
   const { color } = PLANETS[id];
-  g.circle(x, y, r).fill(color);
-  g.ellipse(x - r * 0.05, y - r * 0.3, r * 0.82, r * 0.14).fill({ color: 0xffffff, alpha: 0.28 });
-  g.ellipse(x + r * 0.1, y + r * 0.28, r * 0.84, r * 0.17).fill({ color: 0x000000, alpha: 0.18 });
-  g.circle(x - r * 0.38, y - r * 0.42, r * 0.15).fill({ color: 0xffffff, alpha: 0.65 });
+  if (r > 20) { for (const [out, alpha] of [[1.5, 0.05], [1.28, 0.08], [1.12, 0.14]]) { g.circle(x, y, r * out).fill({ color, alpha }); } }
+  g.circle(x, y, r).fill(planetShade(color));
+  g.ellipse(x - r * 0.05, y - r * 0.3, r * 0.82, r * 0.12).fill({ color: 0xffffff, alpha: 0.12 });
+  g.ellipse(x + r * 0.1, y + r * 0.28, r * 0.84, r * 0.17).fill({ color: PALETTE.void, alpha: 0.22 });
+  g.moveTo(x + r * 0.96 * Math.cos(0.25), y + r * 0.96 * Math.sin(0.25)).arc(x, y, r * 0.96, 0.25, 1.9).stroke({ width: Math.max(1, r * 0.06), color: PALETTE.pink, alpha: 0.7 });
   if (id === "vitrix" || id === "nocthra") {
-    g.ellipse(x, y, r * 1.45, r * 0.32).stroke({ width: ring, color: 0xfff3e0, alpha: 0.7 });
+    g.ellipse(x, y, r * 1.45, r * 0.32).stroke({ width: ring, color: COLORS.text, alpha: 0.7 });
   }
 }
 
@@ -66,7 +80,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   const coins = label("", 24, { fontWeight: "900", fill: COLORS.lamp });
   coins.position.set(46, 8);
   const stamps = new Graphics();
-  wallet.addChild(panel(252, 48), new Graphics().circle(27, 24, 12).fill(0x9a6230).circle(27, 23, 11).fill(COLORS.lamp).star(27, 23, 5, 6, 3).fill(0x9a6230), coins, stamps);
+  wallet.addChild(panel(252, 48), new Graphics().circle(27, 24, 12).fill(COLORS.lampDeep).circle(27, 23, 11).fill(COLORS.lamp).star(27, 23, 5, 6, 3).fill(COLORS.lampDeep), coins, stamps);
   tooltip.attach(wallet, () => ({
     title: "Coins and stamps",
     text: `A win against a player gives ${COINS.win} coins, a loss ${COINS.loss}. Against a bot it's ${COINS.botWin} and ${COINS.botLoss}. Your first win each day gives ${COINS.firstWin} more.\nEvery finished match is a stamp, won or lost. ${STAMPS} stamps are a free booster.`,
@@ -145,9 +159,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       if (shop) { drawPack(art, id, 0.32); } else if (id !== "energy") { drawPlanet(art, id, 0, 0, 42); }
       const cards = Object.values(CARDS).filter((card) => (id === "energy" ? isEnergy(card) : card.planet === id));
       keyword.text = shop || id === "energy" ? `${cards.filter((card) => profile.cards[card.id]).length} of ${cards.length} found` : keywordName(PLANETS[id].ability, PLANETS[id].value);
-      back.clear().roundRect(0, 0, tileWidth, TILE.height, 18)
-        .fill({ color: on ? color : 0x2a2040, alpha: on ? 0.3 : 0.9 })
-        .stroke({ width: on ? 4 : 2, color: on ? color : COLORS.line });
+      surface(back.clear(), 0, 0, tileWidth, TILE.height, 16, on ? color : null);
     });
     browse.set(shop ? "Buy & sell cards" : "Browse cards");
     heading.text = shop && chosen === "energy" ? "Energy booster: 2 commons and 1 uncommon, or better" : shop ? "Boosters: 3 commons, 1 uncommon and 1 rare" : "Welcome! Pick two planets for your free starter deck";
@@ -163,7 +175,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     stamps.clear();
     for (let i = 0; i < STAMPS; i++) {
       const x = 132 + i * 25, on = i < profile.stamps;
-      stamps.circle(x + 7, 24, 4).stroke({ width: 2.5, color: on ? COLORS.teal : 0x40324f }).roundRect(x - 8, 16, 15, 16, 4).fill(on ? COLORS.teal : 0x40324f);
+      stamps.circle(x + 7, 24, 4).stroke({ width: 2.5, color: on ? COLORS.teal : COLORS.off }).roundRect(x - 8, 16, 15, 16, 4).fill(on ? COLORS.teal : COLORS.off);
     }
   }
   redraw();

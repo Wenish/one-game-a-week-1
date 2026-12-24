@@ -1,4 +1,4 @@
-import { Box, Container3D, DirectionalLight, FlatMaterial, Mesh3D, PlaneGeometry, PointLight, Vector3, type View3D } from "@pixi/3d";
+import { Container3D, FlatMaterial, Material3D, Mesh3D, PlaneGeometry, Vector3, type View3D } from "@pixi/3d";
 import { Container, Graphics, Point, type Text, type Texture } from "pixi.js";
 import type { GuestState, LobbyState } from "../rooms/schema/LobbyState.js";
 import {
@@ -7,9 +7,11 @@ import {
 import { CARDS, PLANETS, PLANET_IDS } from "../shared/cards.js";
 import { buyPrice, type BoosterKind } from "../shared/collection.js";
 import { PRIZED, TOP_GRADE, gradeName, readWare } from "../shared/grading.js";
+import { ROBOT_HINGE, SHELVES } from "./cafeParts.js";
 import { drawPack } from "./booster.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
-import { build, eyes, pair, type Part } from "./models.js";
+import { CAFE, light } from "./lights.js";
+import { build, buildModel, eyes, pair, type Part } from "./models.js";
 import { audio } from "./sound.js";
 import { EARSHOT, OTHERS_STEPS } from "./soundConfig.js";
 import { COLORS, label } from "./theme.js";
@@ -18,9 +20,9 @@ import { CASE_EDGE, gradeColor } from "./wear.js";
 /** Something on the café floor a guest can walk up to and use. */
 export type Target = { kind: "table"; table: number } | { kind: "cashier" } | { kind: "grader" } | { kind: "coffee" } | { kind: "bin" };
 
-const INK = 0x1a1326, CREAM = 0xfff3e0, WOOD = 0x5a3a44, DARK = 0x2a1f3d;
-const HOODIES = [0xff7a5c, 0x4da3ff, 0x5fd068, 0x9b6bff, 0xffb866, 0xff8fc0, 0x58c9c0];
-const SKINS = [0xffe0c2, 0xb8f0c8, 0xd9c8ff, 0xffc4a8, 0xbfe4ff];
+const INK = 0x1a1326, CREAM = 0xe9dff2, DARK = 0x2a1f3d;
+const HOODIES = [0xd0503e, 0x3a78d8, 0x3f9f5c, 0x7a50dc, 0xd8903c, 0xd0588e, 0x2f9c9a];
+const SKINS = [0xf2c8a4, 0x9adcb0, 0xc0a4f4, 0xf0a488, 0x9accf4];
 
 /** What a guest wears on its head. */
 const HATS: ((color: number, skin: number) => Part[])[] = [
@@ -53,118 +55,25 @@ function guestParts(name: string): Part[] {
   const i = lookOf(name);
   const hoodie = hoodieOf(name), skin = SKINS[(i + Math.floor(i / 5)) % SKINS.length];
   return [
-    ["tube", hoodie, [0, 0.26, 0], [0.34, 0.3, 0.3]],
-    ["ball", hoodie, [0, 0.4, 0], [0.36, 0.2, 0.32]],
+    ["tube", hoodie, [0, 0.26, 0], [0.34, 0.3, 0.3], undefined, undefined, "cloth"],
+    ["ball", hoodie, [0, 0.4, 0], [0.36, 0.2, 0.32], undefined, undefined, "cloth"],
+    // the hood in the neck, and a seam of light around the hem
+    ["ring", hoodie, [0, 0.49, -0.01], [0.33, 0.6, 0.31], undefined, undefined, "cloth"],
+    ["hoop", COLORS.teal, [0, 0.13, 0], [0.35, 1, 0.31], undefined, 1.1],
     ["box", CREAM, [0, 0.24, 0.15], [0.16, 0.09, 0.02]],
-    ["ball", hoodie, [-0.2, 0.3, 0.03], [0.12, 0.26, 0.14], [0, 0, -0.35]],
-    ["ball", skin, [0, 0.66, 0], [0.44, 0.4, 0.4]],
+    ["ball", hoodie, [-0.2, 0.3, 0.03], [0.12, 0.26, 0.14], [0, 0, -0.35], undefined, "cloth"],
+    ["ball", skin, [0, 0.66, 0], [0.44, 0.4, 0.4], undefined, undefined, "skin"],
     ...eyes(0.66, 0.18, 0.1, 0.075),
     ...HATS[i % HATS.length](hoodie, skin),
   ];
 }
 /** The arm that holds a cup, hanging from its shoulder. */
-const ARM = (name: string): Part[] => [["ball", hoodieOf(name), [0, -0.1, 0], [0.12, 0.26, 0.14]]];
+const ARM = (name: string): Part[] => [["ball", hoodieOf(name), [0, -0.1, 0], [0.12, 0.26, 0.14], undefined, undefined, "cloth"]];
 const SHOULDER = { x: 0.166, y: 0.394, z: 0.03 }, ARM_LENGTH = 0.2, ARM_REST = 0.35;
-const FEET = (side: number): Part[] => [["ball", 0x3a2c50, [side * 0.09, 0.06, 0.03], [0.14, 0.12, 0.2]]];
+const FEET = (side: number): Part[] => [["ball", 0x3a2c50, [side * 0.09, 0.06, 0.03], [0.14, 0.12, 0.2], undefined, undefined, "metal"]];
 
-/** Barista Bot: the cashier, and whoever sits down when nobody else does. */
-const BARISTA: Part[] = [
-  ["box", 0xcfc4d8, [0, 0.3, 0], [0.38, 0.36, 0.3]],
-  ["box", 0x8a4a5a, [0, 0.27, 0.155], [0.3, 0.3, 0.02]],
-  ["box", COLORS.lamp, [0, 0.45, 0.165], [0.12, 0.05, 0.03]],
-  ["tube", 0x8a7a99, [0, 0.51, 0], [0.12, 0.08, 0.12]],
-  ["box", 0xe8dff0, [0, 0.7, 0], [0.46, 0.34, 0.36]],
-  ["box", INK, [0, 0.7, 0.18], [0.36, 0.22, 0.02]],
-  ...pair((s) => ["box", COLORS.teal, [s * 0.09, 0.71, 0.195], [0.06, 0.1, 0.01], undefined, 1.6]),
-  ...pair((s) => ["ball", 0x8a7a99, [s * 0.25, 0.3, 0.05], [0.12, 0.28, 0.14], [0, 0, s * 0.3]]),
-  ["tube", 0x8a7a99, [0, 0.92, 0], [0.03, 0.12, 0.03]],
-  ["ball", COLORS.pink, [0, 1.0, 0], [0.09, 0.09, 0.09], undefined, 1.6],
-];
-
-/** The grading counter's expert: an owl with a loupe, who has seen every card there is. */
-const EXPERT: Part[] = [
-  ["ball", 0x7a52d8, [0, 0.42, 0], [0.56, 0.72, 0.48]],
-  ["ball", CREAM, [0, 0.36, 0.1], [0.38, 0.5, 0.34]],
-  ["box", COLORS.teal, [0, 0.55, 0.25], [0.2, 0.07, 0.05]],
-  ["ball", 0x7a52d8, [0, 0.84, 0], [0.6, 0.48, 0.5]],
-  ...pair((s) => ["cone", 0x5a3aa8, [s * 0.2, 1.08, 0], [0.16, 0.26, 0.12], [0, 0, -s * 0.4]]),
-  ...pair((s) => ["ball", 0x5a3aa8, [s * 0.29, 0.42, 0.02], [0.13, 0.46, 0.3], [0, 0, s * 0.18]]),
-  ...pair((s) => ["ball", CREAM, [s * 0.13, 0.87, 0.18], [0.24, 0.24, 0.14]]),
-  ...pair((s) => ["ball", INK, [s * 0.13, 0.87, 0.245], [0.11, 0.12, 0.05]]),
-  ...pair((s) => ["ball", CREAM, [s * 0.13 + 0.025, 0.9, 0.265], [0.035, 0.035, 0.02], undefined, 1.2]),
-  ["cone", COLORS.lamp, [0, 0.78, 0.28], [0.09, 0.13, 0.09], [Math.PI, 0, 0]],
-  ["ring", COLORS.lamp, [0.13, 0.87, 0.26], [0.29, 0.5, 0.29], [Math.PI / 2, 0, 0], 1],
-  ["tube", COLORS.lamp, [0.28, 0.79, 0.24], [0.03, 0.16, 0.03], [0, 0, 0.6], 0.8],
-];
-/** The grading counter around its middle: a lens on an arm, a press for the cases, and its sign on the wall. */
-const GRADING: Part[] = [
-  ["box", WOOD, [0, 0.33, 0], [2.5, 0.66, 0.7]],
-  ...Array.from({ length: 5 }, (_, i): Part => ["box", 0x4a3a78, [i * 0.48 - 0.96, 0.33, 0.36], [0.38, 0.5, 0.03]]),
-  ["box", 0x8a6a6a, [0, 0.69, 0], [2.7, 0.08, 0.86]],
-  ["box", COLORS.teal, [0, 0.62, 0.42], [2.6, 0.03, 0.03], undefined, 1.6],
-  // a card under the lens
-  ["box", 0x241a38, [-0.75, 0.745, 0.08], [0.56, 0.03, 0.56]],
-  ["box", CREAM, [-0.75, 0.77, 0.08], [0.28, 0.02, 0.4]],
-  ["box", COLORS.pink, [-0.75, 0.785, 0.02], [0.2, 0.01, 0.18], undefined, 0.7],
-  ["tube", 0x8a7a99, [-1.14, 1.0, -0.12], [0.06, 0.56, 0.06]],
-  ["tube", 0x8a7a99, [-0.98, 1.24, -0.04], [0.05, 0.38, 0.05], [0.35, 0, -1.2]],
-  ["ring", COLORS.teal, [-0.75, 1.16, 0.08], [0.42, 0.7, 0.42], [0.35, 0, 0], 1.3],
-  // the press
-  ["box", 0xc9462f, [0.92, 0.82, -0.06], [0.5, 0.18, 0.44]],
-  ["box", 0xc9462f, [0.92, 1.2, -0.06], [0.5, 0.14, 0.44]],
-  ...pair((s) => ["tube", 0xcfc4d8, [0.92 + s * 0.2, 1.02, -0.18], [0.06, 0.3, 0.06]]),
-  ["box", 0xcfc4d8, [0.92, 1.07, 0.02], [0.28, 0.14, 0.26]],
-  ["tube", COLORS.lamp, [0.92, 1.34, -0.06], [0.1, 0.16, 0.1], undefined, 0.8],
-  // the sign: a card with a star
-  ["box", 0x241a38, [0, 2.1, -1.2], [0.62, 0.84, 0.06]],
-  ...pair((s) => ["box", COLORS.teal, [s * 0.32, 2.1, -1.18], [0.04, 0.9, 0.06], undefined, 1.6]),
-  ...pair((s) => ["box", COLORS.teal, [0, 2.1 + s * 0.43, -1.18], [0.68, 0.04, 0.06], undefined, 1.6]),
-  ...[0, 1, 2, 3, 4].map((i): Part => ["cone", 0xffd166, [Math.sin(i * Math.PI * 0.4) * 0.12, 2.1 + Math.cos(i * Math.PI * 0.4) * 0.12, -1.15], [0.15, 0.2, 0.04], [0, 0, -i * Math.PI * 0.4], 1.3]),
-];
-
-/** The coffee machine around its middle, on the counter: two spouts over a drip tray, cups to warm on top, and beans. */
-const STEEL = 0xcfc4d8, CHROME = 0x8a7a99, RED = 0xc9462f, BEAN = 0x4a2618;
 /** Where a cup stands under a spout, and where the coffee comes out. */
 const TRAY = { y: 0.865, z: -2.76 }, SPOUT_Y = 1.12;
-const MACHINE: Part[] = [
-  ["box", INK, [0, 0.755, -0.02], [1.14, 0.05, 0.62]],
-  ["box", RED, [0, 0.8, 0.02], [1.18, 0.08, 0.6]],
-  // the drip tray
-  ["box", INK, [0, 0.845, 0.2], [1.02, 0.02, 0.24]],
-  ...Array.from({ length: 13 }, (_, i): Part => ["box", STEEL, [i * 0.08 - 0.48, 0.856, 0.2], [0.03, 0.014, 0.23]]),
-  // the back, and the head that hangs over the tray
-  ["box", STEEL, [0, 1.02, -0.12], [1.02, 0.4, 0.32]],
-  ...pair((s) => ["box", RED, [s * 0.56, 1.06, -0.1], [0.07, 0.5, 0.42]]),
-  ["box", RED, [0, 1.32, -0.06], [1.18, 0.2, 0.46]],
-  ["box", COLORS.lamp, [0, 1.225, 0.175], [1.12, 0.02, 0.02], undefined, 1.4],
-  // a pressure gauge between two pairs of buttons
-  ["tube", CREAM, [0, 1.325, 0.18], [0.16, 0.03, 0.16], [Math.PI / 2, 0, 0]],
-  ["ring", CHROME, [0, 1.325, 0.195], [0.17, 0.6, 0.17], [Math.PI / 2, 0, 0]],
-  ["box", COLORS.danger, [0.02, 1.345, 0.2], [0.015, 0.07, 0.01], [0, 0, -0.6]],
-  ...SPOUTS.flatMap((x) => pair((s) => ["ball", s > 0 ? COLORS.teal : COLORS.pink, [x + s * 0.06, 1.325, 0.175], [0.07, 0.07, 0.04], undefined, 1.2])),
-  // each spout: the group, the filter holder with its black handle, and two little pipes
-  ...SPOUTS.flatMap((x): Part[] => [
-    ["tube", CHROME, [x, 1.2, 0.2], [0.2, 0.08, 0.2]],
-    ["tube", STEEL, [x, 1.155, 0.24], [0.17, 0.05, 0.17]],
-    ["tube", INK, [x + 0.09, 1.15, 0.4], [0.055, 0.2, 0.055], [Math.PI / 2, 0, -0.4]],
-    ...pair((s) => ["tube", CHROME, [x + s * 0.025, 1.125, 0.32], [0.025, 0.05, 0.025]]),
-  ]),
-  // steam wands
-  ...pair((s) => ["tube", STEEL, [s * 0.54, 1.06, 0.26], [0.03, 0.34, 0.03], [-0.25, 0, s * 0.12]]),
-  ...pair((s) => ["ball", INK, [s * 0.54, 1.25, 0.2], [0.08, 0.08, 0.08]]),
-  // cups upside down on top, inside a rail
-  ["box", STEEL, [0, 1.43, -0.06], [1.14, 0.03, 0.44]],
-  ["box", CHROME, [-0.16, 1.5, 0.14], [0.8, 0.02, 0.02]],
-  ...[-0.55, 0.23].map((x): Part => ["tube", CHROME, [x, 1.47, 0.14], [0.02, 0.08, 0.02]]),
-  ...Array.from({ length: 8 }, (_, i): Part => ["cone", i % 3 ? CREAM : 0xff9ac0, [(i % 4) * 0.19 - 0.45, 1.51, i < 4 ? 0.02 : -0.18], [0.16, 0.22, 0.16]]),
-  ...Array.from({ length: 8 }, (_, i): Part => ["tube", i % 3 ? CREAM : 0xff9ac0, [(i % 4) * 0.19 - 0.45, 1.5, i < 4 ? 0.02 : -0.18], [0.13, 0.11, 0.13]]),
-  // the beans
-  ["cone", CHROME, [0.4, 1.5, -0.06], [0.3, 0.2, 0.3], [Math.PI, 0, 0]],
-  ["tube", BEAN, [0.4, 1.62, -0.06], [0.28, 0.16, 0.28]],
-  ...Array.from({ length: 7 }, (_, i): Part => ["ball", i % 2 ? 0x6b3a1c : BEAN, [0.4 + Math.cos(i * 2.4) * 0.028 * i / 2, 1.7, -0.06 + Math.sin(i * 2.4) * 0.028 * i / 2], [0.09, 0.06, 0.06], [0, i, 0]]),
-  ["ring", STEEL, [0.4, 1.7, -0.06], [0.3, 0.4, 0.3]],
-];
-
 const GLASS = new FlatMaterial({ baseColor: 0xffe8d0, alphaMode: "blend", alpha: 0.05 });
 /** On the floor a cup has to be seen from across the room. */
 const DUSTY_GLASS = new FlatMaterial({ baseColor: 0xd8c4c8, alphaMode: "blend", alpha: 0.5 });
@@ -222,56 +131,11 @@ function createCup(parent: Container3D, drink: Drink) {
 }
 type Cup = ReturnType<typeof createCup>;
 
-/** The trash can around its middle: a neon rim, a dark opening, and a cup as its sign. */
-const TRASH: Part[] = [
-  ["tube", 0x3a2c50, [0, 0.03, 0], [0.46, 0.06, 0.46]],
-  ["tube", 0x3aa99f, [0, 0.33, 0], [0.42, 0.56, 0.42]],
-  ...[0.18, 0.5].map((y): Part => ["tube", 0x2c8079, [0, y, 0], [0.44, 0.04, 0.44]]),
-  ["ring", COLORS.teal, [0, 0.62, 0], [0.42, 0.7, 0.42], undefined, 1.4],
-  ["tube", INK, [0, 0.61, 0], [0.36, 0.03, 0.36]],
-  ["tube", CREAM, [0, 0.33, 0.2], [0.13, 0.13, 0.05]],
-  ["ring", CREAM, [0.08, 0.34, 0.21], [0.09, 0.4, 0.09], [Math.PI / 2, 0, 0]],
-];
-/** The cleaning robot, a small trash can on wheels. Its upper half is a lid that opens as a mouth, hinged at the back. */
-const ROBOT_BODY: Part[] = [
-  ["box", 0xcfc4d8, [0, 0.17, 0], [0.38, 0.18, 0.36]],
-  ["box", INK, [0, 0.262, 0], [0.32, 0.01, 0.3]],
-  ["box", COLORS.lamp, [0, 0.13, 0.182], [0.24, 0.03, 0.01], undefined, 1.3],
-  ...[-0.13, 0, 0.13].map((x): Part => ["cone", CREAM, [x, 0.275, 0.16], [0.07, 0.06, 0.04]]),
-  ...pair((s) => ["tube", INK, [s * 0.2, 0.08, 0], [0.16, 0.06, 0.16], [0, 0, Math.PI / 2]]),
-  ...pair((s) => ["tube", COLORS.pink, [s * 0.235, 0.08, 0], [0.07, 0.01, 0.07], [0, 0, Math.PI / 2], 1]),
-];
-const ROBOT_HINGE = { y: 0.27, z: -0.17 };
-const ROBOT_LID: Part[] = [
-  ["box", 0x3aa99f, [0, 0.09, 0.17], [0.4, 0.17, 0.38]],
-  ["box", INK, [0, 0.002, 0.17], [0.32, 0.01, 0.3]],
-  ...pair((s) => ["box", INK, [s * 0.09, 0.12, 0.362], [0.13, 0.11, 0.01]]),
-  ...pair((s) => ["box", COLORS.lamp, [s * 0.09, 0.12, 0.37], [0.06, 0.07, 0.01], undefined, 1.6]),
-  ["tube", 0x8a7a99, [0.12, 0.22, 0.08], [0.02, 0.12, 0.02]],
-  ["ball", COLORS.pink, [0.12, 0.29, 0.08], [0.07, 0.07, 0.07], undefined, 1.6],
-];
-/** The mat it waits on. */
-const ROBOT_MAT: Part[] = [
-  ["box", 0x241a38, [0, 0.01, 0], [0.7, 0.02, 0.64]],
-  ...pair((s) => ["box", COLORS.teal, [s * 0.35, 0.015, 0], [0.02, 0.03, 0.66], undefined, 1.4]),
-];
 /** Seconds a cup flies. */
 const TOSS = 0.45;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** 0 before `from` and 1 after `to`, smoothly. */
 const ramp = (from: number, to: number, at: number) => { const k = Math.max(0, Math.min(1, (at - from) / (to - from))); return k * k * (3 - 2 * k); };
-
-const CAFE_TABLE: Part[] = [
-  ["tube", COLORS.table, [0, 0.42, 0], [0.96, 0.07, 0.96]],
-  ["ring", COLORS.lamp, [0, 0.42, 0], [0.97, 0.3, 0.97], undefined, 0.6],
-  ["tube", 0x241a30, [0, 0.2, 0], [0.12, 0.4, 0.12]],
-  ["tube", 0x241a30, [0, 0.02, 0], [0.5, 0.04, 0.5]],
-  // the two moons everyone plays for
-  ...pair((s) => ["ball", 0xcfc4d8, [0, 0.5, s * 0.17], [0.15, 0.15, 0.15]]),
-  ...pair((s) => ["tube", s > 0 ? COLORS.teal : COLORS.pink, [s * 0.3, 0.51, 0.2], [0.1, 0.12, 0.1]]),
-  ...pair((s) => ["tube", 0x8a4a5a, [s * 0.78, 0.2, 0], [0.38, 0.08, 0.38]]),
-  ...pair((s) => ["tube", 0x241a30, [s * 0.78, 0.09, 0], [0.1, 0.18, 0.1]]),
-];
 
 /** The colors of the two chairs' mugs, which stand for their sides. */
 const CHAIR_COLORS = [COLORS.pink, COLORS.teal];
@@ -317,20 +181,6 @@ const EYE: Part[] = [
   ["ball", CREAM, [0.03, 0.035, 0.11], [0.035, 0.035, 0.02], undefined, 1.2],
 ];
 
-const plant = (x: number, z: number): Part[] => [
-  ["tube", 0x8a4a5a, [x, 0.18, z], [0.42, 0.36, 0.42]],
-  ["ball", 0x3f8f4a, [x, 0.62, z], [0.66, 0.6, 0.66]],
-  ["ball", 0x5fd068, [x + 0.12, 0.88, z + 0.08], [0.44, 0.4, 0.44]],
-  ["ball", 0xff9ac0, [x - 0.18, 0.86, z + 0.2], [0.12, 0.12, 0.12]],
-];
-const bench = (x: number): Part[] => [
-  ["box", 0x7a3f58, [x, 0.22, -3.7], [2.6, 0.24, 0.7]],
-  ["box", 0x8f4a66, [x, 0.56, -4.08], [2.6, 0.56, 0.18]],
-  ...pair((s) => ["box", s > 0 ? COLORS.lamp : COLORS.teal, [x + s * 0.8, 0.5, -3.88], [0.36, 0.34, 0.14], [-0.25, 0, s * 0.12]]),
-];
-
-/** The heights of the shelf's boards. */
-const SHELVES = [0.66, 1.2, 1.74];
 /** Where single cards stand, the best places first: on the counter, then on the shelf. */
 const WARE_SPOTS = [
   ...[-1, -0.5, 0].map((x) => ({ x, y: 0.73, z: -2.84, counter: true })),
@@ -339,49 +189,6 @@ const WARE_SPOTS = [
 ];
 const WARE = { width: 0.32, height: 0.32 * (CARD_HEIGHT / CARD_WIDTH) };
 const PICTURE = new PlaneGeometry({ width: 1, height: 1, flipV: true });
-const INTERIOR: Part[] = [
-  ["box", 0x33254a, [0, -0.1, 0.1], [14.8, 0.2, 9.2]],
-  ["box", COLORS.teal, [0, -0.03, 4.71], [14.8, 0.05, 0.03], undefined, 1.6],
-  ...pair((s) => ["box", COLORS.pink, [s * 7.41, -0.03, 0.1], [0.03, 0.05, 9.2], undefined, 1.4]),
-  // floor tiles, and a warm rug from the door to the counter
-  ...Array.from({ length: 14 * 9 }, (_, i): [number, number] => [i % 14, Math.floor(i / 14)])
-    .filter(([x, z]) => (x + z) % 2 === 0)
-    .map(([x, z]): Part => ["box", 0x40305a, [x - 6.5, 0.002, z - 3.9], [1, 0.01, 1]]),
-  ["box", 0x7a3f58, [0, 0.012, 1.1], [1.1, 0.012, 6]],
-  ["box", COLORS.lamp, [0, 0.014, 1.1], [0.94, 0.012, 5.8]],
-  ["box", 0x8f4a66, [0, 0.016, 1.1], [0.88, 0.012, 5.74]],
-  // the window wall: low sill, posts and neon
-  ["box", DARK, [0, 0.35, -4.4], [14.8, 0.7, 0.16]],
-  ["box", COLORS.pink, [0, 0.72, -4.36], [14.8, 0.03, 0.05], undefined, 1.6],
-  ["box", DARK, [0, 3.0, -4.4], [14.8, 0.2, 0.16]],
-  ["box", COLORS.teal, [0, 2.88, -4.36], [14.8, 0.03, 0.05], undefined, 1.6],
-  ...[-7.3, -3.6, 3.6, 7.3].map((x): Part => ["box", DARK, [x, 1.5, -4.4], [0.16, 3, 0.16]]),
-  ...bench(5.4), ...plant(-3.6, -3.7), ...plant(3.6, -3.7),
-  // the counter
-  ["box", WOOD, [0, 0.33, -3], [5.2, 0.66, 0.7]],
-  ...Array.from({ length: 9 }, (_, i): Part => ["box", 0x6e4854, [i * 0.56 - 2.24, 0.33, -2.64], [0.44, 0.5, 0.03]]),
-  ["box", 0x8a6a6a, [0, 0.69, -3], [5.4, 0.08, 0.86]],
-  ["box", COLORS.lamp, [0, 0.62, -2.58], [5.3, 0.03, 0.03], undefined, 1.6],
-  // register
-  ["box", 0x3de0d0, [0.62, 0.84, -2.95], [0.4, 0.2, 0.32]],
-  ["box", INK, [0.62, 1.02, -3.02], [0.34, 0.2, 0.06], [-0.3, 0, 0]],
-  ["box", COLORS.lamp, [0.62, 1.03, -2.98], [0.26, 0.12, 0.02], [-0.3, 0, 0], 1.2],
-  // cakes
-  ["tube", CREAM, [1.55, 0.77, -2.95], [0.5, 0.05, 0.5]],
-  ["tube", 0x6e3a2c, [1.55, 0.88, -2.95], [0.36, 0.18, 0.36]],
-  ["tube", 0xff9ac0, [1.55, 0.98, -2.95], [0.38, 0.05, 0.38]],
-  ["ball", 0xff5a3c, [1.55, 1.05, -2.95], [0.1, 0.1, 0.1]],
-  ["tube", CREAM, [2.2, 0.77, -2.95], [0.44, 0.05, 0.44]],
-  ...[0, 1, 2].map((i): Part => ["ring", i % 2 ? 0xff9ac0 : 0xe0a35a, [2.2 + Math.cos(i * 2.1) * 0.1, 0.83 + i * 0.03, -2.95 + Math.sin(i * 2.1) * 0.1], [0.18, 0.5, 0.18]]),
-  // the shelf behind the counter: boosters on top, single cards below
-  ["box", 0x33233f, [0, 1.36, -4.3], [5.5, 1.5, 0.05]],
-  ...pair((s) => ["box", WOOD, [s * 2.78, 1.36, -4.14], [0.08, 1.56, 0.36]]),
-  ...SHELVES.flatMap((y): Part[] => [["box", 0x8a6a6a, [0, y - 0.03, -4.14], [5.5, 0.06, 0.36]], ["box", COLORS.lamp, [0, y - 0.03, -3.95], [5.5, 0.025, 0.02], undefined, 1.3]]),
-  // hanging sign: a moon in a cup
-  ["ring", COLORS.lamp, [0, 2.35, -4.2], [0.8, 0.5, 0.8], [Math.PI / 2, 0, 0], 1.6],
-  ["ball", CREAM, [0, 2.35, -4.2], [0.36, 0.36, 0.2], undefined, 1],
-];
-
 /** How someone sits: leaning in while it's their move, with a hop as it starts. */
 interface Mood { lean: number; hop: number; active: boolean; }
 const calm = (): Mood => ({ lean: 0, hop: 0, active: false });
@@ -432,7 +239,7 @@ interface Guest {
 }
 
 /** The walkable café: draws the lobby's state, and moves your own guest ahead of the server's answer. */
-export function createLobby(view: View3D) {
+export function createLobby(view: View3D, floorTexture: Texture) {
   const root = new Container3D({ parent: view.root });
   /** Names and notes, drawn in the interface's units. */
   const labels = new Container({ eventMode: "none" });
@@ -441,29 +248,25 @@ export function createLobby(view: View3D) {
   labels.sortableChildren = true;
   labels.addChild(tails, speeches);
   let size = { width: 1280, height: 720 }, zoom = 1;
-  const interior = build(INTERIOR);
-  for (const mesh of interior.children as Mesh3D[]) { mesh.castShadow &&= mesh.scale.y > 0.03; }
-  root.addChild(interior);
-  const sun = new DirectionalLight({ color: 0xffd9b0, intensity: 2.3, castShadow: true, shadow: { bounds: Box.fromCenterSize({ x: 0, y: 1, z: 0 }, 17) } });
-  sun.rotation.set(-1.05, 0.45, 0);
-  root.addChild(
-    sun,
-    new PointLight({ color: COLORS.lamp, intensity: 9, range: 7, position: { x: 0, y: 2.3, z: -1.8 } }),
-    new PointLight({ color: COLORS.pink, intensity: 12, range: 8, position: { x: -6.5, y: 1.8, z: 0.5 } }),
-    new PointLight({ color: COLORS.teal, intensity: 12, range: 8, position: { x: 6.5, y: 1.8, z: 1.5 } }),
-  );
-  const cashier = build(BARISTA);
+  root.addChild(buildModel("room"));
+  // the floor and the rug are painted, with the room's lights on them
+  const floor = new Mesh3D({ geometry: PICTURE, material: new Material3D({ baseColorTexture: floorTexture, roughness: 0.42 }), castShadow: false, parent: root });
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0.002, 0.1);
+  floor.scale.set(14.8, 9.2, 1);
+  light(root, CAFE);
+  const cashier = buildModel("room-barista");
   cashier.position.set(CASHIER.x, 0.18, -3.72);
-  const expert = build(EXPERT), grading = build(GRADING);
+  const expert = buildModel("room-expert"), grading = buildModel("room-grading");
   expert.position.set(GRADER.x - 0.05, 0.18, -3.72);
   grading.position.set(GRADER.x, 0, -3);
-  const machine = build(MACHINE);
+  const machine = buildModel("room-machine");
   machine.position.set(COFFEE.x, 0, -3);
-  const trash = build(TRASH);
+  const trash = buildModel("room-trash");
   trash.position.set(BIN.x, 0, -2.78);
-  const mat = build(ROBOT_MAT);
+  const mat = buildModel("room-mat");
   mat.position.set(ROBOT.x, 0, ROBOT.z);
-  const robot = build(ROBOT_BODY), lid = build(ROBOT_LID);
+  const robot = buildModel("room-robot"), lid = buildModel("room-lid");
   lid.position.set(0, ROBOT_HINGE.y, ROBOT_HINGE.z);
   robot.addChild(lid);
   robot.position.set(ROBOT.x, 0, ROBOT.z);
@@ -616,7 +419,7 @@ export function createLobby(view: View3D) {
         }
       } else if (rarity === "rare" || rarity === "super") {
         // a glowing stand, so they stand out
-        node.addChild(build([["box", rarity === "super" ? 0xb56bff : COLORS.lamp, [0, 0.012, 0.03], [WARE.width, 0.024, 0.07], undefined, 1.6]]));
+        node.addChild(build([["box", rarity === "super" ? COLORS.violet : COLORS.lamp, [0, 0.012, 0.03], [WARE.width, 0.024, 0.07], undefined, 1.6]]));
       }
       wares.addChild(node);
       return { ware, node, spot, sparks };
@@ -637,9 +440,9 @@ export function createLobby(view: View3D) {
     return text;
   };
   const tables = TABLES.map(({ x, z }) => {
-    const model = build(CAFE_TABLE);
+    const model = buildModel("room-table");
     model.position.set(x, 0, z);
-    const bot = build(BARISTA);
+    const bot = buildModel("room-barista");
     bot.scale = 0.85;
     root.addChild(model, bot);
     return { model, bot, mood: calm(), text: note(15), shown: "", preview: null as Container3D | null };

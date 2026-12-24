@@ -5,8 +5,8 @@ import { GRADING_FEE, TOP_GRADE, gradeName, readWare, type Copy } from "../share
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt, type CardView } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
 import { audio } from "./sound.js";
-import { COLORS, explainText, label, term, termTags } from "./theme.js";
-import { Button } from "./widgets.js";
+import { COLORS, explainText, frame, label, term, termTags } from "./theme.js";
+import { Button, tile } from "./widgets.js";
 
 type CardTab = "mine" | "energy" | "shop" | "new" | "cafe" | PlanetId;
 type Tab = CardTab | "words";
@@ -46,9 +46,7 @@ function createChip(text: string, color: number, onPick: () => void, icon?: (g: 
   let hovered = false, on = false, width = 0;
   const height = icon ? 46 : 36;
   function redraw() {
-    back.clear().roundRect(0, 0, width, height, height * 0.36)
-      .fill({ color: on ? color : hovered ? 0x3a2c50 : 0x2a2040, alpha: on ? 0.32 : 0.9 })
-      .stroke({ width: on ? 3 : 2, color: on ? color : COLORS.line });
+    tile(back.clear(), 0, 0, width, height, height * 0.3, on ? color : null, hovered);
     name.style.fill = on || hovered ? COLORS.text : COLORS.muted;
   }
   root.on("pointerover", () => { hovered = true; redraw(); });
@@ -74,11 +72,11 @@ function createChip(text: string, color: number, onPick: () => void, icon?: (g: 
 function tabIcon(tab: CardTab) {
   return (g: Graphics) => {
     if (tab === "mine") {
-      g.roundRect(-9, -9, 12, 17, 3).fill(0x1f8f86).roundRect(-3, -7, 12, 17, 3).fill(COLORS.teal);
+      g.roundRect(-9, -9, 12, 17, 3).fill(0x1d7f78).roundRect(-3, -7, 12, 17, 3).fill(COLORS.teal);
     } else if (tab === "energy") {
       drawPlanet(g, "cindra", -6, -4, 5, 1); drawPlanet(g, "mosshara", 6, -4, 5, 1); g.circle(0, 6, 5).fill(COLORS.lamp);
     } else if (tab === "shop") {
-      g.circle(0, 1, 10).fill(0x9a6230).circle(0, 0, 9).fill(COLORS.lamp).star(0, 0, 5, 5, 2.5).fill(0x9a6230);
+      g.circle(0, 1, 10).fill(COLORS.lampDeep).circle(0, 0, 9).fill(COLORS.lamp).star(0, 0, 5, 5, 2.5).fill(COLORS.lampDeep);
     } else if (tab === "new") {
       g.circle(-2, -2, 8).stroke({ width: 3.5, color: COLORS.teal }).moveTo(4, 4).lineTo(10, 10).stroke({ width: 4.5, color: COLORS.teal, cap: "round" });
     } else if (tab === "cafe") {
@@ -133,8 +131,8 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     row.addChild(back, name, text);
     let width = 0, height = 0;
     function redraw() {
-      back.clear().roundRect(0, 0, width, height, 14).fill({ color: selected?.key === example.id && reading === row ? 0x3a2c50 : 0x2a2040, alpha: 0.9 });
-      if (keyword) { back.roundRect(8, height / 2 - 16, name.width + 24, 32, 11).fill(0x4a3a63).stroke({ width: 2, color: COLORS.lamp }); }
+      back.clear().roundRect(0, 0, width, height, 14).fill({ color: selected?.key === example.id && reading === row ? COLORS.hover : COLORS.inset, alpha: 0.9 });
+      if (keyword) { back.roundRect(8, height / 2 - 16, name.width + 24, 32, 11).fill(COLORS.hover).stroke({ width: 1.5, color: COLORS.lamp }); }
     }
     const show = () => { reading = row; read({ key: example.id, card: example, copy: null }); for (const word of words) { word.redraw(); } };
     row.on("pointerover", show);
@@ -336,7 +334,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       count.anchor.set(0.5);
       const badge = new Graphics({ y: CARD_HEIGHT / 2 + 10 });
       count.y = badge.y;
-      const blank = new Graphics().roundRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 24).fill(0x2a2040);
+      const blank = new Graphics().roundRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 24).fill(COLORS.inset);
       node.addChild(glow, blank, sprite, badge, count);
       const entry = { item, node, sprite, blank, glow, count, badge, hovered: false, scale: 0.8 - i * 0.02 };
       node.on("pointerover", () => { entry.hovered = true; if (!held) { read(item); } });
@@ -471,7 +469,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     const width = Math.min(w / fit - 24, 1300), height = Math.min(h / fit - 24, narrow ? 1400 : 860);
     page.scale.set(fit);
     page.position.set((w - width * fit) / 2, (h - height * fit) / 2);
-    back.clear().roundRect(0, 0, width, height, 24).fill({ color: COLORS.panel, alpha: 0.98 }).stroke({ width: 2, color: COLORS.line });
+    frame(back.clear(), 0, 0, width, height, 24, { alpha: 0.98 });
 
     const area = narrow ? width - EDGE * 2 : width - SIDE - EDGE * 3;
     const perRow = narrow ? 4 : TABS.length;
