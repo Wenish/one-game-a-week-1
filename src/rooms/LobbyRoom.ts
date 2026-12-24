@@ -3,7 +3,7 @@ import { Room, matchMaker, type Client } from "colyseus";
 import type { CafeRoom } from "./CafeRoom.js";
 import { GuestState, LitterState, createLobbyState, type LobbyState } from "./schema/LobbyState.js";
 import { AccountError, discordName, loadProfile, login, logout, playerOf, register, signInWithDiscord, updateProfile } from "../profiles.js";
-import { DECK_MAX, addCopy, boosterPrice, buyPrice, isCard, isFree, isPlanet, openBooster, openEnergyBooster, sellPrice, sellable, starterDeck, takeCopy, whyNotDeck, type Profile } from "../shared/collection.js";
+import { DECK_MAX, addCopy, boosterPrice, buyPrice, finishStep, isCard, isFree, isPlanet, openBooster, openEnergyBooster, sellPrice, sellable, starterDeck, takeCopy, whyNotDeck, type Profile } from "../shared/collection.js";
 import { GRADING_FEE, gradeAt, newCopy, newId, readWare, wareKey } from "../shared/grading.js";
 import { restock, stock } from "../shop.js";
 import { CARDS } from "../shared/cards.js";
@@ -82,6 +82,22 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         }
       });
     },
+    /** Take the lesson at the tutorial table. Everyone gets a round of their own. Answers like "sit". */
+    learn: (client: Client, data: any) => {
+      this.enqueue(async () => {
+        const guest = this.state.guests.get(client.sessionId);
+        if (!guest || guest.table !== -1 || guest.away) { return; }
+        const { ticket } = data ?? {};
+        if (isBrewing(guest.coffee)) { client.send("refused", { ticket, reason: "Your coffee is almost ready" }); return; }
+        guest.away = true;
+        try {
+          client.send("seat", { ticket, reservation: await matchMaker.create("lesson", { name: guest.name, player: this.players.get(client.sessionId) }) });
+        } catch {
+          this.stand(client.sessionId);
+          client.send("refused", { ticket, reason: "The bot is on a break. Try again" });
+        }
+      });
+    },
     /** Watch the match at a table, without sitting down. Answers like "sit". */
     watch: (client: Client, data: any) => {
       this.enqueue(async () => {
@@ -111,6 +127,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       Object.assign(guest, { coffee: spout + 1, drink, sips: SIPS[drink] });
       const cup = { sipAt: 0 };
       this.cups.set(client.sessionId, cup);
+      if (!loadProfile(this.players.get(client.sessionId)).guide.done.includes("coffee")) { this.change(client, (profile) => finishStep(profile, "coffee")); }
       const after = (seconds: number, act: () => void) =>
         this.clock.setTimeout(() => { if (this.cups.get(client.sessionId) === cup) { act(); } }, seconds * 1000);
       after(COFFEE_TIMES.taken, () => { guest.coffee = CUP_IN_HAND; });
@@ -164,6 +181,8 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
 
     /** Asked for once the client listens to messages. */
     profile: (client: Client) => this.sendProfile(client),
+    /** Puts the list of first steps away, or takes it out again. */
+    guide: (client: Client, data: any) => this.change(client, (profile) => { profile.guide.hidden = data?.hidden === true; }),
     /** The free cards for two planets, once. */
     starter: (client: Client, data: any) => {
       const planets = Array.isArray(data?.planets) ? [...new Set(data.planets)].filter(isPlanet) : [];
@@ -171,6 +190,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       this.change(client, (profile) => {
         if (profile.starter) { return "You already have your starter deck"; }
         profile.starter = true;
+        finishStep(profile, "starter");
         profile.deck = starterDeck(planets);
         for (const id of profile.deck) { addCopy(profile, id, newCopy(Math.random)); }
       });
@@ -192,6 +212,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         if (isFree(planet, profile)) { profile.packs--; } else if (profile.coins >= price) { profile.coins -= price; } else { return "Not enough coins"; }
         const pulls = planet === "energy" ? openEnergyBooster(profile, Math.random) : openBooster(planet, profile, Math.random);
         profile.unopened = { id: randomUUID(), planet, pulls };
+        finishStep(profile, "booster");
       });
     },
     /** All cards of a booster are turned over. */
@@ -247,6 +268,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         const from = copy.grade;
         copy.grade = gradeAt(from, Math.random);
         copy.graded = true;
+        finishStep(profile, "grade");
         result = { card, id, from, grade: copy.grade };
       });
       if (result) { client.send("graded", result); }
@@ -258,6 +280,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         const reason = whyNotDeck(deck, profile.cards);
         if (reason) { return reason; }
         profile.deck = deck;
+        finishStep(profile, "deck");
       });
     },
     /** The energy deck. What doesn't go with the deck, or isn't theirs, is replaced as it's loaded. */
@@ -471,6 +494,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   /** Someone reloaded the page during a match: puts them back on their chair, under the name they play with. */
   private returnToTable(guest: GuestState, roomId: string, taken: Set<string>, player: string) {
     const match = matchMaker.getLocalRoomById(roomId) as unknown as CafeRoom | undefined;
+    if (match?.roomName === "lesson") { guest.away = true; }
     if (match?.roomName !== "cafe") { return; }
     const side = match.state.sides[match.seatOf(player)]
       ?? match.state.sides.find((s) => GUEST_NAMES.includes(s.name) && !taken.has(s.name));

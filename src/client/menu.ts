@@ -241,6 +241,8 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       return right + 12 > size.width / 2 - half ? top : 24;
     },
     showFloor: () => show(floor),
+    /** Where the list of first steps goes: over the buttons at the right, or under the ones at the top on phones. */
+    guideArea: () => ({ width: size.width, right: roomy() ? size.width - 20 : size.width / 2 + 260, bottom: size.height - (drop.visible ? 142 : 86), top: 144, narrow: !roomy() }),
     showPicker: () => show(picker),
     showWaiting(heading: string, text: string) {
       if (!waiting.visible) { show(waiting); }

@@ -9,8 +9,9 @@ import {
   DOCK, at, movesLeft, powerOf, totalPower, activeSeat, actionOf, usesOf, whyNot, whyNotCard, whyNotUse, costOf,
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
-import { STAMPS, isCard, type BoosterKind, type OwnProfile, type Reward } from "../shared/collection.js";
+import { STAMPS, isCard, type BoosterKind, type OwnProfile, type Reward, type Step } from "../shared/collection.js";
 import { readLook, readWare } from "../shared/grading.js";
+import { lessonHint, type Hint } from "../shared/lesson.js";
 import { GUEST_NAMES, SIPS, type Drink } from "../shared/lobby.js";
 import { createAccount } from "./account.js";
 import { createActionPanel } from "./actions.js";
@@ -20,10 +21,12 @@ import { CASE_EDGE } from "./wear.js";
 import { createChat } from "./chat.js";
 import { inDiscord } from "./discord.js";
 import { createChoice } from "./choice.js";
+import { createCoach } from "./coach.js";
 import { endpoint, markConnected } from "./endpoint.js";
 import { preload } from "./creatures.js";
 import { createDeckView } from "./deckView.js";
 import { createGrading, type Graded } from "./grading.js";
+import { createGuide } from "./guide.js";
 import { createHud } from "./hud.js";
 import { createLoading } from "./loading.js";
 import type { Target } from "./lobby.js";
@@ -137,6 +140,8 @@ async function main() {
   let connecting = false;
   /** In the room, or on the way there, as a spectator. `seat` is then whoever is shown at the bottom. */
   let watching = false;
+  /** At the tutorial table: the next step. */
+  let hint: Hint | null = null;
   /** The café floor. It stays connected during a match, so others see who sits where. */
   let floor: Room<any, LobbyState> | null = null;
   /** Counts requests for a seat, so the answer to a cancelled one is recognized. */
@@ -230,6 +235,16 @@ async function main() {
     sound: openSounds,
     cancel: leaveTable,
   });
+  const guide = createGuide(tooltip, {
+    go: followStep,
+    hide: (hidden) => {
+      if (!profile) { return; }
+      setProfile({ ...profile, guide: { ...profile.guide, hidden } });
+      floor?.send("guide", { hidden });
+    },
+  });
+  const coach = createCoach(leaveTable);
+  hud.root.addChild(coach.root);
   const chat = createChat(app.canvas, {
     say: (text) => { floor?.send("chat", text); return floor !== null; },
     typing: (on) => floor?.send("typing", on),
@@ -346,6 +361,7 @@ async function main() {
   function setProfile(next: OwnProfile) {
     profile = next;
     menu.setProfile(next);
+    guide.set(next);
     deckView.setProfile(next);
     account.set(next);
     // the server missed that it was opened
@@ -368,7 +384,7 @@ async function main() {
   scene.lobby.furnish(art);
   const showdownPanel = createShowdownPanel(tooltip, art);
   hud.root.addChildAt(showdownPanel.root, 0);
-  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, played.root, preview, terms, actionPanel.root, menu.root, deckView.root, grading.root, booster.root, over);
+  ui.addChild(scene.lobby.labels, labels, choice.root, hud.root, handLayer, played.root, preview, terms, actionPanel.root, menu.root, guide.root, deckView.root, grading.root, booster.root, over);
   app.stage.addChild(lines, ui, aim);
 
   function layout() {
@@ -486,6 +502,17 @@ async function main() {
     menu.showWaiting("Taking a look…", "");
     floor.send("watch", { table, ticket });
   }
+  /** A round at the tutorial table. */
+  function learn() {
+    if (connecting || room || !floor) { return; }
+    connecting = true;
+    errand = null;
+    leading = false;
+    ticket++;
+    if (keys.size) { halt(); }
+    menu.showWaiting("Taking a seat…", "");
+    floor.send("learn", { ticket });
+  }
   function requestSeat() {
     floor.send("sit", { ...wanted, ticket });
     wanted = null;
@@ -541,12 +568,16 @@ async function main() {
   function backToMenu() {
     if (room || connecting) { floor?.send("stand"); }
     if (room && !watching) { audio.play("chair"); }
+    if (room?.state?.lesson) { floor?.send("profile"); } // it may be one more step done
     audio.setScene("cafe");
     room = null;
     connecting = false;
     watching = false;
     wanted = null;
     match = null;
+    hint = null;
+    aim.clear(); // only drawn again in a match
+    coach.show(null);
     hand = [];
     looking = [];
     choice.show([]);
@@ -608,7 +639,15 @@ async function main() {
       ordered = true;
       return browse(null, "grade");
     }
+    if (target?.kind === "lesson") { return learn(); }
     play(target?.table ?? null);
+  }
+  /** Leads to where one of the first steps happens. */
+  function followStep(step: Step) {
+    if (!walking()) { return; }
+    if (step === "match") { return play(null); }
+    if (step === "deck") { return browse(null); }
+    goTo({ kind: step === "lesson" ? "lesson" : step === "grade" ? "grader" : step === "coffee" ? "coffee" : "cashier" });
   }
 
   function walkTo(spot: { x: number; z: number }) {
@@ -665,14 +704,16 @@ async function main() {
       );
     }
     menu.advise(
-      near?.kind === "cashier" ? (menu.offer() === "starter" ? "Get my starter deck" : "Shop") : near?.kind === "grader" ? "Grade my cards" : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
+      near?.kind === "cashier" ? (menu.offer() === "starter" ? "Get my starter deck" : "Shop") : near?.kind === "grader" ? "Grade my cards" : near?.kind === "lesson" ? "Learn to play" : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
       !hasWalked ? (touch ? "Tap where you want to go" : "Walk with WASD, the arrow keys or a click")
         : eye ? `${touch ? "Tap" : "Click"} the eye to watch this match`
         : near?.kind === "cashier" ? (menu.offer() === "starter" ? "It's free, and you have coins for two boosters" : "Boosters, and single cards to buy and sell")
         : near?.kind === "grader" ? "Cards that look good are worth more with a grade"
+        : near?.kind === "lesson" ? "A short round with Barista Bot, who explains it. Stop whenever you like"
         : near ? (sitter ? `${sitter} is waiting for an opponent` : "Sit down and someone can join you")
         : cup?.sips === 0 ? "Your cup is empty. The trash can is left of the coffee machine, or just drop it"
         : cup?.drink === "cappuccino" ? `${touch ? "Tap Sip" : "Press E"} to drink your cappuccino`
+        : guide.fresh() ? "New here? Barista Bot teaches you to play, at the table in the back on the right"
         : menu.offer() === "starter" ? "Your free starter deck is waiting at the counter in the back"
         : menu.offer() === "free" ? "You have a free booster at the counter"
         : menu.offer() ? "You have enough coins for a booster at the counter"
@@ -778,8 +819,11 @@ async function main() {
     hud.update(match, {
       seat, names: [...state.sides].map((side) => side.name), seconds: state.seconds, phase: state.phase,
       connected: [...state.sides].map((side) => side.connected), hands: [...state.sides].map((side) => side.hand),
-      choosing: choosing(), watching,
-    }, advise(options));
+      choosing: choosing(), watching, lesson: state.lesson,
+    }, state.lesson ? "" : advise(options));
+    // the hand comes a moment after the state
+    if (state.lesson && state.phase === "playing" && (hand.length > 0 || state.sides[seat].hand === 0)) { hint = lessonHint(match, seat) ?? hint; }
+    coach.show(state.lesson && state.phase !== "finisher" && state.phase !== "over" ? hint?.text ?? null : null);
     hud.setRematch(state.sides[seat].rematch ? state.sides[1 - seat].name : null);
     choice.show(choosing() && !picked ? looking : []);
     if (choosing() || state.phase === "finisher" || state.phase === "over") { deckView.hide(); }
@@ -1367,10 +1411,42 @@ async function main() {
     aim.ellipse(to.x, to.y, radius, radius * 0.66).stroke({ width: 4 * scale, color: front.color, alpha: front.alpha });
   }
 
+  /** In the lesson: dots run from what to take to where it goes, or a frame pulsates around the main button. */
+  function drawHint() {
+    if (!hint?.action || !match || drag || acting || !canAct() || deckView.isOpen() || pendingCards.size || pendingMoves.size) { return; }
+    const scale = ui.scale.x, pulse = 0.65 + 0.35 * Math.sin(time * 5), { action } = hint;
+    if (action === "end") {
+      const { x, y, width, height } = hud.endBounds(), out = (5 + pulse * 5) * scale;
+      aim.roundRect(x - out, y - out, width + out * 2, height + out * 2, 22 * scale).stroke({ width: 4 * scale, color: COLORS.teal, alpha: pulse });
+      return;
+    }
+    const home = scene.pointOnScreen(0, 0, 1.02)?.clone();
+    let from: { x: number; y: number }, to: Point, radius: number;
+    if (action.type === "move") {
+      from = scene.pieceOnScreen(action.monster, 0.5)?.clone();
+      to = action.to === DOCK ? home : scene.moonOnScreen(action.to)?.clone();
+      radius = action.to === DOCK ? 200 : 118;
+    } else if (action.type === "play") {
+      const card = handSprites.find((h) => h.id === action.card);
+      if (hovered.card || !card) { return; } // reading it
+      from = ui.toGlobal({ x: card.sprite.x, y: card.sprite.y - CARD_HEIGHT * CARD_SCALE * 0.4 });
+      to = action.monster === undefined ? home : scene.pieceOnScreen(action.monster, 0.3)?.clone();
+      radius = action.monster === undefined ? 90 : 46;
+    }
+    if (!from || !to) { return; }
+    aim.ellipse(to.x, to.y, radius * scale, radius * 0.66 * scale).stroke({ width: 4 * scale, color: COLORS.teal, alpha: pulse });
+    const bend = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 40 * scale };
+    for (let i = 0; i < 9; i++) {
+      const t = (i / 9 + time * 0.45) % 1, u = 1 - t;
+      aim.circle(u * u * from.x + 2 * u * t * bend.x + t * t * to.x, u * u * from.y + 2 * u * t * bend.y + t * t * to.y, (3.5 + t * 3) * scale).fill({ color: COLORS.teal, alpha: Math.sin(t * Math.PI) });
+    }
+  }
+
   function drawAim() {
     aim.clear();
     drawShowdown();
     drawCause();
+    drawHint();
     if (!match || (!drag && !acting?.aiming)) { return; }
     const scale = ui.scale.x;
     const mark = (p: Point | null, radius: number, on: boolean) => {
@@ -1539,7 +1615,7 @@ async function main() {
     previewNote.text = describe(m);
     previewNote.position.set(0, CARD_HEIGHT * 0.76 + 10 + rim);
     const x = ui.toLocal(pointer).x;
-    preview.position.set(x > size.width / 2 ? 24 : size.width - 252, 112);
+    preview.position.set(x > size.width / 2 || room?.state?.lesson ? 24 : size.width - 252, 112);
     placeTerms(m.card, preview.x - rim, preview.x + CARD_WIDTH * 0.76 + rim, 112 + CARD_HEIGHT * 0.76);
   }
 
@@ -1625,6 +1701,10 @@ async function main() {
     notice.position.set(size.width / 2, size.height * 0.34);
     if (verdict && (verdict.wait -= dt) <= 0) { hud.say(verdict.text, verdict.color); verdict = null; }
     hud.tick(dt);
+    coach.place(size, ...hud.coachSpot());
+    coach.tick(dt);
+    guide.root.visible = walking() && profile !== null;
+    guide.place(menu.guideArea());
     placeChat();
   });
 

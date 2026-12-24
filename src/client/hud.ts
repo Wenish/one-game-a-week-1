@@ -16,6 +16,8 @@ export interface Seating {
   hands: number[];
   /** Not one of the players: `seat` is just who's shown at the bottom. */
   watching: boolean;
+  /** At the tutorial table: no clock, and the coach says what's next. */
+  lesson: boolean;
   /** Picking one of the cards from Stacked Coffee. */
   choosing: boolean;
 }
@@ -201,11 +203,12 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       });
 
       turn.visible = energy.visible = deck.visible = !over;
-      cards.visible = !over && !watching;
-      leave.visible = !watching;
-      help.x = leave.x + (watching ? 48 : -52);
+      timer.visible = round.visible = !info.lesson;
+      cards.visible = !over && !watching && !info.lesson;
+      leave.visible = !watching && !info.lesson; // the coach has a button for it
+      help.x = leave.x + (leave.visible ? -52 : 48);
       if (watching) { endTurn.set("Stop watching"); } else { endTurn.set(info.choosing ? "Pick a card" : info.phase === "resolving" ? "Resolving…"
-        : showdown ? (!myTurn ? "Waiting…" : showdown.chain.length > 0 ? "Pass priority" : "Pass focus")
+        : showdown ? (!myTurn ? "Waiting…" : info.lesson ? "Pass" : showdown.chain.length > 0 ? "Pass priority" : "Pass focus")
         : myTurn ? "End turn" : "Their turn", myTurn && !info.choosing); }
       const running = info.phase === "playing";
       urgent = running && info.seconds < ALARM_SECONDS;
@@ -235,8 +238,9 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
         const won = match.winner === seat;
         const winner = won && !watching ? "You" : info.names[match.winner];
         verdict.text = watching ? `${winner} wins!` : won ? "You win!" : "You lose";
-        rematch.visible = !watching;
-        change.set("Back to the café", true, watching ? "primary" : "quiet");
+        rematch.visible = !watching && !info.lesson;
+        change.set("Back to the café", true, rematch.visible ? "quiet" : "primary");
+        if (info.lesson && won) { reward.text = "That's all you need to know.\nReal matches start at 0 and have a clock."; }
         verdict.style.fill = won || watching ? COLORS.lamp : COLORS.text;
         reason.text = match.winMoon !== -1 ? `${winner} captured the last moon, ${mine.score} to ${them.score}`
           : mine.score !== them.score ? `Ahead after round ${LAST_ROUND}, ${mine.score} to ${them.score}`
@@ -252,6 +256,9 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       banner.style.fill = color;
       bannerTime = 1.5;
     },
+    /** The main button on screen, and where the coach fits: above it, or under the score. */
+    endBounds: () => endTurn.getBounds(),
+    coachSpot: () => [turn.y, score.y + 66 * score.scale.y] as const,
     /** How far from the bottom the chat goes: above the energy, or beside or above the result. */
     chatBottom(h: number) {
       if (energy.visible) { return 178; }
