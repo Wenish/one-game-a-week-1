@@ -33,6 +33,11 @@ export const SHOWCASE: LightPreset = {
   neon: [{ color: PALETTE.pink, intensity: 2.1, at: { x: -5, y: 1.5, z: 0.4 } }, { color: PALETTE.cyan, intensity: 1.7, at: { x: 5, y: 1, z: 0.4 } }],
 };
 
+/** Plain white light, to tell what is paint and what is lamp. Only for the review room. */
+export const NEUTRAL: LightPreset = {
+  view: { environment: { skyColor: 0xffffff, groundColor: 0x8a8a8a, intensity: 0.6 } }, front: { color: 0xffffff, intensity: 2.2, pitch: -0.7, yaw: 0.5 }, neon: [],
+};
+
 /** The café: the nebula shines in from above, and lamps make the counter the warm place in the room. */
 export const CAFE: LightPreset = {
   view: MATCH.view,
@@ -60,11 +65,12 @@ export function light(root: Container3D, { key, sun, front, neon }: LightPreset)
     face.rotation.set(front.pitch, front.yaw, 0);
     root.addChild(face);
   }
-  root.addChild(...neon.map(({ color, intensity, range, at }) => {
+  const more = neon.map(({ color, intensity, range, at }) => {
     if (range) { return new PointLight({ color, intensity, range, position: at }); }
     const side = new DirectionalLight({ color, intensity });
     side.position.set(at.x, at.y, at.z);
     side.lookAt({ x: 0, y: 0, z: 0 });
     return side;
-  }));
+  });
+  if (more.length) { root.addChild(...more); }
 }

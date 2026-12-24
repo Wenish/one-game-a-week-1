@@ -245,7 +245,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       sip.visible = cup !== null && cup.sips !== null;
       if (!cup) { return; }
       const left = roomy() ? w - 270 : w / 2 - 125, y = roomy() ? h - 128 : h - 240;
-      sip.set(cup.sips ? `Sip${cup.keys ? " (E)" : ""} · ${cup.sips} left` : "Empty", !!cup.sips);
+      sip.set(cup.sips ? `Sip${cup.keys ? " (E)" : ""}, ${cup.sips} left` : "Empty", !!cup.sips);
       sip.position.set(left, y);
       drop.resize(sip.visible ? 96 : 250);
       drop.set(cup.keys ? "Drop (Q)" : "Drop");

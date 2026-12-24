@@ -38,12 +38,11 @@ grade in by hand: a color that's already dark gets darkened again.
 
 ## 2. Shape and geometry
 
-- **Soft, heavy, simple.** Large round masses with a few sharp accents: horn, beak, crystal, antler.
+- **Heavy, simple, cut.** A few large masses, each a handful of flat planes, as if hewn with an axe. How to build them: [MODELING_STANDARDS.md](../CreatureArt/MODELING_STANDARDS.md).
 - **One idea per creature**, readable as a black shape at 60 pixels.
-- **Parts flow into each other.** Necks melt into bodies. Only things that are really separate stay so: eyes, buckles, lamps, feathers.
-- **No facets.** Curves are smooth in shading and in outline. The one exception is crystal, which is cut on purpose.
-- **Proportions:** head about 40% of the height, big low eyes, short limbs. Creatures are about 1 unit tall before the game scales them.
-- **Edges are rounded** by about a tenth of the thickness. A knife edge catches no rim light and looks like a game primitive.
+- **Large planes, not a mesh.** Planes are big and uneven and follow the form. Many small equal triangles look like a computer model, one round blob looks like a toy. Only eyes and lenses are round.
+- **Proportions:** a big head, short limbs, and one part that is far too large. Creatures are about 1 unit tall before the game scales them.
+- **Edges are crisp in the model and soft in the paint.** A painted line of light runs along them, broken here and there.
 - **The arena** is thick and worn: beveled slabs, grooves about 0.02 wide, corner stones that hold crystals.
 
 ## 3. Material

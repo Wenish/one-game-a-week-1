@@ -109,13 +109,19 @@ vec2 meet() {
 }
 // how strongly the moving light shows over the painting. More where the light is the story
 #ifndef ALIVE
-#define ALIVE 0.42
+#define ALIVE 0.34
+#endif
+// how much of the foil shows around the figure, and how much more towards the frame: the card has to read at a glance
+#ifdef SUPER
+#define FOIL vec2(0.30, 0.55)
+#else
+#define FOIL vec2(0.10, 0.45)
 #endif
 /** The painted world far behind the window. What moves in it is light from this card's own scene(). */
 vec3 world() {
   vec3 painted = texture(uBack, clamp(at(0.7) / vec2(2.3, 3.19) + 0.5, 0.0, 1.0)).rgb, moving = scene();
   float light = dot(moving, vec3(0.35, 0.45, 0.2));
-  return painted * (0.82 + 0.5 * light) + moving * ramp(0.16, 0.75, light) * ALIVE;
+  return painted * (0.98 + 0.30 * light) + moving * ramp(0.32, 0.95, light) * ALIVE;
 }
 void main() {
   const vec2 CARD = vec2(1.0, 1.38667);
@@ -127,7 +133,7 @@ void main() {
   // the window has walls, and what stands in it throws a shadow
   c *= 1.0 - 0.75 * ramp(-0.32, 0.12, box(at(0.45), CARD - 0.058, 0.115));
   c *= 1.0 - 0.6 * subject(at(0.55) - vec2(0.03, 0.09), 4.0).a;
-  vec3 shine = foil(vP);
+  vec3 shine = foil(vP) * (FOIL.x + FOIL.y * ramp(0.55, 1.15, length((vP - MID) * vec2(1.0, 0.85))));
   c += shine * (1.0 - c * 0.6);
 
 #ifdef SUPER
@@ -1716,6 +1722,8 @@ vec3 front() {
 for (const [id, like] of [
   ["cindra-hydra", "cindra-wyvern"], ["cindra-skillet", "cindra-m6"], ["vitrix-octopus", "vitrix-swap"], ["vitrix-narwhal", "vitrix-m6"], ["mosshara-sloth", "mosshara-m6"],
   ["mosshara-acorn", "mosshara-oak"], ["nocthra-magpie", "nocthra-invite"], ["nocthra-mask", "nocthra-eclipse"], ["cafe-barista", "cafe-t1"],
+  // and so do the 5th century's
+  ["cafe-wraith", "nocthra-empress"], ["cafe-golem", "nocthra-t3"],
 ]) { WORLDS[id] = WORLDS[like]; }
 
 const programs = new Map<string, GlProgram>();

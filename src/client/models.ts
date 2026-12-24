@@ -3,13 +3,14 @@ import {
 } from "@pixi/3d";
 import { paint, sculpted } from "./artDirection.js";
 import { ROOM_PROPS } from "./cafeParts.js";
+import { fill, isCreature } from "./creatures.js";
 import { unpackModels } from "./modelFile.js";
-import { MODELS, PROPS, type Part } from "./parts.js";
+import { PROPS, type Part } from "./parts.js";
 
 export { paint } from "./artDirection.js";
 export { bareTree, deathskull, eyes, pair, skullet, type Part } from "./parts.js";
 
-/** Furniture and small things are drawn from these. Only crystals have facets. */
+/** Furniture and small things are drawn from these. */
 const GEOMETRY = {
   box: new CubeGeometry({ width: 1, height: 1, depth: 1 }),
   ball: new SphereGeometry({ radius: 0.5, widthSegments: 28, heightSegments: 18 }),
@@ -32,10 +33,10 @@ export function build(parts: Part[]): Container3D {
   return model;
 }
 
-/** The sculptures of all monsters, made by `scripts/art/sculpt.ts`. */
+/** What stands on the table and in the café, made by `scripts/art/sculpt.ts`. Creatures are in `creatures.ts`. */
 const sculptures = new Map<string, Geometry3D>();
 
-/** Reads `models.bin`: await it before the first `buildModel`. Without it monsters are drawn from their bare parts. */
+/** Reads `models.bin`: await it before the first `buildModel`. Without it things are drawn from their bare parts. */
 export async function loadModels(url = "assets/models.bin") {
   const answer = await fetch(url);
   if (!answer.ok) { throw new Error(`${url}: ${answer.status}`); }
@@ -48,11 +49,19 @@ export async function loadModels(url = "assets/models.bin") {
   }
 }
 
-export const hasModel = (card: string) => card in MODELS;
-/** A monster or a prop, about 1 tall. */
-export function buildModel(card: string): Container3D {
+/** A monster or a prop, about 1 tall. A creature is empty until its file is here: wait for `ready`, or let it appear. */
+export function buildModel(card: string): Container3D & { ready?: Promise<void> } {
+  if (isCreature(card)) {
+    const model: Container3D & { ready?: Promise<void> } = new Container3D();
+    // a gem stands in for a creature that can't be loaded, so the match can go on
+    model.ready = fill(model, card).catch((err) => {
+      console.warn(`${card}: ${err}`);
+      if (!model.destroyed) { model.addChild(...build([["gem", 0xa66bff, [0, 0.55, 0], [0.5, 0.9, 0.5]]]).children); }
+    });
+    return model;
+  }
   const geometry = sculptures.get(card);
-  if (!geometry) { return build(MODELS[card] ?? PROPS[card] ?? ROOM_PROPS[card]); }
+  if (!geometry) { return build(PROPS[card] ?? ROOM_PROPS[card]); }
   const model = new Container3D();
   model.addChild(new Mesh3D({ geometry, material: sculpted() }));
   return model;

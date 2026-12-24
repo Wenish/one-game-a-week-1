@@ -8,13 +8,14 @@ this guide says how, not what.
 | Needed for | Tool |
 |---|---|
 | playing, building, testing | Node and pnpm only. All art is committed |
-| creatures, props, café furniture | the same: the sculptor is TypeScript |
+| props, café furniture | the same: the sculptor is TypeScript |
 | pictures of the review room | Chrome, or Chromium at `/opt/pw-browsers/chromium` |
-| card paintings, the arena | Blender 4.2 or later (made with 4.5.3), Cycles on the CPU |
-| card paintings, sky, floor, font | Python 3.11 or later with `numpy`, `scipy`, `pillow` (font: also `fonttools`, `brotli`) |
+| creatures, card paintings, the arena | Blender 4.2 or later (made with 4.5.3), Cycles on the CPU |
+| creatures, card paintings, sky, floor, font | Python 3.11 or later with `numpy`, `scipy`, `pillow` (creatures: also `xatlas`; font: also `fonttools`, `brotli`) |
+| creatures | three npm packages that pack the model, installed outside the repository: ["You need"](../CreatureArt/3D_ASSET_PIPELINE.md#you-need) |
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow    # outside the repository, or don't commit it
+python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow xatlas    # outside the repository, or don't commit it
 export PYTHON=$PWD/.venv/bin/python BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
 ```
 
@@ -23,10 +24,11 @@ Without Blender as a program, its Python package works too: `uv run --python 3.1
 ## The flow
 
 ```
-parts.ts ──┬─ sculpt.ts ─────────────► models.bin ─► the table, the café
-scenes.ts ─┤
-           └─ sculpt.ts --ply ─► paint.py ─► cards.py ─► assets/cards/*.webp
+creatures/roster/<id>.py ──┬─ pnpm creatures ─► assets/creatures/<id>.glb ─► the table, the café
+creatures/objects/<id>.py ─┤
+creatures/roster/set-*.py ─┴─ a finer version ─► paint.py ─► cards.py ─► assets/cards/*.webp
 pictures ────────────────────► originals.py ──────────► the three cards made after one
+parts.ts, cafeParts.ts ─► sculpt.ts ─► models.bin ─► things on the table, the café
 arena.py ─► finish.py arena ─► arena.glb, arena-color.webp, arena-glow.webp
 finish.py sky | rings | floor ─► sky.webp, rings.webp, cafe-floor.webp
 font.py ─► assets/font/
@@ -34,20 +36,18 @@ font.py ─► assets/font/
 
 Every arrow is repeatable: all randomness is seeded by the asset's id.
 
-## A new monster or Gear
+## A new monster
 
 1. Add the card to `src/shared/` as the game's rules need it.
-2. Add its parts to `MODELS` in `src/client/parts.ts` ([CREATURE_DESIGN_GUIDE.md](CREATURE_DESIGN_GUIDE.md)).
-3. `pnpm art:models`
-4. `pnpm art:look out.png "view=showcase&ids=<id>&across=1"`, then the same with `turn=205` for its back.
-5. `pnpm art:look out.png "view=table&ids=<id>,vitrix-heron,cindra-m6,nocthra-m4"`
-6. `pnpm art:check`
-7. `pnpm art:cards <id>`, then `pnpm art:look out.png "view=cards&ids=<id>&scale=0.42"`
-8. `pnpm typecheck && pnpm test && pnpm smoke`
+2. Write `scripts/creatures/roster/<id>.py` ([CREATURE_PROMPT.md](../CreatureArt/CREATURE_PROMPT.md) is the short version of all rules).
+3. `pnpm creatures <id>`, then `scripts/creatures/look.sh` for its front, back, clay and size on the table.
+4. `pnpm creatures:check`
+5. `pnpm art:cards <id>`, then `pnpm art:look out.png "view=cards&ids=<id>&scale=0.42"`
+6. `pnpm typecheck && pnpm test && pnpm smoke`
 
-## A new Trick or energy card
+## A new Trick, Gear or energy card
 
-The same without 3 to 5. The scene goes into `SCENES` in `scripts/art/scenes.ts`
+The same with `scripts/creatures/objects/<id>.py` and without 3 and 4: it only exists as a picture
 ([CARD_ILLUSTRATION_GUIDE.md](CARD_ILLUSTRATION_GUIDE.md)).
 
 ## A new rare or super rare
@@ -66,11 +66,11 @@ in front of its world. Update the table in `GAME.md`.
 
 | To change | Edit | Then run |
 |---|---|---|
-| a palette color | `PALETTE` in `style.ts`; also the page's first colors in `index.html` | `art:models`; `art:cards` if creatures change |
+| a palette color | `PALETTE` in `style.ts`; also the page's first colors in `index.html` | `art:models`, `creatures` and `art:cards` |
 | how strong neon edges are | `rim` in `FINISHES` | `art:models` |
 | the brush | `brushStrokes`, `brushed` in `artDirection.ts` | nothing |
 | light on the table | `MATCH` in `lights.ts` | nothing |
-| light on cards | `lights()` in `paint.py` | `art:cards` (80 minutes for all) |
+| light on cards | `lights()` in `paint.py` | `art:cards` (35 minutes for all) |
 | how painterly cards are | `brush()` in `cards.py` | `cards.py` alone, on the renders kept in `node_modules/.cache/cards` (3 minutes) |
 
 Change one number, look, then change the next. Always compare with the pictures in `images/`.

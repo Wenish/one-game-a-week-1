@@ -42,7 +42,7 @@ The client draws with **PixiJS 3D** (`@pixi/3d`), and `pixi.js` for the HUD and 
 - Read `node_modules/@pixi/3d/skills/pixijs-3d/SKILL.md` and the reference for your job before writing any
   of it (run `pnpm install` first). The library is new, and unlike both Three.js and the old `pixi3d` package.
 - `src/client/lobby.ts` is the walkable café (its room is `LobbyRoom`, its layout and walking `src/shared/lobby.ts`),
-  `scene.ts` the 3D match table and the camera, `swarm.ts` Deathskull in Space Wood's entrance, `denial.ts` what Deny looks like as it resolves, `parts.ts` what monsters and things are made of (`cafeParts.ts` for the café), `models.ts` loads and shows them, `style.ts` the palette and finishes, `artDirection.ts` the shaders of surfaces and light, `lights.ts` the light presets, `cardArt.ts` puts cards together, `foil.ts` the shaders of rare cards, `hud.ts`,
+  `scene.ts` the 3D match table and the camera, `swarm.ts` Deathskull in Space Wood's entrance, `denial.ts` what Deny looks like as it resolves, `parts.ts` what things on the table are made of (`cafeParts.ts` for the café), `models.ts` shows them and the creatures, which `creatures.ts` loads, `style.ts` the palette and finishes, `artDirection.ts` the shaders of surfaces and light, `lights.ts` the light presets, `cardArt.ts` puts cards together, `foil.ts` the shaders of rare cards, `hud.ts`,
   `menu.ts` (with the cashier's boosters), `played.ts` (the enemy's cards behind what just happened), `choice.ts` (pick a card), `deckView.ts` (deck and collection, the cashier's single cards, and picking one to grade), `grading.ts` (the moment it gets its grade) and `booster.ts` (opening one) the screens, `wear.ts` what a card's condition looks like, `account.ts` the login form, `chat.ts` the chat's log and text field (page elements over the canvas), `sound.ts` plays the sounds (`audio.play("click")`), `soundConfig.ts` lists them all with their files and volumes, `ambience.ts` decides when the background sounds play, `ships.ts` the spaceships outside the window, `soundPanel.ts` the volumes players set, `loading.ts` the loading screen (drawn in `index.html`; it goes once `arrived()` in `index.ts` is true), and `index.ts` connects them to the room and handles dragging.
 - Use another renderer only if the design in `GAME.md` says so. A 2D game can use `pixi.js` alone.
 
@@ -51,9 +51,10 @@ The community chose the art direction on day 1. It's in `GAME.md` under "Art dir
 your own taste: new things should look like they belong with what's there.
 
 - `Documentation/ArtDirection/README.md` says how each kind of art is made and checked. Read it and the guide for your job first.
-- A new monster needs parts in `src/client/parts.ts`, then `pnpm art:models` (no other tools needed). Every new card needs a painting:
+- Every creature is a file in `scripts/creatures/roster/`, every object on a Trick, Gear or energy card one in `scripts/creatures/objects/`: read `Documentation/CreatureArt/README.md`.
+  Then `pnpm creatures <id>` (Blender, and the Python and npm packages from `3D_ASSET_PIPELINE.md` there, which stay out of `package.json`) and `pnpm creatures:check`. Models are in `public/assets/creatures/`, loaded by `src/client/creatures.ts`. Every new card needs a painting:
   `pnpm art:cards <id>` (Blender, and Python with numpy, scipy and pillow). `pnpm test` fails while one is missing. `pnpm art:look` takes
-  pictures without a server, `pnpm art:check` measures the sculptures.
+  pictures without a server. `pnpm art:models` rebuilds what stands on the table and in the café.
 - Any source is fine: existing models and textures, procedural ones made in code, or your own made and
   baked in Blender. Pick what fits the direction.
 - **Existing art** needs a license that allows redistribution (CC0 is simplest). Add each source to

@@ -5,21 +5,25 @@
  *   ?view=table     a match in progress, from the gameplay camera. `ids` are the monsters, first half yours
  *                   `fx` plays an effect (hit, block, capture, defeat, starlight, swarm, deny, finisher), seen `after` seconds later
  *   ?view=cards     cards at the size `scale` (0.42 is the hand, 1.6 the largest)
- *   ?view=showcase  creatures in rows, `across` in each, as if on a plinth. `turn` in degrees, `up` how high the camera is
+ *   ?view=showcase  creatures in rows, `across` in each, as if on a plinth. `turn` in degrees (one, or one for each), `up` how high the camera is
+ *   ?view=sheet     everything about one creature: front, three quarters, side and back, then as the match's camera sees it, a close-up,
+ *                   its silhouette and its bare form. `light=neutral` for white light, also in the showcase, and `bare=1` for all of them without paint
  *   ?view=lobby     the café without guests
  * `ids=monsters`, `gear` or `all` stands for all of them. Without `view` it's the table.
  */
-import { View3D } from "@pixi/3d";
+import { Container3D, FlatMaterial, Material3D, View3D, type Mesh3D } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
 import { CARDS } from "../../../src/shared/cards.js";
 import type { Match, Monster } from "../../../src/shared/rules.js";
 import { createCardArt } from "../../../src/client/cardArt.js";
-import { SHOWCASE, light } from "../../../src/client/lights.js";
+import { NEUTRAL, SHOWCASE, light } from "../../../src/client/lights.js";
 import { buildModel } from "../../../src/client/models.js";
 import { createScene } from "../../../src/client/scene.js";
 import { loadFont, sideColor } from "../../../src/client/theme.js";
 
 const query = new URLSearchParams(location.search);
+/** The form itself without paint, every triangle flat: what was sculpted, and nothing else. */
+const clay = () => new Material3D({ baseColor: 0xa39cb4, roughness: 0.8, extraBits: [{ name: "clay", attributes: { aColor1: "float32x4" }, gl: { vertex: { beforeTransform: "if (aColor1.w > 1.5 / 255.0 && aColor1.w < 2.5 / 255.0) { position.xyz = vec3(0.0); }" }, fragment: { material: "normal = normalize(cross(dFdx(vPosition), dFdy(vPosition)));" } } }] });
 const view = query.get("view") ?? "table";
 const all = Object.values(CARDS);
 const kinds: Record<string, () => string[]> = {
@@ -74,19 +78,32 @@ if (view === "cards") {
     finisher: () => scene.startFinisher({ ...match, winner: 0, winMoon: 0 }),
   };
   start = effects[query.get("fx") ?? ""] ?? null;
-} else if (view === "showcase") {
+} else if (view === "showcase" || view === "sheet") {
   scene.view.visible = false;
-  const across = Number(query.get("across") ?? 6), rows = Math.ceil(ids.length / across), up = (Number(query.get("up") ?? 18) * Math.PI) / 180, turn = (Number(query.get("turn") ?? 25) * Math.PI) / 180;
-  const stage = new View3D({ autoResize: true, eventMode: "none", passes: [new BloomEffect({ intensity: 0.7, radius: 0.62 })], ...SHOWCASE.view });
+  const sheet = view === "sheet";
+  if (sheet) { ids.length = 1; ids.push(...Array(7).fill(ids[0])); }
+  const preset = query.get("light") === "neutral" ? NEUTRAL : SHOWCASE;
+  const across = sheet ? 4 : Number(query.get("across") ?? 6), rows = Math.ceil(ids.length / across), up = (Number(query.get("up") ?? 18) * Math.PI) / 180, turns = (query.get("turn") ?? "25").split(",").map((t) => (Number(t) * Math.PI) / 180);
+  const stage = new View3D({ autoResize: true, eventMode: "none", passes: [new BloomEffect({ intensity: 0.7, radius: 0.62 })], ...preset.view });
   app.stage.addChildAt(stage, 0);
-  light(stage.root, SHOWCASE);
-  const high = 1.5, wide = 1.35;
+  light(stage.root, preset);
+  // `room` is how tall a place each has
+  const high = Number(query.get("room") ?? (sheet ? 1.62 : 1.5)), wide = 1.35;
   ids.forEach((id, i) => {
-    const model = buildModel(id), row = Math.floor(i / across);
-    model.position.set((i % across - (Math.min(across, ids.length) - 1) / 2) * wide, ((rows - 1) / 2 - row) * high - 0.52, 0);
+    const model = buildModel(id), row = Math.floor(i / across), turn = turns[i % turns.length];
+    model.position.set((i % across - (Math.min(across, ids.length) - 1) / 2) * wide, ((rows - 1) / 2 - row) * high - 0.52 - (high - 1.5) / 2, 0);
     model.rotation.set(up, 0, 0);
-    model.children[0].rotation.y = turn;
-    stage.root.addChild(model);
+    const stand = new Container3D({ parent: stage.root });
+    stand.position.copyFrom(model.position); stand.rotation.set(up, 0, 0);
+    model.position.set(0, 0, 0); model.rotation.set(0, query.has("sides") && i >= ids.length / 2 ? -turn - 0.35 : turn, 0);
+    stand.addChild(model);
+    if (sheet) {
+      model.rotation.y = [0, 0.7, Math.PI / 2, Math.PI, 0.35, 0.5, 0.7, 0.7][i];
+      if (i === 4) { stand.rotation.x = 0.95; stand.position.y += 0.3; }
+      if (i === 5) { stand.scale.set(1.75); stand.position.y -= 1.05; }
+    }
+    const bare = sheet && i === 6 ? new FlatMaterial({ color: 0xb9a8d8 }) : (sheet && i === 7) || query.has("bare") ? clay() : null;
+    if (bare) { void (model as { ready?: Promise<void> }).ready?.then(() => { for (const mesh of model.children) { (mesh as Mesh3D).material = bare; } }); }
   });
   const aspect = app.screen.width / app.screen.height, tall = Math.max(rows * high, (Math.min(across, ids.length) * wide) / aspect);
   stage.camera.fov = 20;

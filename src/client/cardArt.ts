@@ -1,4 +1,4 @@
-import { Assets, Container, FillGradient, Graphics, Mesh, Point, RenderTexture, Sprite, Texture, type Application } from "pixi.js";
+import { Assets, Container, FillGradient, Graphics, Mesh, Point, RenderTexture, Sprite, Text, Texture, type Application } from "pixi.js";
 import { CARDS, PLANETS, TRIGGERS, abilitiesOf, effectText, keywordName, recycled, type Card } from "../shared/cards.js";
 import { TOP_GRADE, WEAR_LOOKS, type Copy } from "../shared/grading.js";
 import { createFoil, foilGeometry, hasFoil } from "./foil.js";
@@ -16,6 +16,11 @@ const gradient = (colors: number[], diagonal = false) => new FillGradient({
 });
 
 export type CardArt = ReturnType<typeof createCardArt>;
+
+/** The border of common cards, and where their picture ends. */
+const BLACK = 0x050409, PLAIN_END = 235;
+/** Where the text of a card starts, and how wide it may be. */
+const LEFT = 22, READ = 256;
 
 export function createCardArt(app: Application) {
   /** Whole cards, and for rares only what's printed on top: the rest is a shader. */
@@ -56,10 +61,11 @@ export function createCardArt(app: Application) {
     return subject;
   }
 
-  /** The framed picture of a card without a shader. It melts into the panel, so the name reads. */
-  function drawPicture(color: number, painting: Texture | null): Container[] {
+  /** The framed picture of a card without a shader. It melts into the panel, or ends in a straight line if it's `plain`. */
+  function drawPicture(color: number, painting: Texture | null, plain: boolean): Container[] {
     const box = { x: 11, y: 11, w: CARD_WIDTH - 22, h: 229, r: 15 };
     const mask = new Graphics().roundRect(box.x, box.y, box.w, box.h, box.r).fill(0xffffff);
+    if (plain) { mask.clear().roundRect(box.x, box.y, box.w, 60, box.r).rect(box.x, box.y + 30, box.w, PLAIN_END - box.y - 30).fill(0xffffff); }
     const art = new Container({ mask });
     art.addChild(new Graphics().rect(box.x, box.y, box.w, box.h).fill(gradient([mix(color, PALETTE.void, 0.86), mix(color, PALETTE.void, 0.62), COLORS.panel])));
     if (painting) {
@@ -67,6 +73,7 @@ export function createCardArt(app: Application) {
       picture.scale.set(Math.max(box.w / painting.width, box.h / painting.height));
       art.addChild(picture);
     }
+    if (plain) { return [mask, art, new Graphics().rect(10, PLAIN_END, CARD_WIDTH - 20, 5).fill(BLACK)]; }
     art.addChild(new Graphics().rect(box.x, 186, box.w, 55).fill(new FillGradient({
       type: "linear", start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: "local",
       colorStops: [{ offset: 0, color: "rgba(23,18,38,0)" }, { offset: 1, color: "rgba(23,18,38,1)" }],
@@ -84,15 +91,19 @@ export function createCardArt(app: Application) {
         colorStops: [{ offset: 0, color: "rgba(8,4,20,0)" }, { offset: 0.17, color: "rgba(8,4,20,0.74)" }, { offset: 1, color: "rgba(8,4,20,0.8)" }],
       })));
     } else if (hasFoil(card.id)) {
-      root.addChild(new Graphics().roundRect(9, 236, CARD_WIDTH - 18, CARD_HEIGHT - 245, 17).fill({ color: COLORS.panel, alpha: 0.84 }));
+      // nearly full art: the picture goes on behind the text, darker, without an edge
+      root.addChild(new Graphics().roundRect(9, 200, CARD_WIDTH - 18, CARD_HEIGHT - 209, 17).fill(new FillGradient({
+        type: "linear", start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: "local",
+        colorStops: [{ offset: 0, color: "rgba(17,12,30,0)" }, { offset: 0.2, color: "rgba(17,12,30,0.66)" }, { offset: 0.45, color: "rgba(17,12,30,0.74)" }, { offset: 1, color: "rgba(17,12,30,0.66)" }],
+      })));
     } else {
-      // a dark frame with a line of light: the planet's for commons, silver for uncommons
-      const line = card.rarity === "common" ? gradient([mix(color, PALETTE.void, 0.12), mix(color, PALETTE.plum, 0.62), mix(color, PALETTE.void, 0.35)])
-        : gradient([0xf4f0ff, 0x8f86b8, 0xe6deff, 0x6e6596, 0xd8d0f8], true);
-      root.addChild(new Graphics().roundRect(0, 0, CARD_WIDTH, CARD_HEIGHT, 24).fill(mix(color, PALETTE.void, 0.86))
-        .roundRect(2, 2, CARD_WIDTH - 4, CARD_HEIGHT - 4, 22).stroke({ width: card.rarity === "common" ? 3 : 4.5, fill: line })
-        .roundRect(10, 10, CARD_WIDTH - 20, CARD_HEIGHT - 20, 16).fill(COLORS.panel), ...drawPicture(color, painting));
-      root.addChild(new Graphics().roundRect(10, 10, CARD_WIDTH - 20, CARD_HEIGHT - 20, 16).stroke({ width: 1.5, color: mix(color, PALETTE.plum, 0.45), alpha: 0.8 }));
+      const common = card.rarity === "common", inside = new Graphics().roundRect(10, 10, CARD_WIDTH - 20, CARD_HEIGHT - 20, 16).fill(COLORS.panel);
+      const outside = new Graphics().roundRect(0, 0, CARD_WIDTH, CARD_HEIGHT, 24).fill(common ? BLACK : mix(color, PALETTE.void, 0.86));
+      // commons are plain printed cards: a black border, and a picture with a straight end. Uncommons have a line of silver,
+      // their planet's color around the picture, and the picture melts into the text
+      if (!common) { outside.roundRect(2, 2, CARD_WIDTH - 4, CARD_HEIGHT - 4, 22).stroke({ width: 4.5, fill: gradient([0xf4f0ff, 0x8f86b8, 0xe6deff, 0x6e6596, 0xd8d0f8], true) }); }
+      root.addChild(outside, inside, ...drawPicture(color, painting, common));
+      if (!common) { root.addChild(new Graphics().roundRect(10, 10, CARD_WIDTH - 20, CARD_HEIGHT - 20, 16).stroke({ width: 1.5, color: mix(color, PALETTE.plum, 0.45), alpha: 0.8 })); }
     }
 
     const add = (text: string, size: number, x: number, y: number, options = {}) => {
@@ -102,16 +113,22 @@ export function createCardArt(app: Application) {
       root.addChild(node);
       return node;
     };
-    const name = add(card.name, 30, 150, 262, { fontWeight: "800" });
-    if (name.width > 262) { name.scale.set(262 / name.width); }
+    // everything you read starts at the same left edge
+    const write = (text: string, size: number, y: number, options = {}) => {
+      const node = add(text, size, LEFT, y, options);
+      node.anchor.set(0, 0.5);
+      node.scale.set(Math.min(1, READ / node.width));
+    };
+    write(card.name, 30, 262, { fontWeight: "800" });
     const type = card.type === "monster" ? "Monster" : card.type === "gear" ? "Gear" : card.type === "energy" ? "Energy" : card.showdown ? "Showdown Trick" : "Trick";
-    add(`${planetName} · ${type}`, 18, 150, 290, { fill: mix(color, 0xffffff, 0.45) });
+    // only what it is: which planet it's from shows in its colors
+    write(type, 18, 290, { fill: mix(color, 0xffffff, 0.5) });
     // what's below that shares the room down to the edge: keywords as labels, then the text
     const keyword = mix(color, 0xffffff, 0.5);
     const lines: Container[] = [];
     /** Labels next to each other, as wide as the card at most. */
     const addRow = (row: Container) => {
-      row.scale.set(Math.min(1, 262 / row.width));
+      row.scale.set(Math.min(1, READ / row.width));
       const holder = new Container();
       holder.addChild(row);
       lines.push(holder);
@@ -168,13 +185,13 @@ export function createCardArt(app: Application) {
     }
     if (card.action) {
       lines.push(label(effectText(card.action.effect, (name) => term(name.replace(" ", "\u00a0"))), 22, {
-        fontWeight: "600", padding: 6, align: "center", wordWrap: true, wordWrapWidth: 256, lineHeight: 25, tagStyles: termTags(keyword),
+        fontWeight: "600", padding: 6, wordWrap: true, wordWrapWidth: READ, lineHeight: 25, tagStyles: termTags(keyword),
       }));
     }
     if (card.trigger) {
       // Always the same two parts: when it happens, then what happens
       lines.push(label(`<t>${TRIGGERS[card.trigger].name}:</t> ${effectText(card.effect, (name) => term(name.replace(" ", "\u00a0")))}`, 22, {
-        fontWeight: "600", padding: 6, align: "center", wordWrap: true, wordWrapWidth: 256, lineHeight: 25,
+        fontWeight: "600", padding: 6, wordWrap: true, wordWrapWidth: READ, lineHeight: 25,
         tagStyles: { ...termTags(keyword), t: { fill: COLORS.lamp, fontWeight: "800" } },
       }));
     }
@@ -184,13 +201,19 @@ export function createCardArt(app: Application) {
       }
     }
     const room = 94, gap = 8;
-    const total = lines.reduce((sum, line) => sum + line.height + gap, -gap);
-    const fit = Math.min(1, room / total);
-    let y = 307 + (room - total * fit) / 2;
+    /** How tall it all is at the scale `k`. Smaller text gets longer lines, so it always uses the whole width. */
+    const tall = (k: number) => {
+      for (const line of lines) { if (line instanceof Text && line.style.wordWrap) { line.style.wordWrapWidth = READ / k; } }
+      return (lines.reduce((sum, line) => sum + line.height + gap, -gap)) * k;
+    };
+    let fit = 1;
+    while (tall(fit) > room && fit > 0.5) { fit -= 0.03; }
+    const total = tall(fit);
+    let y = 307 + Math.min(5, (room - total) / 2);
     for (const line of lines) {
-      const { width, height } = line;
+      const { height } = line;
       line.scale.set(fit);
-      line.position.set(150 - (width * fit) / 2, y);
+      line.position.set(LEFT, y);
       y += (height + gap) * fit;
       root.addChild(line);
     }

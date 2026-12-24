@@ -362,9 +362,9 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     const names = planetsOf(all).map((id) => PLANETS[id].name).join(" + ");
     if (tab === "mine") {
       const total = (type: string) => all.filter((id) => CARDS[id].type === type).length;
-      title.text = !all.length ? "Your deck" : playing ? names : `${names || "Café"} · ${all.length} cards`;
+      title.text = !all.length ? "Your deck" : playing ? names : `${names || "Café"}, ${all.length} cards`;
       summary.text = all.length === 0 ? "" : !playing && all.length < DECK_MIN ? `${plural(DECK_MIN - all.length, "card")} to go. A deck has ${DECK_MIN} to ${DECK_MAX}`
-        : [...(playing ? [plural(all.length, "card")] : []), plural(total("monster"), "monster"), plural(total("trick"), "Trick"), `${total("gear")} Gear`, ...(pile !== null ? [`${pile} left to draw`] : [])].join(" · ");
+        : [...(playing ? [plural(all.length, "card")] : []), plural(total("monster"), "monster"), plural(total("trick"), "Trick"), `${total("gear")} Gear`, ...(pile !== null ? [`${pile} left to draw`] : [])].join(", ");
       summary.style.fill = !playing && all.length > 0 && all.length < DECK_MIN ? COLORS.danger : COLORS.muted;
     } else if (tab === "words") {
       title.text = "Keywords";
@@ -372,22 +372,22 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       summary.style.fill = COLORS.muted;
     } else if (mode === "grade") {
       title.text = tab === "new" ? "Card grading" : tab === "cafe" ? "Your café cards" : tab === "energy" ? "Your energy cards" : `Your ${PLANETS[tab as PlanetId].name} cards`;
-      summary.text = `${plural(profile.coins, "coin")} · Click the one to grade`;
+      summary.text = `${plural(profile.coins, "coin")}. Click the one to grade`;
       summary.style.fill = COLORS.muted;
     } else if (mode === "trade") {
       const total = Object.values(stock).reduce((sum, count) => sum + count, 0);
       title.text = tab === "shop" ? "Single cards" : tab === "cafe" ? "Your café cards" : tab === "energy" ? "Your energy cards" : `Your ${PLANETS[tab as PlanetId].name} cards`;
-      summary.text = `${plural(profile.coins, "coin")} · ${tab === "shop" ? `${plural(total, "card")} sold by players` : "Click the one to sell"}`;
+      summary.text = `${plural(profile.coins, "coin")}. ${tab === "shop" ? `${plural(total, "card")} sold by players` : "Click the one to sell"}`;
       summary.style.fill = COLORS.muted;
     } else if (tab === "energy") {
       title.text = "Energy deck";
       const counts = planetsOf(playing ?? profile.deck).map((planet) => `${energy().filter((id) => CARDS[id].planet === planet).length} ${PLANETS[planet].name}`);
-      summary.text = counts.length ? `${counts.join(" + ")} · 2 flip each turn` : "It comes with your first deck";
+      summary.text = counts.length ? `${counts.join(" + ")}, 2 flip each turn` : "It comes with your first deck";
       summary.style.fill = COLORS.muted;
     } else {
       const here = Object.values(CARDS).filter(inTab);
       title.text = tab === "cafe" ? "Café cards" : PLANETS[tab as PlanetId].name;
-      summary.text = `${here.filter((card) => profile.cards[card.id]).length} of ${here.length} found${editable ? ` · Deck ${all.length} of ${DECK_MIN}–${DECK_MAX}` : ""}`;
+      summary.text = `${here.filter((card) => profile.cards[card.id]).length} of ${here.length} found${editable ? `. Deck ${all.length} of ${DECK_MIN}–${DECK_MAX}` : ""}`;
       summary.style.fill = COLORS.muted;
     }
     for (const { item: { key, card, copy }, count, badge, sprite } of cards) {
@@ -436,7 +436,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   /** What to know before paying for a grade: it's all about how the card looks. */
   function gradingHelp({ card, copy }: Item): string {
     if (copy.graded) { return `${term(`Grade ${copy.grade}:`)} ${gradeName(copy.grade)}. The cashier pays ${sellPrice(card.id, copy)} coins.`; }
-    const worth = [4, 6, 8, 9, TOP_GRADE].map((grade) => `${term(`${grade}:`)} ${sellPrice(card.id, { ...copy, grade, graded: true })}`).join(" · ");
+    const worth = [4, 6, 8, 9, TOP_GRADE].map((grade) => `${term(`${grade}:`)} ${sellPrice(card.id, { ...copy, grade, graded: true })}`).join(", ");
     return `Look for wear: a clean card gets a high grade. It may come back better, never worse.\nSells for ${sellPrice(card.id, copy)} now. With a grade of\n${worth}`;
   }
 
@@ -450,7 +450,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       big.show(card.id, copy);
       big.scale.set(copy?.graded ? 0.66 : BIG); // its case takes some room
       const rarity = card.rarity === "super" ? "Super rare" : card.rarity[0].toUpperCase() + card.rarity.slice(1);
-      facts.text = `${rarity} · ${mode === "deck" || !copy ? CENTURIES.find((c) => c.id === card.century).name : copy.graded ? `Grade ${copy.grade}, ${gradeName(copy.grade)}` : "No grade yet"}`;
+      facts.text = `${rarity}, ${mode === "deck" || !copy ? CENTURIES.find((c) => c.id === card.century).name : copy.graded ? `Grade ${copy.grade}, ${gradeName(copy.grade)}` : "No grade yet"}`;
       meaning.text = mode === "grade" && copy ? gradingHelp(item) : explainText(card);
     }
     refresh();

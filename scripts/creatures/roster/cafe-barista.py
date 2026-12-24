@@ -1,0 +1,34 @@
+"""Red Panda Ronin: left the temple, kept the discipline, serves the best espresso this side of the moon."""
+from kit.anatomy import *
+
+RUST, INKY, CREAM, INDIGO, STRAW, STEEL = 0xC0502C, 0x3A2038, 0xF6E4D4, 0x35589A, 0xE0B06A, 0xC8D0DC
+
+def build(c):
+    # a wide robe, crossed at the front, with a sash
+    c.add("robe", block([(0, 0.150, 0.0, 0.265, 0.225), (0, 0.330, 0.0, 0.215, 0.180), (0, 0.500, 0.0, 0.195, 0.160), (0, 0.640, 0.0, 0.185, 0.145), (0, 0.715, 0.0, 0.105, 0.090)], [(0, dark(INDIGO)), (0.4, INDIGO), (1, 0x4A72B8)], up=(0, 0, 1), sides=9, cap=(0, 0)), mat="painted", rough=0.05)
+    c.add("skirt", [plate([(np.sin(a) * 0.175, 0.400, np.cos(a) * 0.150), (np.sin(a) * 0.255, 0.255, np.cos(a) * 0.220), (np.sin(a) * 0.310, 0.090, np.cos(a) * 0.270)], 0.112, 0.030, [(0, INDIGO), (0.8, 0x4A72B8), (1, CREAM)], face=(np.sin(a), 0.1, np.cos(a)), outline=[(0, 0.6), (0.9, 1), (1, 0.9)]) for a in np.arange(9) * TAU / 9 + 0.35], mat="painted", rough=0.04, follow=((0, 0.4, 0), 0.5, 0.05))
+    c.add("collar", [plate([(s * 0.125, 0.715, 0.075), (s * 0.055, 0.590, 0.160), (-s * 0.060, 0.450, 0.172)], 0.042, 0.030, col, face=(s * 0.3, 0.2, 1), outline="slab") for s, col in ((-1, CREAM), (1, [(0, 0xD8C0B8), (1, CREAM)]))], mat="painted", rough=0.04)
+    c.add("sash", block([(0, 0.395, 0.0, 0.222, 0.186), (0, 0.470, 0.0, 0.212, 0.178)], [(0, 0x9A2838), (1, 0xD0485A)], up=(0, 0, 1), sides=9, cap=(0, 0)), rock((0.090, 0.430, 0.185), (0.115, 0.095, 0.070), 0xD0485A, seed=3, n=12), [plate([(0.090, 0.420, 0.195), (0.090 + x, 0.330, 0.222), (0.090 + x * 1.6, 0.235, 0.232)], 0.036, 0.018, [(0, 0x9A2838), (1, 0xE86A74)], outline="slab") for x in (-0.030, 0.035)], mat="painted", rough=0.03)
+    for s in (-1, 1): c.add(f"leg {s}", block([(s * 0.105, 0.200, 0.02, 0.066), (s * 0.115, 0.060, 0.02, 0.058)], INKY, up=(0, 0, 1), sides=6, cap=(0, 0)), block([(s * 0.115, 0.048, -0.030, 0.064, 0.042), (s * 0.120, 0.050, 0.120, 0.072, 0.044)], [(0, INKY), (1, 0x5A3450)], sides=7), box((s * 0.118, 0.012, 0.050), (0.140, 0.024, 0.260), 0x9A6A48), mat="hide", rough=0.04)
+    nod = ((0, 0.70, 0), 0.6, 0.05)
+    c.add("head", stone([(0.130, -0.170), (0.235, -0.07), (0.245, 0.04), (0.180, 0.14), (0.09, 0.18)], (0, 0.880, 0.020), color=[(0, dark(RUST)), (0.4, RUST), (1, 0xD87040)], cuts=24, wide=(1.12, 0.88), seed=6), mat="hide", rough=0, follow=nod)
+    # white cheeks, brows and muzzle, and the tear marks
+    for s in (-1, 1):
+        c.add(f"cheek {s}", plate([(s * 0.135, 0.835, 0.225), (s * 0.215, 0.815, 0.165), (s * 0.290, 0.870, 0.050)], 0.075, 0.040, [(0, CREAM), (1, 0xFFF6EC)], face=(s * 0.8, -0.1, 1), outline="scale"), mat="hide", rough=0.05, follow=nod); c.add(f"brow {s}", rock((s * 0.092, 0.968, 0.205), (0.098, 0.058, 0.050), 0xFFF6EC, seed=5, n=11), mat="hide", rough=0, follow=nod)
+        c.add(f"ear {s}", ear((s * 0.195, 0.960, 0.0), (s * 0.325, 1.060, -0.02), 0.088, RUST, inside=0xFFF6EC, face=(s * 0.25, 0.1, 1), outline=[(0, 0.8), (0.45, 1), (0.85, 0.6), (1, 0.15)]), mat="hide", follow=nod)
+    eyes(c, (0.108, 0.892, 0.232), 0.090, out=0.38, up=0.06, tall=1.15, follow=nod)
+    c.add("muzzle", block([(0, 0.822, 0.190, 0.112, 0.078), (0, 0.812, 0.300, 0.064, 0.050)], [(0, CREAM), (1, 0xFFF6EC)], sides=8), mat="hide", rough=0.05, follow=nod); c.add("nose", ball((0, 0.840, 0.324), (0.062, 0.046, 0.040), 0x24121E, n=7), mat="ceramic", follow=nod); c.add("mouth", block([(-0.034, 0.786, 0.302, 0.006), (0, 0.776, 0.316, 0.008), (0.034, 0.786, 0.302, 0.006)], 0x4A1C28, up=(0, 0, 1), sides=4), mat="ceramic", rough=0, follow=nod)
+    # a traveller's hat of straw in three rings
+    hat = lambda m: m.turn(-0.10, 0, 0, about=(0, 1.03, 0)); H = (0, 1.025, -0.010)
+    c.add("hat", hat(turned([(0.355, -0.035), (0.372, -0.022), (0.268, 0.062), (0.05, 0.05)], H, color=[(0, 0x9A6A38), (0.4, STRAW), (1, 0xF4D090)], sides=11)), hat(turned([(0.275, 0.045), (0.284, 0.058), (0.165, 0.145), (0.05, 0.13)], H, color=[(0, 0x9A6A38), (0.3, STRAW), (1, 0xF4D090)], sides=11, turn=0)), hat(turned([(0.172, 0.128), (0.180, 0.140), (0.055, 0.225), (0.012, 0.232)], H, color=[(0, 0x9A6A38), (0.3, STRAW), (1, 0xFFE4A8)], sides=10)), mat="painted", rough=0.05, follow=nod)
+    # sword arm: a portafilter with a very long handle, over the shoulder
+    f = dict(follow=((-0.18, 0.62, 0), 0.7, 0.06)); g, t = vec([-0.330, 0.470, 0.215]), vec([-0.470, 1.120, -0.080]); d = t - g
+    c.add("sleeve -1", block([(-0.150, 0.655, 0.0, 0.074), (-0.300, 0.540, 0.060, 0.090), (-0.325, 0.490, 0.140, 0.096)], [(0, 0x4A72B8), (0.8, INDIGO), (1, CREAM)], sides=7, cap=(0.3, 0)), mat="painted", rough=0.05, **f); c.add("hand -1", rock(g, (0.112, 0.105, 0.110), INKY, seed=2, n=12), mat="hide", rough=0, **f)
+    c.add("grip", block([(*(g - d * 0.26), 0.024), (*(g - d * 0.20), 0.032), (*(g + d * 0.34), 0.027)], [(0, 0x5A2C2C), (1, 0x8A4A38)], up=(0, 0, 1), sides=7), mat="painted", rough=0.03, **f); c.add("shaft", block([(*(g + d * 0.32), 0.034), (*(g + d * 0.37), 0.034)], 0xE8B058, up=(0, 0, 1), sides=7, cap=(0, 0)), block([(*(g + d * 0.36), 0.018), (*(g + d * 0.84), 0.018)], STEEL, up=(0, 0, 1), sides=6), mat="metal", rough=0.02, **f)
+    c.add("basket", turned([(0.068, -0.055), (0.104, -0.045), (0.112, 0.030), (0.122, 0.038), (0.122, 0.055), (0.100, 0.055), (0.092, 0.030)], g + d * 0.98, (0, 0.35, 1), [(0, 0x6A7488), (0.5, STEEL), (0.85, 0xF4F8FC), (1, 0x4A3030)], sides=11), turned([(0.03, 0.0), (0.094, 0.004), (0.03, 0.012)], g + d * 0.98 + vec([0, 0.35, 1]) / 1.06 * 0.036, (0, 0.35, 1), [(0, 0x3A1C14), (1, 0x6A3A24)], sides=11), mat="metal", rough=0.02, **f)
+    # the other hand serves
+    k = dict(follow=((0.18, 0.62, 0), 0.6, 0.05)); c.add("sleeve 1", block([(0.150, 0.655, 0.0, 0.074), (0.290, 0.525, 0.080, 0.090), (0.265, 0.495, 0.185, 0.094)], [(0, 0x4A72B8), (0.8, INDIGO), (1, CREAM)], sides=7, cap=(0.3, 0)), mat="painted", rough=0.05, **k); c.add("hand 1", rock((0.250, 0.480, 0.260), (0.115, 0.080, 0.115), INKY, seed=4, n=12), mat="hide", rough=0, **k)
+    c.add("saucer", turned([(0.055, 0.0), (0.122, 0.018), (0.128, 0.030), (0.06, 0.026)], (0.250, 0.515, 0.285), color=[(0, 0xD8C8C0), (1, 0xFFFFFF)], sides=10), mat="ceramic", rough=0.02, **k); cup(c, (0.250, 0.535, 0.285), 0.072, 0.092, 0xF4ECE4, sides=9, handle=1, drink=0x8A4A28, **k)
+    # ringed tail
+    path = [(0.04, 0.260, -0.200), (0.10, 0.200, -0.345), (0.20, 0.205, -0.460), (0.32, 0.290, -0.500), (0.40, 0.430, -0.480), (0.43, 0.580, -0.430), (0.42, 0.700, -0.385)]; w = (0.060, 0.096, 0.116, 0.124, 0.118, 0.096, 0.030)
+    c.add("tail", [block([(*path[i], w[i] * 0.98), (*((vec(path[i]) + vec(path[i + 1])) / 2), (w[i] + w[i + 1]) / 2 * 1.08), (*path[i + 1], w[i + 1] * 0.98)], (RUST, 0xF0B078, RUST, 0xF0B078, RUST, INKY)[i], up=(0, 0, 1), sides=7, cap=(0, 0)) for i in range(6)], mat="hide", rough=0.06, follow=((0.04, 0.26, -0.20), 0.8, 0.14))

@@ -12,25 +12,43 @@ The picture starts from the same sculpture as the table, so they're surely the s
 
 | | On the table | On the card |
 |---|---|---|
-| Form | 3,000 to 17,000 points | meshed at 90 cells, about four times finer |
-| Skin | the painted shader | cracks with heat, moss, stardust or light spots, by planet; fur relief; light under the skin |
-| Place | the arena | its planet's ground and what grows there, haze, two dark shapes in front, out of focus |
+| Form | blocks | the same blocks with many points, so the paint is finer |
+| Skin | the painting on 512² pixels | the same painting, on every point |
+| Place | the arena | its planet's ground, and more things the rarer the card is |
 | Sky | the nebula | clouds, a moon or a ringed planet and a lit edge, seeded by the card's id |
 | Light | real-time | area lights with bounces, a crown light in the accent color, depth of field |
-| Surface | brush strokes in the shader | the whole picture painted over in two sizes of strokes |
+| Surface | painted texture | the same paint, and a light brush over the whole picture |
+
+## Simple commons, rich rares
+
+A card has to read at a glance. So the world behind the figure has three steps, and each only adds things **at the sides and far behind**, never next to the figure's outline. Built from the creatures' blocks and painted by the same painter: `scripts/creatures/sets.py`.
+
+![Common, uncommon and rare on each planet](images/card-worlds.webp)
+
+| Step | Cards | Border | Picture and text | Ground | Sky | Foil |
+|---|---|---|---|---|---|---|
+| 1 | common | plain black | a straight line between them | a floor and two low stones | calm, one pale moon | none |
+| 2 | uncommon | a silver line, and the planet's color around the picture | the picture fades into the text | four things that belong to the planet | clouds and stars | none |
+| 3 | rare, super rare | rainbow metal; fine gold lines for super rares | nearly full art: the picture goes on behind the text, darker. Full art for super rares | ten things, crystals that glow, embers | a big world with rings behind the figure | faint around the figure, stronger towards the frame |
+
+| Cindra | Vitrix | Mosshara | Nocthra | Café |
+|---|---|---|---|---|
+| spires of burnt rock | crystals | mushrooms | floating shards | mugs, jars and hanging lamps |
+
+Under the name is only the type. Which planet a card is from has to show in its picture and colors. Name, type, labels and text all start at the same left edge (`LEFT` in `src/client/cardArt.ts`), never centered. Long texts get smaller, but always use the whole width.
 
 ## Make one
 
 ```sh
-pnpm art:cards vitrix-m4 cindra-t2          # about 25 seconds each, plus 10 to start
+pnpm art:cards vitrix-m4 cindra-t2          # about 11 seconds each. All of them: 35 minutes
 pnpm art:look out.png "view=cards&ids=vitrix-m4,cindra-t2&scale=1.5"
 ```
 
 What happens:
 
-1. **`sculpt.ts --ply`** meshes the creature (`MODELS`) or the scene (`SCENES` in `scripts/art/scenes.ts`).
-2. **`paint.py`** (Blender) stands it on its planet's stage (`WORLDS`), turns it 13° to 29°, sets the three lights and renders 640 x 527 with 16 samples and a denoiser, with depth.
-3. **`cards.py`** paints the sky behind it (`SKIES`), adds haze by depth, motes and bloom, rolls off the highlights (`film()`), goes over it with a Kuwahara brush, large strokes first and small ones where there's detail, then darkens the corners and pulls shadows to violet.
+1. **`make.mjs --only card`** builds a finer version of the creature (`scripts/creatures/roster/`) or the object (`scripts/creatures/objects/`), and of its set.
+2. **`paint.py`** (Blender) stands it in its set, turns it 13° to 29°, sets the three lights and renders 640 x 527 with 16 samples and a denoiser, with depth.
+3. **`cards.py`** paints the sky behind it in flat patches (`sky()`), adds haze by depth, motes and bloom, rolls off the highlights (`film()`), goes over it with a Kuwahara brush, large strokes first and small ones where there's detail, then darkens the corners and pulls shadows to violet.
 
 | Card | Files in `public/assets/cards/` |
 |---|---|
@@ -39,7 +57,7 @@ What happens:
 
 ## Composition
 
-- The figure fills 83% of the height (88% if it's cut out), a little above the middle. The lower fifth fades into the text panel.
+- The figure fills 83% of the height (88% if it's cut out), a little above the middle. The lower fifth fades into the text panel on uncommons, and is behind the name on rares.
 - The top corners hold the cost and the Power, 50 pixels each. No eyes, hands or lights there.
 - The brightest spot is on the figure or directly behind its head.
 - Big dark shapes at the edges, detail in the middle.
@@ -69,7 +87,7 @@ of the paint with the same three lights as every other card. The pictures themse
 
 - **What's fixed:** the shapes, their proportions and the painting's own colors. This is the one place where the palette gives way.
 - **What's ours:** the light, the space behind, and the depth between layers.
-- **Light that moves stays in the shader.** Deny's spells, hexagons and moons are drawn by its `scene()` in `foil.ts`, and `ALIVE` says how strongly such light shows over the painting: 0.42, and 0.9 for Deny.
+- **Light that moves stays in the shader.** Deny's spells, hexagons and moons are drawn by its `scene()` in `foil.ts`, and `ALIVE` says how strongly such light shows over the painting: 0.34, and 0.9 for Deny. `FOIL` does the same for the foil pattern.
 - `pnpm art:cards` knows these three and never overwrites them with the ordinary way.
 - For another one: put the photo in a graphics program, read the coordinates of the main outlines, and write them as `shape`, `stroke` and `oval`. Start with the five things people would name if asked what's in the picture.
 

@@ -4,6 +4,7 @@
  * The bits are GLSL only, like the rare cards' shaders in `foil.ts`: the game runs on WebGL.
  */
 import { FlatMaterial, Material3D, type ShaderBit } from "@pixi/3d";
+import type { Texture } from "pixi.js";
 import { mixColor, FINISHES, grade, type MaterialKind } from "./style.js";
 
 const HEADER = /* glsl */ `
@@ -195,8 +196,9 @@ const planetBit: ShaderBit = {
     vertex: { beforeTransform: "vPlace = position.xyz;" },
     fragment: {
       material: `{
-        vec3 p = vPlace * 2.0; float swirl = brushNoise(p * 2.2) - 0.5, bands = brushNoise(vec3(p.x * 0.7, p.y * 5.5 + swirl * 2.4, p.z * 0.7)), storm = brushNoise(p * 6.0 + swirl * 3.0);
-        float land = bands * 0.7 + storm * 0.3;
+        // one tone for each flat face, with a little brushwork over it
+        vec3 p = normalize(cross(dFdx(vPlace), dFdy(vPlace))); float brush = brushNoise(vPlace * 9.0) - 0.5; float swirl = brushNoise(p * 2.2) - 0.5, bands = brushNoise(vec3(p.x * 0.7, p.y * 5.5 + swirl * 2.4, p.z * 0.7)), storm = brushNoise(p * 6.0 + swirl * 3.0);
+        float land = bands * 0.5 + storm * 0.5 + brush * 0.16;
         vec3 base = albedo;
         albedo = mix(base * 0.16 + vec3(0.02, 0.008, 0.04), base * 0.85, smoothstep(0.3, 0.7, land));
         emissive = base * material.world.x * (0.16 + 1.25 * smoothstep(0.42, 0.78, land));
@@ -209,7 +211,7 @@ const worlds = new Map<string, Material3D>();
 export function planetSkin(color: number, lit: number): Material3D {
   const key = `${color}/${lit}`;
   if (!worlds.has(key)) {
-    const material = new Material3D({ baseColor: color, roughness: 0.7, emissive: { color: 0x000000, strength: 1 }, extraBits: [planetBit] });
+    const material = new Material3D({ baseColor: color, roughness: 0.7, flatShading: true, emissive: { color: 0x000000, strength: 1 }, extraBits: [planetBit] });
     material.data.world = [lit, 0, 0, 0];
     worlds.set(key, material);
   }
@@ -235,6 +237,64 @@ let sculptureMaterial: Material3D | null = null;
 /** What every sculpture is drawn with. */
 export const sculpted = () => sculptureMaterial ??= new Material3D({ baseColor: 0xffffff, roughness: 0.5, emissive: { color: 0, strength: 0 }, extraBits: [sculptBit] });
 
+/**
+ * How creatures move by themselves. Each point has (`aColor`) how much it follows, a phase, and a way of moving: 0 trails behind like
+ * a tentacle or a feather, 0.5 circles around the creature, 1 hovers. It's part of the shape, so shadows move along.
+ */
+const LIVELY = matchMedia("(prefers-reduced-motion: reduce)").matches ? "0.2" : "1.0";
+export const creatureMotion: ShaderBit = {
+  name: "cosmicMotion", level: "shape", attributes: { aColor: "float32x4", aColor1: "float32x4" },
+  gl: { vertex: { beforeTransform: `{
+    // the ink around a creature is a second skin, a little bigger and turned inside out (see creatures.ts)
+    bool ink = aColor1.w > 1.5 / 255.0 && aColor1.w < 2.5 / 255.0;
+    if (ink) { position.xyz += normalize(normal) * 0.0085; }
+    float follow = aColor.x * ${LIVELY}, beat = aColor.y * 6.2832 + uTime * 1.5 + modelMatrix[3].x * 3.0;
+    if (aColor.z < 0.25) {
+      position.xyz += vec3(sin(beat - aColor.x * 2.6) * 0.10, sin(beat * 1.3 - aColor.x * 2.0) * 0.022, cos(beat * 0.8 - aColor.x * 2.2) * 0.075) * follow;
+    } else if (aColor.z < 0.75) {
+      float turn = uTime * aColor.x * 1.6 * ${LIVELY}, c = cos(turn), s = sin(turn);
+      position.xz = vec2(c * position.x + s * position.z, c * position.z - s * position.x); normal.xz = vec2(c * normal.x + s * normal.z, c * normal.z - s * normal.x);
+    } else { position.y += sin(beat) * 0.05 * follow; }
+  }` } },
+};
+/**
+ * For creatures: `paint` is a finished painting, with its light, ink and edges, so the lamps only tint it a little. `detail` is how much
+ * it glows. `aColor1` is roughness, metal, rim and how clear it is, `aColor.w` how open to the light.
+ */
+const creatureBit: ShaderBit = {
+  name: "cosmicCreature",
+  attributes: { aColor: "float32x4", aColor1: "float32x4" },
+  textures: ["paint", "detail"],
+  interStage: { vPlace: "vec3<f32>", vFinish: "vec4<f32>", vOpen: "f32", vInk: "f32" },
+  gl: {
+    header: HEADER,
+    vertex: { beforeTransform: "vPlace = position.xyz; vFinish = aColor1; vOpen = aColor.w; vInk = aColor1.w > 1.5 / 255.0 && aColor1.w < 2.5 / 255.0 ? 1.0 : 0.0;" },
+    fragment: {
+      material: `{
+        vec3 tint = pow(max(samplePaint(paintUV).rgb, 0.0), vec3(2.2));
+        float glow = smoothstep(0.06, 1.0, sampleDetail(detailUV).b);
+        albedo = tint * (1.0 - glow) * 0.12;
+        roughness = 0.95; metallic = 0.0;
+        occlusion = mix(0.45, 1.0, vOpen);
+        emissive = tint * (0.86 + glow * 1.1);
+      }`,
+      lobePostLighting: `{
+        float clear = vFinish.w, facing = clamp(dot(normal, viewDir), 0.0, 1.0), glow = smoothstep(0.06, 1.0, sampleDetail(detailUV).b);
+        vec3 tint = pow(max(samplePaint(paintUV).rgb, 0.0), vec3(2.2));
+        // clear flesh is deep where you look into it, and bright where it curves away
+        finalColor *= mix(1.0, 0.66 + 1.1 * pow(1.0 - facing, 1.8), clear * (1.0 - glow));
+        // the thin line of light around each form, drawn by hand: it swells, breaks off, and is warm on one side
+        float hand = brushNoise(vPlace * 7.0), line = smoothstep(0.50 + hand * 0.18, 0.58 + hand * 0.18, 1.0 - facing);
+        vec3 light = mix(vec3(0.42, 0.18, 0.66), vec3(0.95, 0.62, 0.62), smoothstep(-0.3, 0.6, normal.x));
+        light = mix(light, vec3(0.35, 0.75, 1.15), clear);
+        finalColor = mix(finalColor, tint * 0.8 + light * 0.62, line * vFinish.z * mix(0.35, 0.95, vOpen) * (1.0 - glow) * clear);
+        finalColor = mix(finalColor, vec3(0.012, 0.004, 0.022), vInk);
+      }`,
+    },
+  },
+};
+export const creatureSkin = (paint: Texture, detail: Texture) => new Material3D({ baseColor: 0xffffff, roughness: 0.5, emissive: { color: 0, strength: 0 }, extraBits: [creatureBit], textures: { paint, detail } as any });
+
 /** Eats a sculpture from the top down to the height `burn.x`, with a ragged edge that turns to light first. */
 const burnBit: ShaderBit = {
   name: "cosmicBurn",
@@ -244,9 +304,10 @@ const burnBit: ShaderBit = {
     lobePostLighting: `{ float close = 1.0 - smoothstep(0.0, 0.5, material.burn.x - vPlace.y - (brushNoise(vPlace * 9.0) - 0.5) * 0.22); finalColor = mix(finalColor, material.baseColor.rgb * (0.9 + 1.6 * close), 0.35 + 0.65 * close); }`,
   } },
 };
-/** Not cached: whoever makes one sets its `data.burn` and destroys it. */
-export function dissolving(color: number): Material3D {
-  const material = new Material3D({ baseColor: color, roughness: 0.5, emissive: { color: 0, strength: 0 }, extraBits: [sculptBit, burnBit] });
+/** Not cached: whoever makes one sets its `data.burn` and destroys it. `skin` is what the creature is made of until then. */
+export function dissolving(color: number, skin?: unknown): Material3D {
+  const { paint, detail } = (skin as any)?.textures ?? {};
+  const material = new Material3D({ baseColor: color, roughness: 0.5, emissive: { color: 0, strength: 0 }, extraBits: [paint ? creatureBit : sculptBit, burnBit], ...(paint ? { textures: { paint, detail } as any } : {}) });
   material.data.burn = [9, 0, 0, 0];
   return material;
 }

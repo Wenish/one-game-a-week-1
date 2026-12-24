@@ -1,0 +1,11 @@
+"""Dark Bargain: a contract with a claw mark where the name goes, held flat by a candle."""
+from kit.anatomy import *
+
+def build(c):
+    c.slant = 0.4; P = [(0, 0xA888B0), (0.5, 0xE8D8D8), (1, 0xFFF4E4)]; T = lambda m: m.turn(-0.16, 0.12, 0.06, about=(0, 0.5, 0))
+    c.add("scroll", T(block([(0, 0.15, 0.03, 0.34, 0.022), (0, 0.45, 0.0, 0.34, 0.022), (0, 0.80, -0.01, 0.34, 0.022), (0, 1.02, 0.02, 0.34, 0.022)], P, up=(0, 0, 1), sides=4, cap=(0, 0))), T(block([(-0.40, 1.06, 0.03, 0.075), (0.40, 1.06, 0.03, 0.075)], P, sides=7, cap=(0, 0))), T(block([(-0.40, 0.12, 0.06, 0.085), (0.40, 0.12, 0.06, 0.085)], P, sides=7, cap=(0, 0))), [T(ball((s * 0.42, y, z), 0.095, 0x6A3AB0, n=7)) for s in (-1, 1) for y, z in ((1.06, 0.03), (0.12, 0.06))], mat="painted", rough=0.03)
+    c.add("lines", [T(box((x, y, 0.022), (w, 0.024, 0.012), 0x5A3A7A)) for y, w, x in ((0.92, 0.36, 0.0), (0.83, 0.50, 0.0), (0.76, 0.48, -0.01), (0.69, 0.50, 0.0), (0.62, 0.34, -0.08))], mat="painted", rough=0)
+    c.add("claw mark", [T(block([(x - 0.05, 0.52, 0.030, 0.006), (x, 0.43, 0.036, 0.022, 0.012), (x + 0.05, 0.33, 0.034, 0.005)], 0xD02A6A, up=(0, 0, 1), sides=4)) for x in (-0.10, 0.0, 0.10)], mat="glow", glow=0.22, rough=0)
+    c.add("seal", T(turned([(0.075, 0), (0.08, 0.02), (0.05, 0.035)], (0.22, 0.30, 0.03), (0, 0, 1), [(0, 0x6A1050), (1, 0xD02A80)], sides=9)), mat="ceramic", rough=0.08)
+    x, z = -0.42, 0.32; c.add("candle", block([(x, 0.05, z, 0.085), (x, 0.36, z, 0.078)], [(0, 0x4A2A80), (1, 0x9A70E0)], up=(0, 0, 1), sides=7, cap=(0, 0)), [block([(x + d, 0.36, z + 0.075, 0.024), (x + d, 0.36 - l, z + 0.085, 0.022)], 0xB890F4, up=(0, 0, 1), sides=5) for d, l in ((-0.03, 0.12), (0.045, 0.20))], mat="ceramic", rough=0.04); c.add("plate", turned([(0.13, 0), (0.17, 0.045), (0.12, 0.055)], (x, 0, z), color=[(0, 0x8A4A30), (1, 0xF0B060)], sides=9), mat="metal", rough=0.03); flame(c, "flame", (x, 0.38, z), 0.26, 0.085, colors=(0x5A3AE0, 0x9A7AFF, 0xF0E4FF), seed=2)
+    c.add("quill", T(plate([(0.30, 0.44, 0.10), (0.42, 0.72, 0.12), (0.46, 1.02, 0.10)], 0.085, 0.018, [(0, 0x2A1C5A), (0.6, 0x5A3AB0), (1, 0xB890F4)], outline="feather")), T(block([(0.31, 0.46, 0.10, 0.012), (0.27, 0.34, 0.07, 0.004)], 0xF0E8D8, up=(0, 0, 1), sides=4)), mat="painted", rough=0.03)

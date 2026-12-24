@@ -1,5 +1,8 @@
 # Material library
 
+This is about things built from parts: the table and the café. Creatures and what's on cards have their own:
+[CreatureArt/MATERIAL_LIBRARY.md](../CreatureArt/MATERIAL_LIBRARY.md).
+
 All numbers are in `FINISHES` in `src/client/style.ts`; the shaders are in `src/client/artDirection.ts`. The game and
 the card painter read the same finishes, so change them there and nowhere else.
 
@@ -13,7 +16,7 @@ the card painter read the same finishes, so change them there and nowhere else.
 | `painted` | 0.62 | 0 | 0.22 | 0.50 | wood, furniture, simple things. The default for `box` and `ring` | creatures' bodies |
 | `ceramic` | 0.20 | 0 | 0.60 | 0.25 | mugs, the Rocket Kettle, beaks, claws | large flat surfaces |
 | `metal` | 0.30 | 0.75 | 0.70 | 0.35 | brass and dark iron: buckles, rims, telescopes | whole bodies; bright silver |
-| `crystal` | 0.14 | 0 | 1.00 | 0.20 | gems. The only finish with facets | round things |
+| `crystal` | 0.14 | 0 | 1.00 | 0.20 | gems. | round things |
 | `jelly` | 0.14 | 0 | 2.00 | 0.20 | clear flesh, ghosts. A rim above 1 switches on the light inside | more than one creature in ten |
 | `cloth` | 0.92 | 0 | 0.40 | 0.70 | feathers, capes, hats, scarves | wet things |
 | `stone` | 0.80 | 0 | 0.30 | 0.90 | rock, moons | skin |

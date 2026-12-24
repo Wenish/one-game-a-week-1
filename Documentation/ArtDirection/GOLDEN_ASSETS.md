@@ -11,33 +11,10 @@ Take this picture again with:
 pnpm art:look out.png "view=showcase&ids=vitrix-m4,cindra-g,vitrix-heron&across=3&up=12" 1500 640
 ```
 
-## 1. Storm Jelly (`vitrix-m4`): clear flesh and light inside
+## 1 to 3. Storm Jelly, Rocket Kettle, Telescope Heron
 
-| Before | After |
-|---|---|
-| a blue icosphere with six spikes | a dark clear bell with a storm in it |
-
-- **Teaches:** `jelly`, thin glowing lines, melting many parts into one.
-- The bell is two ellipsoids. Fourteen small balls along its rim melt into a frill, with a light in every second fold.
-- Lightning is six `strand`s laid on the bell's surface, 0.026 thick at the crown and 0.010 at the end, each with one violet branch. Thin lines at a glow of 1.7 look brighter than a broad area at 1.0.
-- Seven long arms curl with different phases, so no two hang alike.
-- **Why it's good:** about 80% of it is dark blue. You see the light because of the dark.
-
-## 2. Rocket Kettle (`cindra-g`): hard materials
-
-- **Teaches:** `ceramic` against `metal`, and warmth with a source.
-- One idea, told three ways: a kettle's body, a porthole, engines for feet.
-- The glaze is red with a strong highlight. Dark iron and brass divide it into bands. A row of 12 rivets gives the scale.
-- Light comes from three places you can name: the lamp on the lid, the fire behind the porthole, the flames.
-- Flames are two cones, one in the other: pink-red at 1.3 outside, amber at 2.2 inside.
-
-## 3. Telescope Heron (`vitrix-heron`): layers and long lines
-
-- **Teaches:** thin limbs, feathers of `cloth`, brass, one focal point.
-- The neck is a `strand` of `skin` through five points, so it bends like a neck and not like a pipe.
-- Wings are three rows of feathers. Each row is shorter and lighter than the one under it.
-- The lens is the brightest thing. The beak points to it, the crest points away from it. Everything else stays matte.
-- It's meshed at 60 cells instead of 42, because its legs are thin (`FINER` in `sculpt.ts`).
+The three creatures all others are measured against: clear flesh with light inside, hard glazed material, and layers
+with long thin lines. What each one teaches is in [CreatureArt/GOLDEN_CREATURES.md](../CreatureArt/GOLDEN_CREATURES.md).
 
 ## 4. The arena
 

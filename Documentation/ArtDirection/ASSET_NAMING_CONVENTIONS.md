@@ -20,7 +20,8 @@ Planets are `cindra`, `vitrix`, `mosshara`, `nocthra`. Ids of cards are saved in
 
 | File | From | Made by |
 |---|---|---|
-| `public/assets/models.bin` | all sculptures | `sculpt.ts` |
+| `public/assets/creatures/<id>.glb` | one creature | `pnpm creatures` |
+| `public/assets/models.bin` | things on the table and in the café | `sculpt.ts` |
 | `public/assets/cards/<id>.webp` | the picture, or a rare's figure | `cards.py`, `originals.py` |
 | `public/assets/cards/<id>-z.webp` | how near a rare's figure is | the same |
 | `public/assets/cards/<id>-back.webp` | the world behind a rare | the same |

@@ -1,0 +1,13 @@
+"""Travel Mug: a steel mug that has been to every moon and kept the stickers."""
+from kit.anatomy import *
+
+def build(c):
+    c.slant = 0.4; M = [(0, 0x1E5A6A), (0.5, 0x2E9098), (1, 0x7AD8D0)]; T = lambda m: m.turn(0, 0, -0.10, about=(0, 0, 0)).move(0, 0.03, 0)
+    c.add("body", T(turned([(0.21, 0), (0.24, 0.03), (0.25, 0.30), (0.29, 0.80), (0.27, 0.84)], color=M, sides=10)), mat="metal", rough=0.03); c.add("grip", T(turned([(0.262, 0.30), (0.285, 0.33), (0.300, 0.55), (0.285, 0.58)], color=[(0, 0x5A2A34), (0.5, 0xC8603C), (1, 0x8A3E30)], sides=10)), mat="hide", rough=0.05); c.add("foot", T(turned([(0.22, 0.0), (0.262, 0.02), (0.262, 0.085), (0.24, 0.10)], color=0xE8B070, sides=10)), mat="metal", rough=0.02)
+    c.add("lid", T(turned([(0.30, 0.80), (0.325, 0.83), (0.325, 0.90), (0.26, 0.96), (0.02, 0.97)], color=[(0, 0x2A1C44), (1, 0x6A4A8A)], sides=10)), T(block([(0.02, 0.98, 0.17, 0.07, 0.03), (-0.0, 0.99, 0.02, 0.07, 0.03)], 0xE8B070, sides=6)), mat="ceramic", rough=0.03)
+    c.add("handle", T(block([(0.27, 0.74, 0, 0.040, 0.05), (0.47, 0.72, 0, 0.040, 0.05), (0.50, 0.46, 0, 0.040, 0.05), (0.26, 0.22, 0, 0.036, 0.046)], [(0, 0x2A1C44), (0.5, 0x7A5AA0), (1, 0x2A1C44)], up=(0, 0, 1), sides=6)), mat="ceramic", rough=0.03)
+    at = lambda a, y, r=0.285: (np.sin(a) * r, y, np.cos(a) * r); n = lambda a: (np.sin(a), 0, np.cos(a))
+    c.add("moon sticker", T(turned([(0.115, 0), (0.115, 0.010), (0.02, 0.012)], at(-0.35, 0.69, 0.272), n(-0.35), 0xFFF0D8, sides=9)), T(turned([(0.075, 0), (0.075, 0.018), (0.02, 0.02)], at(-0.35, 0.69, 0.272), n(-0.35), [(0, 0x8A6AC0), (1, 0xC8B0F0)], sides=8)), mat="painted", rough=0); c.add("star sticker", [T(plate([at(0.55, 0.70, 0.275), vec(at(0.55 + 0.13 * np.cos(a), 0.70 + 0.045 * np.sin(a), 0.288)), vec(at(0.55 + 0.30 * np.cos(a), 0.70 + 0.10 * np.sin(a), 0.285))], 0.038, 0.012, 0xFFC850, face=n(0.55), outline=[(0, 0.7), (0.4, 1), (1, 0.03)])) for a in np.arange(5) * TAU / 5 + 1.57], mat="painted", rough=0)
+    c.add("heart sticker", [T(ball(vec(at(0.05 + d * 0.14, 0.205, 0.255)), (0.09, 0.09, 0.03), 0xF05A78, n=7)) for d in (-1, 1)], T(plate([at(0.05, 0.215, 0.268), at(0.05, 0.17, 0.268), at(0.05, 0.125, 0.262)], 0.070, 0.02, 0xF05A78, face=n(0.05), outline=[(0, 0.9), (0.4, 0.8), (1, 0.03)])), mat="painted", rough=0)
+    c.add("tag", block([(0.44, 0.74, 0.05, 0.010), (0.52, 0.58, 0.13, 0.010)], 0xF0D8B0, up=(0, 0, 1), sides=4), plate([(0.52, 0.60, 0.13), (0.55, 0.48, 0.15), (0.57, 0.36, 0.15)], 0.070, 0.016, [(0, 0xF0B860), (1, 0xFFE0A0)], outline=[(0, 0.4), (0.2, 1), (1, 1)]), mat="painted", rough=0)
+    c.mark("body", [(-0.19, 0.78, 0.20), (-0.17, 0.64, 0.20)], 0.018, 0xE0FFF8, 0.9)

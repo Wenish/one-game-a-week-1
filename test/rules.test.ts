@@ -912,6 +912,50 @@ describe("rules", () => {
     }
   });
 
+  it("5th century: travellers that look ahead, warp in and leave something behind", () => {
+    const fresh = Object.values(CARDS).filter(({ century }) => century === 5);
+    assert.deepStrictEqual(fresh.map(({ type }) => type), Array(7).fill("monster"));
+    assert.ok(fresh.every(({ planet, rarity }) => planet || rarity !== "common"), "the free cards stay as they are");
+
+    let match = rich("cindra", "vitrix");
+    const crystal = put(match, 0, "cindra-drone", 0), slime = put(match, 0, "vitrix-slime", 0);
+    const weak = put(match, 1, "nocthra-m2", 1), strong = put(match, 1, "nocthra-m6", 1);
+    match.sides[0].deck = ["cindra-m1"];
+    const cards = match.sides[0].hand.length;
+    play(match, "vitrix-star");
+    assert.deepStrictEqual([crystal, slime, weak, strong].map((id) => find(match, id)), [undefined, undefined, undefined, undefined]);
+    assert.strictEqual(match.sides[0].hand.length, cards + 1, "the slime draws");
+
+    match = rich("cindra", "vitrix");
+    const lone = put(match, 0, "cindra-drone", DOCK), small = put(match, 1, "nocthra-m2", 1), big = put(match, 1, "nocthra-m6", 1);
+    play(match, "nocthra-roast", { monster: lone });
+    assert.deepStrictEqual([find(match, small).damage, find(match, big).damage], [2, 0], "it bursts at the weakest enemy");
+
+    match.sides[0].deck = ["cindra-m1", "cindra-m2", "cindra-m4"];
+    play(match, "cafe-scout");
+    assert.strictEqual(match.sides[0].looking.length, 2);
+    act(match, 0, { type: "pick", card: match.sides[0].looking[0].id });
+
+    const drone = put(match, 0, "vitrix-drone", 0);
+    use(match, drone, big);
+    assert.deepStrictEqual([find(match, big).damage, movesLeft(find(match, drone))], [1, 0]);
+
+    match = rich("cindra");
+    const turret = put(match, 0, "cafe-turret", 0), near = put(match, 1, "nocthra-m6", 0), far = put(match, 1, "nocthra-m6", 1);
+    assert.match(cannot(match, turret, far), /on its moon/);
+    use(match, turret, near);
+    assert.strictEqual(find(match, near).damage, 1);
+    const golem = put(match, 0, "cafe-golem", DOCK);
+    use(match, golem);
+    assert.strictEqual(find(match, golem).shielded, true);
+    find(match, golem).acts = 0;
+    assert.match(cannot(match, golem), /already|Already/);
+    const wraith = put(match, 0, "cafe-wraith", 1), before = power(match, near);
+    act(match, 0, { type: "move", monster: wraith, to: 0 });
+    assert.strictEqual(find(match, wraith).zone, 0, "it warps from moon to moon");
+    assert.strictEqual(power(match, near), before - 1);
+  });
+
   it("takes an Action's whole price, once per turn, from the turn it's played", () => {
     const match = rich("cindra");
     play(match, "cindra-gecko");
@@ -1015,7 +1059,7 @@ describe("rules", () => {
     const match = table();
     const tortoise = put(match, 1, "nocthra-m6", DOCK), crab = put(match, 1, "nocthra-m2", 0);
     play(match, "cindra-m1");
-    assert.deepStrictEqual([tortoise, crab].map((id) => find(match, id).damage), [1, 0], "Cinderling hits the strongest");
+    assert.deepStrictEqual([tortoise, crab].map((id) => find(match, id).damage), [1, 0], "Cinder Chick hits the strongest");
 
     play(match, "vitrix-m1");
     const dewdrop = match.monsters.at(-1).id;
@@ -1039,7 +1083,7 @@ describe("rules", () => {
     const match = table();
     const cub = put(match, 0, "mosshara-cub", DOCK), golem = put(match, 0, "cindra-m4", DOCK);
     play(match, "cafe-m2");
-    assert.deepStrictEqual([power(match, cub), power(match, golem)], [1, 7], "Sugarglass Stalker surges the strongest");
+    assert.deepStrictEqual([power(match, cub), power(match, golem)], [1, 7], "Espresso Cat surges the strongest");
     play(match, "cafe-m3");
     assert.deepStrictEqual([power(match, cub), power(match, golem)], [2, 7], "Kettle Hound boosts the weakest");
     const ram = put(match, 0, "cafe-m5", DOCK), cake = put(match, 0, "cafe-m6", DOCK);
