@@ -220,7 +220,7 @@ async function main() {
     sip: () => floor?.send("sip"),
     drop: () => floor?.send("drop"),
     browse: () => browse(null),
-    trade: () => browse(null, "trade"),
+    trade: (view) => browse(null, "trade", view),
     starter: (planets) => {
       floor?.send("starter", { planets });
       scene.lobby.remark(`${planets.map((id) => PLANETS[id].name).join(" and ")}, enjoy!`);
@@ -699,7 +699,7 @@ async function main() {
     if (e.repeat) { return; }
     if (booster.isOpen() || grading.isOpen() || account.isOpen() || sounds.isOpen()) { return; }
     if (deckView.isOpen()) {
-      if (key === "left" || key === "right") { deckView.turn(key === "left" ? -1 : 1); }
+      if (key === "left" || key === "right") { deckView.turnPage(key === "left" ? -1 : 1); } else { deckView.turnGroup(key === "up" ? -1 : 1); }
       return;
     }
     if (menu.ordering()) { menu.showFloor(); }
@@ -1605,7 +1605,7 @@ async function main() {
       choice.tick(dt, size);
       drawAim();
     }
-    deckView.tick(dt);
+    deckView.tick(dt, grading.isOpen() || booster.isOpen() || account.isOpen() || sounds.isOpen());
     booster.tick(dt);
     grading.tick(dt);
     drawFinisher();
