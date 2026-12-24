@@ -30,4 +30,5 @@ export const explainText = (card: Card) => [
   ...explain(card).map(({ name, meaning }) => `${term(`${name}:`)} ${meaning}`),
   ...(card.action?.showdown ? [`${term("Showdown Action:")} Can also be used in a showdown, on either player's turn.`] : []),
   ...(card.showdown ? [`${term("Showdown:")} Can also be played in a showdown, on either player's turn.`] : []),
+  ...(card.flavor ? [`“${card.flavor}”`] : []),
 ].join("\n");

@@ -1538,6 +1538,170 @@ vec3 front() {
   return c + vec3(1.0, 0.45, 0.14) * (motes(at(-0.45), 3.0, vec2(0.12, -0.7), 0.08) + motes(at(-0.9) + 4.0, 1.9, vec2(-0.1, -0.6), 0.05));
 }
 `,
+
+  // Deny: spells break on a barrier of emerald light, under three moons, one for each Power it costs. Hexagons run through
+  // the barrier from where it's struck, and its lines are of neon and emerald instead of gold
+  "mosshara-deny": `
+#define SUPER
+const vec3 TRIM = vec3(0.3, 1.0, 0.62);
+const vec2 HIT = vec2(-0.47, -0.52);
+/** From a spot of the card to where this layer is seen, in the card's units. */
+vec2 off(float depth, vec2 spot) { return at(depth) / (1.0 + depth / 5.0) - spot; }
+/** The barrier: 0 on its edge, below that inside. */
+float dome(vec2 p) { return (length((p - vec2(1.12, -0.5)) / vec2(1.6, 1.62)) - 1.0) * 1.6; }
+/** Hexagons: how near their rim is, 0 to 0.5, and a number of each one's own. */
+vec4 hexes(vec2 p) {
+  const vec2 S = vec2(1.0, 1.7320508);
+  vec4 centers = floor(vec4(p, p - vec2(0.5, 1.0)) / S.xyxy) + 0.5;
+  vec4 h = vec4(p - centers.xy * S, p - (centers.zw + 0.5) * S);
+  bool first = dot(h.xy, h.xy) < dot(h.zw, h.zw);
+  vec2 f = first ? h.xy : h.zw, cell = first ? centers.xy * S : (centers.zw + 0.5) * S;
+  vec2 g = abs(f);
+  return vec4(0.5 - max(dot(g, S * 0.5), g.x), hash(cell * 7.3), cell);
+}
+/** The beat of the barrier: a spell strikes it, and the ring runs outward. */
+float beat() { return fract(uTime * 0.32); }
+float ring(float r) { float b = beat(); return exp(-pow((r - b * 2.6) * 6.0, 2.0)) * (1.0 - b); }
+float star(vec2 p, float size) { p = abs(p) / size; return min(0.05 / (p.x * p.y * 18.0 + 0.045), 1.0) * ramp(1.0, 0.0, p.x + p.y); }
+vec3 moon(vec3 c, vec2 p, float r, float seed) {
+  float d = length(p) - r;
+  vec2 n = p / r;
+  float lit = ramp(-0.1, 0.45, dot(n, normalize(vec2(-0.75, 0.66))) - 0.08 + (fbm(n * 2.6 + seed) - 0.5) * 0.3);
+  vec3 stone = mix(vec3(0.05, 0.1, 0.17), vec3(0.9, 1.0, 0.97), lit * (0.7 + 0.6 * fbm(n * 4.0 + seed)));
+  c = mix(c, stone, ramp(0.008, -0.008, d));
+  float glint = 0.55 + 0.45 * sin(uTime * 1.4 + seed * 2.0);
+  return c + vec3(0.35, 1.0, 0.72) * exp(-max(d, 0.0) / r * 3.6) * step(0.0, d) * (0.16 + 0.22 * glint) + vec3(0.9, 1.0, 0.95) * star(n - vec2(-0.68, 0.62), 1.25) * glint;
+}
+/** A spell flying from a to b: a white core, blue around it and violet at the edge, with lightning along it. */
+vec3 spell(vec2 p, vec2 a, vec2 b, float wide, float seed) {
+  vec2 d = b - a;
+  float l = length(d);
+  d /= l;
+  vec2 q = vec2(dot(p - a, d), dot(p - a, vec2(-d.y, d.x)));
+  float rush = fract(uTime * 0.32 + 0.04 + seed), reach = l * (0.9 + 0.1 * ramp(0.7, 1.0, rush));
+  float body = ramp(-0.3, reach * 0.8, q.x) * ramp(reach + 0.03, reach - 0.13, q.x + abs(q.y) * 1.2);
+  float streak = noise(vec2(q.x * 3.0 - uTime * 5.0, q.y * 30.0 + seed * 9.0));
+  float across = abs(q.y) / (wide * (0.75 + 0.5 * streak));
+  vec3 c = vec3(0.46, 0.2, 1.0) * ramp(1.7, 0.6, across) * 0.75 + vec3(0.1, 0.62, 1.0) * ramp(1.05, 0.3, across) + vec3(0.8, 0.95, 1.0) * ramp(0.5, 0.0, across);
+  float hop = floor(uTime * 9.0 + seed * 7.0);
+  float bolt = abs(q.y - (noise(vec2(q.x * 9.0, hop)) - 0.5) * wide * 5.0);
+  return (c + vec3(0.55, 0.88, 1.0) * (ramp(0.012, 0.0, bolt) + exp(-bolt * 45.0) * 0.3) * step(0.3, hash(vec2(hop, seed)))) * body;
+}
+vec3 scene() {
+  vec2 q = at(4.6);
+  float gas = fbm(q * 0.9 + vec2(uTime * 0.012, 1.0)), wisps = fbm(q * 2.1 + gas * 2.0 + 5.0);
+  float band = exp(-pow((q.x * 0.6 + q.y + 0.35) * 0.9, 2.0));
+  vec3 c = vec3(0.012, 0.022, 0.07) + vec3(0.02, 0.05, 0.12) * gas;
+  c += vec3(0.04, 0.42, 0.42) * ramp(0.4, 0.78, wisps) * (0.35 + band * 0.65);
+  c += vec3(0.42, 0.08, 0.46) * ramp(0.45, 0.8, fbm(q * 1.4 + 11.0)) * band * 0.8;
+  c += vec3(0.85, 0.95, 1.0) * (motes(at(5.0), 6.0, vec2(0), 0.09) + motes(at(4.0) + 5.0, 10.0, vec2(0), 0.11) * 0.7);
+  // the spells, and the last of them bursting on the barrier
+  float b = beat(), flash = exp(-b * 5.0);
+  c += spell(off(1.1, vec2(0)), vec2(-1.35, -0.6), HIT + vec2(0.02, 0), 0.12, 0.0);
+  c += spell(off(1.7, vec2(0)), vec2(-1.2, -1.35), vec2(-0.5, -0.82), 0.075, 0.3);
+  c += spell(off(2.0, vec2(0)), vec2(-0.62, -1.6), vec2(-0.27, -1.16), 0.04, 0.55);
+  c += spell(off(1.7, vec2(0)), vec2(-1.2, 0.35), vec2(-0.5, -0.24), 0.07, 0.7);
+  c += spell(off(2.0, vec2(0)), vec2(-0.75, 0.75), vec2(-0.4, 0.05), 0.05, 0.15);
+  // the barrier, a shell of glass in three layers
+  vec2 far = off(0.9, vec2(0));
+  c *= 1.0 - 0.45 * ramp(0.02, -0.12, dome(far));
+  for (int i = 0; i < 3; i++) {
+    float n = float(i);
+    vec2 p = off(1.0 - n * 0.32, vec2(0));
+    float d = dome(p), inside = ramp(0.01, -0.01, d);
+    vec4 cell = hexes(p * (6.4 - n * 0.6) + n * 3.1);
+    float r = length(p - HIT), wave = ring(r + cell.y * 0.12);
+    c += vec3(0.05, 0.85, 0.42) * inside * exp(d * (3.4 + n)) * (0.24 + 0.12 * noise(vec2(p.y * 3.0 + uTime * 0.2, d * 14.0)));
+    c += mix(vec3(0.12, 1.0, 0.5), vec3(0.75, 1.0, 0.85), wave) * inside * ramp(0.07, 0.015, cell.x) * (0.1 + wave * 0.9) * exp(d * 1.5) * 0.7;
+    c += vec3(0.1, 0.9, 0.5) * inside * wave * 0.2;
+  }
+  float d = dome(off(0.6, vec2(0)));
+  c += vec3(0.75, 1.0, 0.85) * ramp(0.02, 0.0, abs(d)) + vec3(0.1, 0.95, 0.45) * exp(-abs(d) * 13.0) * (0.75 + 0.25 * sin(vP.y * 6.0 - uTime * 2.0));
+  // the moons shine through it
+  c = moon(c, off(3.4, vec2(0.35, -1.21)), 0.06, 1.0);
+  c = moon(c, off(2.9, vec2(0.35, -0.95)), 0.085, 4.0);
+  c = moon(c, off(2.4, vec2(0.67, -1.05)), 0.18, 7.0);
+  // rings of light around the palm
+  vec2 h = off(0.35, vec2(-0.12, -0.55));
+  for (int i = 0; i < 4; i++) {
+    float n = float(i), size = 0.42 + n * 0.17 + 0.012 * sin(uTime * 1.3 + n * 2.0);
+    float e = abs(length(h * vec2(1.5, 0.92) - vec2(n * 0.05, 0)) - size), a = atan(h.y, h.x);
+    c += vec3(0.25, 1.0, 0.58) * (ramp(0.017, 0.0, e) + exp(-e * 30.0) * 0.25) * ramp(-0.3, 0.7, sin(a * 1.5 + n * 1.9 + uTime * 0.35)) * 0.85;
+  }
+  vec2 s = off(0.7, HIT);
+  float a = atan(s.y, s.x), r = length(s);
+  float spikes = pow(noise(vec2(a * 5.0, floor(uTime * 6.0))), 2.0);
+  c += vec3(0.7, 0.95, 1.0) * exp(-r * (15.0 - 7.0 * flash - spikes * 6.0)) * (0.9 + flash * 0.8) + vec3(0.2, 0.7, 1.0) * exp(-r * 4.5) * (0.16 + 0.4 * flash);
+  return c;
+}
+vec3 foil(vec2 p) {
+  // hexagons pressed all over the card, brightest in the barrier and around the moons, each lit at an angle of its own
+  vec4 cell = hexes(p * 7.0);
+  float r = length(p - HIT), inside = ramp(0.02, -0.02, dome(p));
+  float near = exp(-length(p - vec2(0.52, -1.05)) * 2.6);
+  float lean = dot(uTilt, vec2(4.6, 3.8));
+  float lit = pow(0.5 + 0.5 * sin(cell.y * 2.2 + dot(cell.zw, vec2(0.34, 0.26)) + lean), 6.0);
+  vec3 colors = rainbow(dot(p, vec2(0.45, 0.6)) + cell.y * 0.12 + dot(uTilt, vec2(0.8, 0.6)) - uTime * 0.03);
+  vec3 green = vec3(0.2, 1.0, 0.55);
+  float rim = ramp(0.085, 0.015, cell.x);
+  vec3 shine = mix(green, colors, 0.6) * (lit * (0.1 + 0.55 * rim) + rim * ring(r) * 0.45) * (0.3 + 0.5 * max(inside, near));
+  // two sweeps of light crossing the card: emerald, then all colors
+  float along = dot(p, vec2(0.8, 0.45));
+  float first = pow(0.5 + 0.5 * sin(along * 3.2 - uTime * 0.7 + lean * 0.9), 14.0), second = pow(0.5 + 0.5 * sin((p.x * 0.5 - p.y * 0.75) * 3.6 + uTime * 0.45 + lean), 12.0);
+  float grain = 0.75 + 0.25 * sin(dot(p, vec2(60.0, 34.0)));
+  shine += (green * first * 0.3 + rainbow(along * 1.6 + dot(uTilt, vec2(1.0, 0.7))) * second * 0.34) * grain;
+  return shine + mix(vec3(0.85, 1.0, 0.92), colors, 0.5) * (glitter(p, 21.0) * 0.55 + glitter(p + 3.0, 34.0) * 0.4);
+}
+vec3 goldLines(vec3 c, float edge, float smoothing) {
+  float run = atan(vP.y, vP.x) / TAU + dot(uTilt, vec2(0.16, 0.12)), along = abs(vP.x) > abs(vP.y) - 0.38667 ? vP.y : vP.x;
+  // a band of polished emerald between two lines of light, cut into facets, with a charge running around it
+  float band = abs(edge + 0.045) - 0.02;
+  float outer = abs(edge + 0.014) - 0.005, inner = abs(edge + 0.082) - 0.005;
+  float cut = abs(fract(along * 7.0 + (edge + 0.045) * 7.0 * sign(vP.x * vP.y)) - 0.5);
+  float facet = hash(vec2(floor(along * 7.0 + (edge + 0.045) * 7.0 * sign(vP.x * vP.y)), sign(vP.x) + sign(vP.y) * 2.0));
+  float gleam = pow(0.5 + 0.5 * sin(run * TAU * 3.0 + facet * 1.5 - uTime * 0.9), 4.0);
+  float charge = pow(0.5 + 0.5 * cos((run * 2.0 - uTime * 0.17) * TAU), 18.0);
+  // the frame thickens to half a hexagon in the corners, but for the one with the cost
+  vec2 corner = vec2(1.0, 1.38667) - 0.082 - abs(vP);
+  float hexagon = max(dot(abs(corner), vec2(0.5, 0.866)), abs(corner.x)) - 0.2;
+  if ((vP.x > 0.0 || vP.y > 0.0) && min(corner.x, corner.y) > 0.0) { inner = min(inner, min(abs(hexagon) - 0.004, abs(hexagon + 0.035) - 0.002)); }
+  c *= 1.0 - 0.75 * ramp(-0.13, -0.05, edge);
+  vec3 stone = mix(vec3(0.0, 0.2, 0.12), vec3(0.12, 0.95, 0.52), 0.15 + 0.5 * facet * gleam + 0.6 * gleam) + (rainbow(run * 3.0 + facet * 0.3) - 0.4) * 0.22 * gleam;
+  stone += vec3(0.8, 1.0, 0.9) * (ramp(0.06, 0.0, cut) * 0.25 + charge * 0.8);
+  c = mix(c, stone, ramp(smoothing, -smoothing, band));
+  float line = min(outer, inner);
+  c += TRIM * exp(-max(line, 0.0) * 42.0) * (0.22 + 0.25 * gleam + 0.8 * charge);
+  vec3 neon = mix(vec3(0.35, 1.0, 0.66), vec3(1.0), 0.25 + 0.5 * gleam + charge);
+  return mix(c, min(neon, vec3(1)), ramp(smoothing, -smoothing * 0.5, line));
+}
+vec3 polish(vec2 p, vec3 color) {
+  // the visor and the suit catch the sweep, and the barrier lights them from the left as it's struck
+  float light = dot(color, vec3(0.35, 0.45, 0.2));
+  float band = pow(0.5 + 0.5 * sin(dot(p, vec2(5.0, 3.5)) + light * 5.0 + dot(uTilt, vec2(5.0, 4.0)) - uTime * 0.6), 4.0);
+  float flash = exp(-beat() * 5.0) * exp(-length(p - HIT) * 1.6);
+  return mix(vec3(0.3, 1.0, 0.62), rainbow(light + dot(p, vec2(0.7, 0.9)) + dot(uTilt, vec2(0.7, 0.5))), 0.6) * band * 0.2 + vec3(0.3, 1.0, 0.65) * flash * 0.4 * light;
+}
+vec3 front() {
+  // splinters of the barrier drifting by, and starlight
+  vec3 c = vec3(0);
+  for (int i = 0; i < 2; i++) {
+    float n = float(i);
+    vec2 q = at(-0.35 - n * 0.4) * (2.3 - n * 0.6) + vec2(-uTime * (0.1 + n * 0.05), uTime * 0.06);
+    vec2 cell = floor(q), h = hash2(cell + n * 7.0);
+    vec2 f = turn(h.x * TAU + uTime * (h.y - 0.5) * 1.4) * (fract(q) - 0.3 - 0.4 * h);
+    f.x /= 0.35 + 0.65 * abs(sin(uTime * 0.8 + h.y * TAU));
+    vec2 g = abs(f);
+    float d = max(dot(g, vec2(0.5, 0.866)), g.x) - 0.05 - 0.04 * h.y;
+    float some = step(0.62, hash(cell + 2.7 + n));
+    c += mix(vec3(0.2, 1.0, 0.55), rainbow(h.x + dot(uTilt, vec2(0.8))), 0.3) * some * (ramp(0.01, 0.0, d) * 0.28 + ramp(0.012, 0.0, abs(d)) * 0.75);
+  }
+  vec2 s = at(-0.7) * 1.6 + vec2(uTime * 0.03, 0);
+  vec2 cell = floor(s);
+  float twinkle = 0.5 + 0.5 * sin(uTime * 1.8 + hash(cell) * 40.0);
+  c += vec3(0.85, 1.0, 0.93) * star(fract(s) - 0.3 - 0.4 * hash2(cell + 5.0), 0.2) * step(0.5, hash(cell + 2.2)) * twinkle;
+  return c + vec3(0.4, 1.0, 0.7) * motes(at(-0.25), 3.6, vec2(0.05, -0.12), 0.06);
+}
+`,
 };
 
 // The 4th century's rares look into worlds that exist already, until they get their own

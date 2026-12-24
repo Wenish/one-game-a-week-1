@@ -84,6 +84,8 @@ export const SOUNDS = {
   creatureSpawn: { files: ["spawn"], channel: "sfx", volume: 0.45, vary: 0.06, gap: 0.15 },
   /** Deathskull in Space Wood is played: the skull rises, roars after 0.75 seconds, and its swarm lands after 1.55. */
   swarm: { files: ["swarm"], channel: "sfx", volume: 0.75, duck: { to: 0.35, seconds: 2.8 } },
+  /** Deny resolves: its barrier rises, shatters after 0.62 seconds, and its bolt lands after 0.74. */
+  deny: { files: ["deny"], channel: "sfx", volume: 0.6, duck: { to: 0.45, seconds: 1.7 } },
   creatureMove: { files: ["move-1", "move-2"], channel: "sfx", volume: 0.5, vary: 0.07, gap: 0.1 },
   attack: { files: ["attack"], channel: "sfx", volume: 0.4, vary: 0.07, gap: 0.2 },
   hit: { files: ["hit-1", "hit-2", "hit-3"], channel: "sfx", volume: 0.75, vary: 0.08, duck: { to: 0.65, seconds: 0.8 } },

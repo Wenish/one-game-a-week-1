@@ -110,6 +110,8 @@ export interface Match {
   moons: Moon[];
   monsters: Monster[];
   showdown: Showdown | null;
+  /** Bit per seat that played a Showdown Trick this turn, in a showdown or not. */
+  cast: number;
   nextId: number;
 }
 
@@ -171,7 +173,7 @@ export function createMatch(planets: PlanetId[][], decks: string[][], first: num
   const places = shuffled.map((cards, seat) => cards.map((_, i) => i)
     .sort((a, b) => planets[seat].indexOf(CARDS[cards[a]].planet) - planets[seat].indexOf(CARDS[cards[b]].planet) || (cards[a] < cards[b] ? 1 : -1)));
   const match: Match = {
-    round: 1, turn: first, first, sudden: false, winner: -1, winMoon: -1, nextId: 1, monsters: [], showdown: null,
+    round: 1, turn: first, first, sudden: false, winner: -1, winMoon: -1, nextId: 1, monsters: [], showdown: null, cast: 0,
     sides: decks.map((deck, seat) => ({
       planets: planets[seat], deck: [...deck], hand: [] as HandCard[], looking: [] as HandCard[], lost: "", looks: looks[seat], energy: 0, score: 0,
       energies: places[seat].map((i) => shuffled[seat][i]),
@@ -253,6 +255,7 @@ function pay(side: Side, card: Cost) {
 export function whyNotCard(match: Match, seat: number, id: string): string | null {
   const card = CARDS[id];
   if (match.showdown && !card.showdown) { return "Only Showdown Tricks can be played now"; }
+  if (id === "mosshara-deny" && !(match.cast & (1 << other(seat)))) { return "Your opponent hasn't played a Showdown Trick this turn"; }
   return whyNotPay(match.sides[seat], card);
 }
 
@@ -900,6 +903,7 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
   },
   "vitrix-prints": (match, seat) => { for (const _ of allOf(match, seat).filter(hasAction).slice(0, 3)) { draw(match, seat); } },
   "mosshara-feast": (match, seat) => { for (const m of allOf(match, seat).filter(hasAction)) { boost(m, 2); } },
+  "mosshara-deny": (match, _seat, target, _moon, events) => destroy(match, target, events),
   "nocthra-seance": (match, seat, _target, _moon, events) => {
     const side = match.sides[seat];
     ready(summon(match, seat, side.lost, events, side.lostLook));
@@ -1113,6 +1117,7 @@ export function act(match: Match, seat: number, action: Action): GameEvent[] {
         target.gearLook = look;
         fireAbilities("played", target, events, id);
       } else {
+        if (card.showdown) { match.cast |= 1 << seat; }
         for (const m of allOf(match, seat)) { fire(match, "casting", m, events); }
         const { showdown } = match;
         if (showdown) {
@@ -1218,6 +1223,7 @@ export function startTurn(match: Match): GameEvent[] {
   const events: GameEvent[] = [];
   const seat = match.turn;
   const side = match.sides[seat];
+  match.cast = 0;
   match.moons.forEach((moon, i) => {
     moon.heldAtStart = moon.holder;
     moon.shadow &= ~(1 << seat);

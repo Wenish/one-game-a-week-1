@@ -363,6 +363,91 @@ Object.assign(TRICK_ART, {
     g.poly([92, -106, 84, -88, 72, -78, 66, -84, 74, -94, 78, -108]).fill(0xf7abc2).stroke({ width: 2.5, color: ink, join: "round" }).poly([72, -80, 67, -84, 71, -89, 76, -84]).fill(0xffdbe6);
     g.moveTo(43, -86).lineTo(49, -108).moveTo(60, -118).lineTo(80, -115).stroke({ width: 2, color: ink, cap: "round" });
   },
+  "mosshara-deny": (g) => { // an astronaut with a smirk behind the visor, one large palm held up. The barrier and the spells are in `foil.ts`
+    const ink = 0x0c1c22, suit = 0xe6e8df, shade = 0xa9b4b3, trim = 0xe2682c, glove = 0x96a19f, deep = 0x68757a, glow = 0x7dffb4, face = 0x9dff6a;
+    g.scaleTransform(0.186, 0.186).translateTransform(-150, -204);
+    /** A closed shape through these points, with soft corners. */
+    const soft = (points: number[]) => {
+      const at = (i: number) => [points[(i * 2) % points.length], points[(i * 2 + 1) % points.length]];
+      const n = points.length / 2;
+      g.moveTo((at(n - 1)[0] + at(0)[0]) / 2, (at(n - 1)[1] + at(0)[1]) / 2);
+      for (let i = 0; i < n; i++) { const [x, y] = at(i), [nx, ny] = at(i + 1); g.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2); }
+      return g.closePath();
+    };
+    /** Part of a circle, for `arc` doesn't scale. */
+    const bend = (x: number, y: number, r: number, from: number, to: number) => Array.from({ length: 13 }, (_, i) => from + ((to - from) * i) / 12).flatMap((a) => [x + Math.cos(a) * r, y + Math.sin(a) * r]);
+    const inked = (points: number[], fill: number, width = 3) => soft(points).fill(fill).stroke({ width, color: ink, join: "round" });
+    const line = (points: number[], width: number, color: number) => {
+      g.moveTo(points[0], points[1]);
+      for (let i = 2; i < points.length; i += 2) { g.lineTo(points[i], points[i + 1]); }
+      return g.stroke({ width, color, cap: "round", join: "round" });
+    };
+    // the pack on the back, then legs and body
+    inked([950, 1100, 1180, 1050, 1200, 1700, 1010, 1720, 940, 1560], shade);
+    line([985, 1220, 1000, 1600], 3, suit);
+    inked([1420, 1230, 1540, 1300, 1660, 1500, 1640, 1660, 1540, 1640, 1440, 1480], suit);
+    inked([1500, 1470, 1610, 1440, 1660, 1560, 1560, 1620], trim);
+    inked([1110, 1600, 1500, 1590, 1580, 1840, 1180, 1850], suit);
+    inked([1060, 1200, 1250, 1190, 1440, 1200, 1530, 1330, 1520, 1700, 1120, 1720, 1060, 1480], suit);
+    soft([1080, 1330, 1130, 1300, 1160, 1690, 1115, 1690]).fill(shade);
+    line([1110, 1300, 1110, 1660], 2, glow);
+    // belt with pouches, a hose, and the box on the chest
+    inked([1100, 1610, 1520, 1590, 1530, 1660, 1110, 1690], trim, 2.5);
+    for (const x of [1130, 1250, 1420]) { g.roundRect(x, 1610, 96, 120, 18).fill(0xb99a6a).stroke({ width: 2.5, color: ink }).rect(x + 6, 1636, 84, 10).fill(0x7c6444); }
+    line([1130, 1470, 1200, 1540, 1290, 1510, 1330, 1420], 10, ink);
+    line([1130, 1470, 1200, 1540, 1290, 1510, 1330, 1420], 6.5, 0x9d9a8c);
+    g.roundRect(1230, 1310, 240, 170, 24).fill(0xf6f4ea).stroke({ width: 3, color: ink });
+    g.roundRect(1256, 1340, 34, 100, 8).fill(0x2f7dc4).rect(1262, 1346, 22, 40).fill(glow).circle(1432, 1350, 22).fill(trim).roundRect(1316, 1336, 76, 60, 8).fill(shade).roundRect(1400, 1400, 50, 32, 8).fill(shade);
+    // it fades into the dark behind the text
+    for (const points of [[930, 1480, 1090, 1480, 1110, 1700, 1010, 1740, 920, 1580], [1060, 1480, 1700, 1480, 1700, 1870, 1090, 1870]]) {
+      soft(points).fill(new FillGradient({ type: "linear", start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: "local", colorStops: [{ offset: 0, color: "rgba(6,16,24,0)" }, { offset: 0.75, color: "rgba(6,16,24,0.95)" }] }));
+    }
+    // the helmet
+    g.ellipse(1290, 1225, 165, 46).fill(trim).stroke({ width: 3, color: ink });
+    g.circle(1285, 1050, 190).fill(suit).stroke({ width: 3, color: ink });
+    soft([1250, 862, 1390, 862, 1440, 930, 1330, 905]).fill(trim);
+    line(bend(1285, 1050, 174, Math.PI * 1.1, Math.PI * 1.45), 3, glow);
+    g.ellipse(1322, 1062, 148, 140).fill(0xf0b13c).stroke({ width: 2.5, color: ink }).ellipse(1326, 1062, 128, 120).fill(0x0a1713);
+    soft([1215, 1010, 1262, 958, 1330, 950, 1282, 1000, 1240, 1075]).fill({ color: 0xc99a4a, alpha: 0.6 });
+    g.circle(1262, 992, 13).fill(0xfff3d0).ellipse(1424, 1110, 10, 26).fill({ color: 0x9fe8ff, alpha: 0.7 });
+    g.circle(1108, 1040, 44).fill(suit).stroke({ width: 3, color: ink }).circle(1108, 1040, 24).fill(shade);
+    // who's in there finds this funny
+    for (const s of [-1, 1]) {
+      const x = 1336 + s * 46;
+      g.poly(bend(x, 1066, 25, 0, Math.PI)).fill(face);
+      line([x - s * 32, 1055, x + s * 32, s > 0 ? 1026 : 1040], 3, face);
+    }
+    g.moveTo(1296, 1118).quadraticCurveTo(1336, 1158, 1388, 1108).stroke({ width: 3.2, color: face, cap: "round" });
+    // the arm, thicker the nearer it comes
+    inked([1180, 1190, 1180, 1420, 1010, 1470, 800, 1420, 660, 1350, 640, 1220, 760, 1190, 900, 1130, 1060, 1130], suit);
+    soft([1130, 1330, 1100, 1430, 960, 1440, 790, 1390, 700, 1340, 900, 1370]).fill(shade);
+    inked([960, 1130, 1040, 1130, 1060, 1290, 1000, 1450, 920, 1440, 975, 1290], trim, 2.5);
+    inked([620, 1230, 700, 1290, 850, 1210, 880, 1150, 910, 1210, 870, 1290, 720, 1360, 640, 1330], trim, 2.5);
+    // the hand: outlines first, so the fingers grow out of the palm
+    const fingers: [number, number, number, number, number][] = [[600, 1010, 542, 880, 13], [668, 960, 616, 780, 15], [738, 940, 706, 728, 16], [806, 960, 822, 766, 15], [830, 1130, 948, 1012, 16]];
+    const palm = [560, 960, 700, 890, 860, 930, 850, 1100, 880, 1190, 760, 1270, 620, 1260, 565, 1130];
+    for (const [x, y, tx, ty, w] of fingers) { line([x, y, tx, ty], w + 6, ink); }
+    soft(palm).fill(ink).stroke({ width: 6, color: ink });
+    for (const [x, y, tx, ty, w] of fingers) {
+      line([x, y, tx, ty], w, glove);
+      // light from the barrier on the left of each, and the joints
+      const l = Math.hypot(tx - x, ty - y), dx = (tx - x) / l, dy = (ty - y) / l, side = dy < 0 ? 1 : -1, off = w * 2.1;
+      line([x + dy * off * side + dx * 30, y - dx * off * side + dy * 30, tx + dy * off * side, ty - dx * off * side], 1.8, glow);
+      for (const way of [0.35, 0.72]) {
+        const mx = x + (tx - x) * way, my = y + (ty - y) * way;
+        line([mx - dy * 26, my + dx * 26, mx + dy * 26, my - dx * 26], 1.6, deep);
+      }
+      g.circle(tx - dx * 6 + 6, ty - dy * 6, 20).fill({ color: 0xc3ccc8, alpha: 0.7 });
+    }
+    soft(palm).fill(glove);
+    soft([640, 960, 780, 930, 800, 1010, 690, 1050, 620, 1040]).fill({ color: 0xb4bfba, alpha: 0.8 });
+    soft([760, 1090, 850, 1100, 850, 1190, 760, 1240, 720, 1170]).fill({ color: 0xb4bfba, alpha: 0.6 });
+    g.moveTo(610, 1040).quadraticCurveTo(700, 1080, 820, 1010).stroke({ width: 2, color: deep, cap: "round" });
+    g.moveTo(620, 1100).quadraticCurveTo(700, 1120, 740, 1235).stroke({ width: 2, color: deep, cap: "round" });
+    g.moveTo(780, 1050).quadraticCurveTo(700, 1130, 755, 1230).stroke({ width: 2, color: deep, cap: "round" });
+    g.moveTo(590, 1010).quadraticCurveTo(578, 1130, 635, 1230).stroke({ width: 2.4, color: glow, cap: "round" });
+    g.resetTransform();
+  },
 } satisfies typeof TRICK_ART);
 
 export type CardArt = ReturnType<typeof createCardArt>;

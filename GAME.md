@@ -258,6 +258,12 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 
 **Deathskull in Space Wood** (super rare Monster, 6 energy + 2 Cindra Power, Power 5, an extra 3rd century card; asked for by wenish): Ambush. On Play: Deal 1 damage to all enemies, in the dock too, and Surge 1 for this monster for each of them. The fuller their table, the harder it hits, at once, and on an empty one it can still take a moon right away. Two copies win about as much as two Nova Wyverns or Comet Phoenixes, bot against bot. Bots never have it.
 
+**Deny** (super rare Showdown Trick, 1 energy + 3 Mosshara Power, an extra 4th century card; asked for by M4rkusch): If your opponent played a Showdown Trick this turn, destroy 1 enemy. Any enemy, in the dock too, whatever Shield it has.
+- It counts from the moment they play the Trick, so Deny can answer it on the chain, and until the turn ends, also outside the showdown. Actions don't count. An enemy's Deny does, so it can be denied back.
+- It doesn't stop their Trick, but one aimed at the destroyed monster loses its target.
+- One energy is cheap, three planets aren't. Bots never have it.
+- In M4rkusch's words a Combat Spell is a Showdown Trick, a unit a monster and the 3 Moons are 3 Mosshara Power, shown as three moons in its picture. Its joke, the `flavor` of a card, stands under the explanations beside the enlarged card.
+
 *Vitrix: position and answers. Warp, whole moons sent home, and the first counterspell.*
 
 | Card | Type | Energy | Vitrix Power | Power stat | Text |
@@ -436,6 +442,8 @@ Also in: bot, rematch button (the other player starts) and a 3-second finisher. 
 
 **Deathskull in Space Wood's entrance** (asked for by wenish as "super special"): for 3 seconds the table turns red, bare trees grow around it, and a great skull rises before a dying sun. It roars, and a swarm of 42 skulls pours out of its mouth, circles the table and dives at every enemy. Damage, numbers and deaths show as the swarm lands, about 1.5 to 2 seconds in; the server doesn't wait for it, and both players can go on. The rest of the swarm flies into the monster itself, which five small skulls keep circling. It's in `src/client/swarm.ts`.
 
+**Deny resolving** (asked for by M4rkusch): a barrier of emerald hexagons goes up before the enemy, three spells break on it, it shatters, and a bolt jumps from it to the monster, which turns to light from the top down. The damage shows as the bolt lands, 0.74 seconds in. It's in `src/client/denial.ts`.
+
 **Damage feedback** (asked for by endel), all on the client and stronger for bigger hits:
 - In a clash both sides lean back, dash and touch as the damage lands. A short hit stop holds that moment.
 - Whoever is hit flashes white, is knocked back and trembles, with sparks and a ring of light. Its Power number, the moon and its label, the monsters around it, the café mugs and the camera shake along.
@@ -468,7 +476,7 @@ Asked for by wenish:
 
 **Light and camera (match):** Warm lamp overhead, pink and teal rim lights, a window showing stars and the orbited planet. Fixed camera, 50° down, 40° field of view. The finisher swings low, freezes the winning monster in speed lines, then bursts the moon in its color.
 
-**Assets:** Everything is made in code: meshes from primitives (`src/client/models.ts`), card art from layered shapes, gradients and photos of those same models (`src/client/cardArt.ts`). Commons are framed, uncommons get metallic trim, rares are holo windows (below). Super rares have animated edge-to-edge art and fine gold lines instead of a frame. Wear and the cases of graded cards are drawn over all of them (`src/client/wear.ts`). Wear should look like it happened to real printed card (asked for by wenish), not like shapes on top: a shader frays its borders down to paper fibers, gives every scratch and fold a lit and a shadowed side, and lets scratches on rares catch the light. Coffee (asked for by wenish too) soaks in: a crooked, broken print of a cup with a puddle beside it, dark where it dried, with the picture showing through and bare paper around it stained brown.
+**Assets:** Everything is made in code: meshes from primitives (`src/client/models.ts`), card art from layered shapes, gradients and photos of those same models (`src/client/cardArt.ts`). Commons are framed, uncommons get metallic trim, rares are holo windows (below). Super rares have animated edge-to-edge art and fine gold lines instead of a frame (Deny's are emerald). Wear and the cases of graded cards are drawn over all of them (`src/client/wear.ts`). Wear should look like it happened to real printed card (asked for by wenish), not like shapes on top: a shader frays its borders down to paper fibers, gives every scratch and fold a lit and a shadowed side, and lets scratches on rares catch the light. Coffee (asked for by wenish too) soaks in: a crooked, broken print of a cup with a puddle beside it, dark where it dried, with the picture showing through and bare paper around it stained brown.
 
 **Rare cards** (asked for by wenish): each is a window into its own small world, with a shader of its own (`src/client/foil.ts`).
 - The card leans in perspective with the mouse and sways a little by itself, less for people whose system asks for less motion. Touchscreens only get the sway.
@@ -506,4 +514,5 @@ Asked for by wenish:
 | Stacked Coffee | cream turning into a galaxy | record grooves and glitter |
 | Dark Space Lotus (super rare) | a black hole bending the stars, lotuses of light opening out of it, a lotus of black glass in front | a mandala in gold lines, splitting light and crushed glass |
 | Deathskull in Space Wood (super rare), after a painting wenish shared | a painted wood under a burning sky torn open to the stars, eyes blinking between the trees; in front a black skull drawn in strokes of bone, and small skulls flying out of the card. Branches and fire grow in from its gold lines, and all of it beats like a heart | a swarm of skulls, cracks of light and crushed glass |
+| Deny (super rare), after a picture M4rkusch shared | spells of blue light breaking on an emerald barrier, a nebula and three moons; in front an astronaut with a smirk holds up a large palm. Instead of gold it has a frame of cut emerald and neon, with a charge running around it | hexagons that light up from where the barrier is struck, and two sweeps of light, emerald and rainbow |
 | Dose of Insanity (super rare), after a painting endel shared | a cave whose painted ceiling melts, lightning and a sea of curls; in front a hand pours a pink potion into a giant's pointed head, who screams and cries gold | a hypnotic spiral and crushed glass |

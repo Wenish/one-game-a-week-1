@@ -65,6 +65,8 @@ export interface Card extends Cost {
   friendly?: boolean;
   /** Only on monsters and Gear. */
   action?: CardAction;
+  /** A joke that changes nothing, shown beside the enlarged card. */
+  flavor?: string;
 }
 
 export const PLANET_IDS: PlanetId[] = ["cindra", "vitrix", "mosshara", "nocthra"];
@@ -412,6 +414,10 @@ fourth("mosshara", "yak", "monster", "uncommon", 6, 2, 5, "Bramble Yak", { abili
 fourth("mosshara", "feast", "trick", "uncommon", 3, 2, 0, "Harvest Feast", { trigger: "played", effect: "Give {boost:2} to all your monsters with an {action}." });
 fourth("mosshara", "sloth", "monster", "rare", 7, 2, 5, "Greenhouse Sloth", { action: { cost: 2, recycle: { mosshara: 1 }, exhaust: true, aim: "other", effect: "Put a new copy of 1 of your other monsters in your dock." } });
 fourth("mosshara", "acorn", "gear", "rare", 2, 2, 1, "Golden Acorn", { action: { cost: 2, recycle: { mosshara: 1 }, aim: "table", effect: "Double this monster's Boosts." } });
+// a super rare, on top of the ten
+fourth("mosshara", "deny", "trick", "super", 1, 3, 0, "Deny", {
+  trigger: "played", aim: "enemy", showdown: true, effect: "If your opponent played a Showdown Trick this turn, destroy 1 enemy.", flavor: "Nice spell. Anyway, say goodbye to your unit.",
+});
 
 // Violet pays with what others wouldn't: its planets, its own monsters, even the one that made the deal
 fourth("nocthra", "rat", "monster", "common", 2, 1, 2, "Candle Rat", { action: { cost: 0, sacrifice: "other", aim: "other", effect: "Draw 1 card." } });

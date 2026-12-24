@@ -71,7 +71,7 @@ function saveRegular(regular: Regular) {
 function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: HandCard[]): Match {
   return {
     round: state.round, turn: state.turn, first: state.first, sudden: state.sudden,
-    winner: state.winner, winMoon: state.winMoon, nextId: 0,
+    winner: state.winner, winMoon: state.winMoon, cast: state.cast, nextId: 0,
     sides: [...state.sides].map((side, i) => ({
       planets: [...side.planets] as PlanetId[],
       deck: Array.from({ length: side.deck }, () => ""),
@@ -510,7 +510,7 @@ async function main() {
       const { coins, firstWin, stamps, booster } = reward;
       hud.setReward(`+${coins + firstWin} coins${firstWin ? `, ${firstWin} of them for today's first win` : ""}\n${booster ? "Stamp card full: a free booster!" : `Stamp ${stamps} of ${STAMPS} for a free booster`}`);
     });
-    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { showSwarm(events).forEach(showEvent); showCauses(events); showClashResult(events); } });
+    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { showDenial(showSwarm(events)).forEach(showEvent); showCauses(events); showClashResult(events); } });
     joined.onMessage("refused", (reason: string) => {
       audio.play("error");
       pendingCards.clear();
@@ -917,6 +917,23 @@ async function main() {
       return { id, land: () => { struck.delete(id); dirty = true; if (match) { for (const blow of all) { blow(); } } } };
     }));
     return events.filter((e) => e.type !== "damage" && e.type !== "block");
+  }
+
+  /** As Deny destroys a monster, that waits until its bolt lands. Returns the events to show at once. */
+  function showDenial(events: GameEvent[]): GameEvent[] {
+    const deny = events.find((e) => ((e.type === "play" && !match?.showdown) || (e.type === "resolve" && !e.fizzled)) && e.card === "mosshara-deny");
+    if (!match || (deny?.type !== "play" && deny?.type !== "resolve")) { return events; }
+    const m = match.monsters.find((m) => m.id === deny.monster);
+    if (!m) { return events; }
+    const blows = events.filter((e) => e.type === "damage").filter((e) => e.monster === m.id);
+    audio.play("deny");
+    struck.add(m.id);
+    scene.deny(m.id, deny.seat, () => {
+      struck.delete(m.id);
+      dirty = true;
+      if (match) { for (const blow of blows) { strike(m, blow.amount, true); } }
+    });
+    return events.filter((e) => e.type !== "damage" || e.monster !== m.id);
   }
 
   /** Says who won the clash, and lets the winners cheer. The match still shows both sides as they went in. */

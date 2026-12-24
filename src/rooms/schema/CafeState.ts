@@ -89,5 +89,7 @@ export const CafeState = schema({
   moons: t.array(MoonState),
   monsters: t.map(MonsterState),
   showdown: ShowdownState,
+  /** Bit per seat that played a Showdown Trick this turn. */
+  cast: t.uint8().default(0),
 }, "CafeState");
 export type CafeState = SchemaType<typeof CafeState>;

@@ -221,6 +221,17 @@ def spaceship():
     return band((level(hum) * 0.6 + level(noise(6, 120, 420)) * 0.7) * near, 70, 420)
 
 
+def zap(seconds=0.34):
+    """A small bolt of electricity: a tone that falls and crackles, without its sharpest edge."""
+    t = times(seconds)
+    f = 180 + 1500 * np.exp(-t * 16)
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    x = np.sin(phase + 2.2 * np.sin(phase * 1.51) * np.exp(-t * 9))
+    crackle = band(np.repeat(rng.standard_normal(len(t) // 260 + 1), 260)[:len(t)], 0, 900)
+    x = x * (0.65 + 0.5 * np.clip(crackle, -1, 1)) + 0.35 * noise(seconds, 900, 4200)[:len(t)] * np.exp(-t * 14)
+    return band(x * np.minimum(1, t / 0.004) * np.exp(-t * 9) * np.minimum(1, (seconds - t) / 0.04), 120, 3600)
+
+
 wood = lambda name, high=1800, **more: rec("sfx1", name, high, **more)
 # the notes are in C major, like the music
 SOUNDS = {
@@ -269,6 +280,10 @@ SOUNDS = {
     "spawn": lambda: mix((level(air(0.35, 300, 1500, 0.7)), 0, 0.5), (level(mallet(60, 0.5)), 0.2, 0.8), (level(mallet(67, 0.6)), 0.27, 0.8)),
     "swarm": lambda: mix((level(pad([33, 40, 45, 48], 2.9, 700)), 0, 0.9), (level(air(1.1, 120, 700, 0.75)), 0, 0.7), (level(air(1.3, 350, 1900, 0.35)), 0.7, 0.7),
                          (level(chimes([57 + (i * 5) % 12 for i in range(22)], 0.055, 0.22, [0.5 + (i % 3) * 0.25 for i in range(22)])), 0.8, 0.45), (level(mallet(33, 1.4)), 0.72, 1)),
+    # a chord rises with the barrier, splinters at 0.62, the bolt at 0.74, and the monster dissolves upwards
+    "deny": lambda: mix((level(pad([48, 55, 64, 67], 1.1, 1600)), 0, 0.5), (level(air(0.5, 300, 1700, 0.8)), 0.12, 0.35),
+                        (level(chimes([96, 91, 88, 93, 84, 79, 86], 0.028, 0.45, [1, 0.8, 0.9, 0.6, 0.7, 0.6, 0.4])), 0.62, 0.55), (level(noise(0.16, 1800, 5200) * np.linspace(1, 0, int(0.16 * RATE)) ** 3), 0.62, 0.3),
+                        (level(zap()), 0.74, 0.8), (level(air(0.85, 900, 3200, 0.15)), 0.85, 0.25), (level(chimes([72, 76, 79, 84, 88], 0.09, 0.5, [0.9, 0.8, 0.7, 0.55, 0.4])), 0.9, 0.35)),
     "move-1": lambda: mix((level(air(0.32, 250, 1300)), 0, 0.7), (level(rec("sfx2", "sfx100v2_wood_hit_01", 700)), 0.22, 0.7)),
     "move-2": lambda: mix((level(air(0.36, 220, 1100)), 0, 0.7), (level(rec("sfx2", "sfx100v2_footstep_wood_01", 700)), 0.24, 0.7)),
     "attack": lambda: air(0.45, 250, 1500, 0.75),

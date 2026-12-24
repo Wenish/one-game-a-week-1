@@ -747,6 +747,37 @@ describe("rules", () => {
     assert.strictEqual(power(match, skull.id), CARDS["cindra-skull"].power);
   });
 
+  it("destroys an enemy with Deny, but only after their Showdown Trick", () => {
+    const match = rich("mosshara");
+    const mine = put(match, 0, "cindra-m4", DOCK), guard = put(match, 1, "nocthra-m6", 0), docked = put(match, 1, "mosshara-m6", DOCK, { shielded: true });
+    const deny = give(match, 0, "mosshara-deny"), another = give(match, 0, "mosshara-deny");
+    const at = (monster: number, card = deny) => ({ type: "play" as const, card, monster });
+    assert.match(whyNot(match, 0, at(docked)), /hasn't played/);
+    play(match, "mosshara-t2", { monster: mine });
+    assert.match(whyNot(match, 0, at(docked)), /hasn't played/, "your own doesn't count");
+    match.sides[0].energy = 20;
+    flipTo(match.sides[0], PLANET_PILE);
+    act(match, 0, { type: "move", monster: mine, to: 0 });
+    act(match, 0, { type: "pass" });
+    act(match, 1, { type: "play", card: give(match, 1, "mosshara-t2"), monster: guard });
+    assert.match(whyNot(match, 0, at(mine)), /enemy/);
+    act(match, 0, at(docked));
+    assert.deepStrictEqual([match.sides[0].energy, match.sides[0].pile.length], [19, 3], "1 energy and 3 Power");
+    assert.ok(find(match, docked), "it waits on the chain");
+    act(match, 1, { type: "pass" });
+    assert.strictEqual(find(match, docked), undefined, "in the dock too, and a Shield doesn't help");
+    passThrough(match);
+    flipTo(match.sides[0], PLANET_PILE);
+    assert.strictEqual(whyNot(match, 0, at(guard, another)), null, "for the rest of the turn");
+    finishTurn(match);
+    startTurn(match);
+    finishTurn(match);
+    startTurn(match);
+    match.sides[0].energy = 20;
+    flipTo(match.sides[0], PLANET_PILE);
+    assert.match(whyNot(match, 0, at(guard, another)), /hasn't played/, "a new turn starts over");
+  });
+
   it("3rd century Mosshara: spreads over the moons", () => {
     const match = rich("mosshara");
     const ram = put(match, 0, "mosshara-ram", 0, { damage: 2 }), bee = put(match, 0, "mosshara-bee", DOCK), keeper = put(match, 0, "mosshara-keeper", DOCK);

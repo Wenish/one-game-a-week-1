@@ -351,6 +351,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     state.sudden = match.sudden;
     state.winner = match.winner;
     state.winMoon = match.winMoon;
+    state.cast = match.cast;
     match.sides.forEach((side, seat) => {
       const { energy, score, lost } = side;
       const pile = [...side.pile].sort((a, b) => a - b);

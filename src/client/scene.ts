@@ -7,6 +7,7 @@ import { CARDS, PLANETS, colorOf, totalCost, type Card, type Rarity } from "../s
 import { MOONS, PLANET_PILE } from "../shared/constants.js";
 import { DOCK, at, flippedOf, glowing, other, planetAt, type Match, type Monster } from "../shared/rules.js";
 import { createAmbience } from "./ambience.js";
+import { createDenial } from "./denial.js";
 import { createLobby } from "./lobby.js";
 import { build, bareTree, buildModel, paint, skullet, type Part } from "./models.js";
 import { createShips } from "./ships.js";
@@ -48,6 +49,8 @@ interface Piece {
   cheer: number;
   /** Seconds until it bursts, once destroyed. */
   dying: number;
+  /** Falls apart into light instead, struck by Deny. */
+  dissolve: boolean;
 }
 
 interface Spark { mesh: Mesh3D; velocity: Vector3; life: number; size: number; }
@@ -56,6 +59,7 @@ interface Orb { ball: Mesh3D; halo: Mesh3D; pool: Mesh3D; lit: boolean; flipped:
 interface Ripple { mesh: Mesh3D; material: FlatMaterial; life: number; size: number; }
 
 const DEATH_SECONDS = 0.42;
+const DISSOLVE_SECONDS = 0.85, EMERALD = 0x2dff94;
 const CHEER_SECONDS = 0.5;
 /** An attack: lean back, dash, and touch the enemy just as the server's damage arrives, 0.5 seconds in. */
 const DASH = 0.36, CONTACT = 0.48, RETURN = 0.64, LUNGE_END = 0.95;
@@ -258,7 +262,9 @@ export async function createScene() {
     ripples.push({ mesh, material, life: 1, size });
   }
 
-  const swarm = createSwarm(world, burst, ripple, (force) => { shake = Math.max(shake, force); rattle = Math.max(rattle, force); punch = Math.max(punch, force * 0.7); });
+  const quake = (force: number) => { shake = Math.max(shake, force); rattle = Math.max(rattle, force); punch = Math.max(punch, force * 0.7); };
+  const swarm = createSwarm(world, burst, ripple, quake);
+  const denial = createDenial(world, burst, ripple, quake);
   /** Also those that are gone from the match, but haven't burst yet. */
   const standing = (id: number) => pieces.get(id) ?? dying.find(({ monster }) => monster.id === id);
   const chestOf = (id: number) => {
@@ -266,7 +272,12 @@ export async function createScene() {
     return piece ? new Vector3().copyFrom(piece.node.position).add({ x: 0, y: piece.height * 0.55, z: 0 }) : null;
   };
 
-  function explode({ node, height, monster }: Piece) {
+  function explode({ node, height, monster, dissolve }: Piece) {
+    if (dissolve) {
+      ripple(node.position, EMERALD, 0.7 + height);
+      node.destroy({ children: true });
+      return;
+    }
     const color = colorOf(CARDS[monster.card]);
     audio.play("creatureDefeat");
     burst(new Vector3().copyFrom(node.position).add({ x: 0, y: height / 2, z: 0 }), color, 14 + Math.round(height * 24), 1.6, near(monster.owner) * 0.4);
@@ -287,6 +298,28 @@ export async function createScene() {
     }
   }
 
+  /** From the top down its parts turn to light, shrink and rise. */
+  function dissolve({ node, model, height, dying, skin }: Piece, dt: number) {
+    if (skin) { return; } // still flashing
+    const meshes = [...model.children as Mesh3D[]].sort((a, b) => b.position.y - a.position.y);
+    const reached = (1 - dying / DISSOLVE_SECONDS) * 1.35;
+    meshes.forEach((mesh, i) => {
+      const since = reached - i / meshes.length;
+      if (since < 0 || !mesh.visible) { return; }
+      const lit = paint(EMERALD, 1.5);
+      if (mesh.material !== lit) {
+        mesh.material = lit;
+        // models have up to a hundred parts
+        if (i % Math.ceil(meshes.length / 16) === 0) {
+          burst(new Vector3().copyFrom(node.position).add({ x: mesh.position.x * height, y: mesh.position.y * height, z: mesh.position.z * height }), EMERALD, 2, 0.7);
+        }
+      }
+      mesh.position.y += dt * 0.9;
+      mesh.scale.multiplyScalar(Math.exp(-9 * dt));
+      mesh.visible = since < 0.35;
+    });
+  }
+
   /** Poses one monster. `dt` is slowed by a hit stop, `real` isn't. */
   function animate(piece: Piece, dt: number, real: number) {
     const { node, model, monster: m } = piece;
@@ -298,7 +331,7 @@ export async function createScene() {
     piece.flash = Math.max(0, piece.flash - real);
     piece.cheer = Math.max(0, piece.cheer - dt);
 
-    const doom = piece.dying > 0 ? Math.max(0, 1 - piece.dying / DEATH_SECONDS) : 0;
+    const doom = piece.dying > 0 && !piece.dissolve ? Math.max(0, 1 - piece.dying / DEATH_SECONDS) : 0;
     // about to burst, it flickers instead of flashing once
     setFlash(piece, piece.flash > 0 || (doom > 0.55 && Math.floor(piece.dying * 24) % 2 === 0));
     const tremble = Math.max(piece.shiver ** 2, doom * 0.7) * MOTION;
@@ -314,6 +347,11 @@ export async function createScene() {
     model.position.set(Math.sin(time * 78 + piece.phase) * tremble * 0.075, leap + hop, back + Math.cos(time * 63 + piece.phase) * tremble * 0.03);
     // a face as flat as the skull's has to look up, or only its top shows
     model.rotation.set((m.tired ? 0.18 : 0) - (piece.swarm ? 0.6 : 0) + back * 1.3, -node.position.x * 0.16 + (m.owner === mySeat ? 0.35 : -0.1), Math.sin(time * 71 + piece.phase) * tremble * 0.22);
+    if (piece.dissolve && piece.dying < DISSOLVE_SECONDS) {
+      if (piece.gear) { piece.gear.visible = false; }
+      if (piece.bubble) { piece.bubble.visible = false; }
+      dissolve(piece, dt);
+    }
     if (piece.gear) { piece.gear.rotation.y += dt; }
     if (piece.bubble) { piece.bubble.rotation.y += dt * 0.6; }
     if (piece.swarm) {
@@ -350,6 +388,7 @@ export async function createScene() {
     clear() {
       for (const { node } of [...pieces.values(), ...dying]) { node.destroy({ children: true }); }
       swarm.stop();
+      denial.stop();
       pieces.clear();
       dying.length = 0;
     },
@@ -361,7 +400,9 @@ export async function createScene() {
       for (const [id, piece] of pieces) {
         if (alive.has(id)) { continue; }
         pieces.delete(id);
-        piece.dying = DEATH_SECONDS + swarm.due(id);
+        const denied = denial.due(id);
+        piece.dissolve = denied > 0;
+        piece.dying = denied > 0 ? denied + DISSOLVE_SECONDS : DEATH_SECONDS + swarm.due(id);
         piece.base.visible = false;
         dying.push(piece);
       }
@@ -376,7 +417,7 @@ export async function createScene() {
           node.addChild(model, base);
           piece = {
             node, model, base, gear: null, bubble: null, swarm: null, monster: m, target: new Vector3(), height, born: 0, lunge: -1, phase: Math.random() * 6,
-            push: 0, pushSpeed: 0, shiver: 0, flash: 0, skin: null, cheer: 0, dying: 0,
+            push: 0, pushSpeed: 0, shiver: 0, flash: 0, skin: null, cheer: 0, dying: 0, dissolve: false,
           };
           node.position.set(0, 0.5, near(m.owner) * 1.4);
           if (m.card === "cindra-skull") {
@@ -520,6 +561,9 @@ export async function createScene() {
       swarm.start(prey.map(({ id, land }) => ({ id, land, position: () => chestOf(id) })), () => chestOf(home));
     },
 
+    /** Deny: a barrier goes up and shatters, and `land` is called as its bolt hits this monster, which then dissolves. */
+    deny(id: number, seat: number, land: () => void) { denial.start(id, near(seat), () => chestOf(id), land); },
+
     /** Swings the camera low around the winning monster, then bursts the moon in its color. */
     startFinisher(match: Match) {
       const team = match.monsters.filter((m) => m.owner === match.winner && m.zone !== DOCK);
@@ -571,6 +615,7 @@ export async function createScene() {
       const slow = stop > 0 ? dt * 0.08 : dt;
       stop = Math.max(0, stop - dt);
       swarm.update(slow);
+      denial.update(slow);
       for (const [id, piece] of pieces) {
         if (id !== held) {
           piece.node.position.addScaledVector(piece.target.subtract(piece.node.position, scratch), ease(9));
