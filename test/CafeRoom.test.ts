@@ -163,7 +163,9 @@ describe("CafeRoom", () => {
     const room = await colyseus.createRoom("cafe", {}) as unknown as CafeRoom;
     room.pace = 0.002;
     const client = await colyseus.connectTo(room as any, {});
-    for (const type of ["hand", "events", "refused"]) { client.onMessage(type, () => {}); }
+    let hand: HandCard[] = [];
+    client.onMessage("hand", (data: any) => { hand = data.cards; });
+    for (const type of ["events", "refused"]) { client.onMessage(type, () => {}); }
     room.state.seconds = 1;
     await until("a bot sits down", () => room.state.sides[1].bot && room.match);
     const play = async () => {
@@ -174,8 +176,12 @@ describe("CafeRoom", () => {
     };
     await play();
     assert.strictEqual(room.state.winner, 1, "the bot beats someone who only passes");
+    const used = room.match.nextId, old = room.match;
     client.send("rematch");
-    await until("the rematch starts", () => room.state.phase === "playing" && room.state.round === 1);
+    await until("the rematch starts", () => room.match !== old && room.state.phase === "playing");
+    const dealt = room.match.sides[0].hand[0].id;
+    assert.ok(dealt >= used, "no card has the id of one from the last match, or the client would keep showing that one");
+    await until("the new hand arrives", () => hand.some((c) => c.id === dealt));
     await play();
   });
 

@@ -216,7 +216,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     this.actions = [0, 0];
     const planets = this.state.sides.map((side) => [...side.planets] as PlanetId[]);
     this.match = createMatch(planets, this.decks.map((deck) => shuffle([...deck])), this.first, this.energies.map((cards) => shuffle([...cards])),
-      this.looks.map((looks) => Object.fromEntries(Object.entries(looks).map(([card, copies]) => [card, shuffle([...copies])]))));
+      this.looks.map((looks) => Object.fromEntries(Object.entries(looks).map(([card, copies]) => [card, shuffle([...copies])]))), this.match?.nextId);
     this.match.sides.forEach(({ energies }, seat) => {
       this.state.sides[seat].energies.clear();
       this.state.sides[seat].energies.push(...energies);

@@ -167,13 +167,16 @@ function draw(match: Match, seat: number): boolean {
 /** An energy deck of commons, half of each color, taking turns. */
 const plainEnergies = (planets: PlanetId[]) => Array.from({ length: PLANET_PILE }, (_, i) => `${planets[i % planets.length]}-e1`);
 
-/** Decks and energy decks come in already shuffled: this file has no randomness. The last card is the top, but of energy decks the first. */
-export function createMatch(planets: PlanetId[][], decks: string[][], first: number, shuffled: string[][] = planets.map(plainEnergies), looks: Record<string, string[]>[] = [{}, {}]): Match {
+/**
+ * Decks and energy decks come in already shuffled: this file has no randomness. The last card is the top, but of energy decks the first.
+ * A rematch goes on with the `nextId` of the match before: clients tell cards and monsters apart by their id.
+ */
+export function createMatch(planets: PlanetId[][], decks: string[][], first: number, shuffled: string[][] = planets.map(plainEnergies), looks: Record<string, string[]>[] = [{}, {}], nextId = 1): Match {
   // each energy card gets a place on the table, by color and with the rarest first
   const places = shuffled.map((cards, seat) => cards.map((_, i) => i)
     .sort((a, b) => planets[seat].indexOf(CARDS[cards[a]].planet) - planets[seat].indexOf(CARDS[cards[b]].planet) || (cards[a] < cards[b] ? 1 : -1)));
   const match: Match = {
-    round: 1, turn: first, first, sudden: false, winner: -1, winMoon: -1, nextId: 1, monsters: [], showdown: null, cast: 0,
+    round: 1, turn: first, first, sudden: false, winner: -1, winMoon: -1, nextId, monsters: [], showdown: null, cast: 0,
     sides: decks.map((deck, seat) => ({
       planets: planets[seat], deck: [...deck], hand: [] as HandCard[], looking: [] as HandCard[], lost: "", looks: looks[seat], energy: 0, score: 0,
       energies: places[seat].map((i) => shuffled[seat][i]),
