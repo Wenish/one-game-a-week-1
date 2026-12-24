@@ -1,7 +1,7 @@
 // Plays the production build the way itch.io serves it: a static client in a subfolder, talking to
 // a server on another origin. Two browsers must join without errors. Needs Chrome or Chromium.
 import { spawn } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright-core";
@@ -43,8 +43,11 @@ const server = spawn("node", ["dist/server/server.mjs"], {
 const files = createServer((req, res) => {
   const path = join(`${OUT}/html`, normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)));
   if (!existsSync(path) || !statSync(path).isFile()) return void res.writeHead(404).end();
-  res.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream" });
-  createReadStream(path).pipe(res);
+  const body = readFileSync(path);
+  // itch.io has the browser unzip every gzipped file, whatever its name
+  const zipped = body[0] === 0x1f && body[1] === 0x8b;
+  res.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream", ...(zipped && { "content-encoding": "gzip" }) });
+  res.end(body);
 });
 await new Promise((resolve) => files.listen(0, resolve));
 const url = `http://localhost:${files.address().port}/game/index.html`;

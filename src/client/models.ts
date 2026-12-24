@@ -39,7 +39,10 @@ const sculptures = new Map<string, Geometry3D>();
 export async function loadModels(url = "assets/models.bin") {
   const answer = await fetch(url);
   if (!answer.ok) { throw new Error(`${url}: ${answer.status}`); }
-  const data = await new Response(answer.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const file = await answer.arrayBuffer(), [first, second] = new Uint8Array(file, 0, 2);
+  // itch.io already unzips it
+  const zipped = first === 0x1f && second === 0x8b;
+  const data = zipped ? await new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer() : file;
   for (const [id, { positions, normals, colors, finishes, indices }] of unpackModels(data)) {
     sculptures.set(id, new Geometry3D({ positions, normals, colors, colors1: finishes, indices }));
   }
