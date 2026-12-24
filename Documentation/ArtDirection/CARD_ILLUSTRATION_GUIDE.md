@@ -25,15 +25,17 @@ A card has to read at a glance. So the world behind the figure has three steps, 
 
 ![Common, uncommon and rare on each planet](images/card-worlds.webp)
 
-| Step | Cards | Border | Ground | Sky | Foil |
-|---|---|---|---|---|---|
-| 1 | common | plain black | a floor and two low stones | calm, one pale moon | none |
-| 2 | uncommon | a silver line, and the planet's color around the picture | four things that belong to the planet | clouds and stars | none |
-| 3 | rare, super rare | rainbow metal; fine gold lines for super rares | ten things, crystals that glow, embers | a big world with rings behind the figure | faint around the figure, stronger towards the frame |
+| Step | Cards | Border | Picture and text | Ground | Sky | Foil |
+|---|---|---|---|---|---|---|
+| 1 | common | plain black | a straight line between them | a floor and two low stones | calm, one pale moon | none |
+| 2 | uncommon | a silver line, and the planet's color around the picture | the picture fades into the text | four things that belong to the planet | clouds and stars | none |
+| 3 | rare, super rare | rainbow metal; fine gold lines for super rares | nearly full art: the picture goes on behind the text, darker. Full art for super rares | ten things, crystals that glow, embers | a big world with rings behind the figure | faint around the figure, stronger towards the frame |
 
 | Cindra | Vitrix | Mosshara | Nocthra | Café |
 |---|---|---|---|---|
 | spires of burnt rock | crystals | mushrooms | floating shards | mugs, jars and hanging lamps |
+
+Name, planet, labels and text all start at the same left edge (`LEFT` in `src/client/cardArt.ts`), never centered. Long texts get smaller, but always use the whole width.
 
 ## Make one
 
@@ -55,7 +57,7 @@ What happens:
 
 ## Composition
 
-- The figure fills 83% of the height (88% if it's cut out), a little above the middle. The lower fifth fades into the text panel.
+- The figure fills 83% of the height (88% if it's cut out), a little above the middle. The lower fifth fades into the text panel on uncommons, and is behind the name on rares.
 - The top corners hold the cost and the Power, 50 pixels each. No eyes, hands or lights there.
 - The brightest spot is on the figure or directly behind its head.
 - Big dark shapes at the edges, detail in the middle.
