@@ -1,21 +1,19 @@
 /**
- * Melts a creature's parts (src/client/parts.ts) into one sculpture. Balls, cones, tubes and big boxes become a signed
- * distance field in which neighbours flow into each other; its surface is then meshed. Small, hard and glowing parts
- * are added on top as smooth shapes of their own, so eyes and lamps stay crisp. The same creature comes out every time.
+ * Melts the parts of things on the table and in the café (src/client/parts.ts, cafeParts.ts) into one model each. Balls, cones,
+ * tubes and big boxes become a signed distance field in which neighbours flow into each other; its surface is then meshed. Small,
+ * hard and glowing parts are added on top as shapes of their own, so eyes and lamps stay crisp. The same comes out every time.
+ * Creatures aren't made here but in scripts/creatures.
  *
- *   pnpm art:models            all monsters for the game -> public/assets/models.bin
- *   tsx scripts/art/sculpt.ts --ply <dir> <cells> [id...]    finer ones for the card painter
+ *   pnpm art:models      -> public/assets/models.bin
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { CARDS } from "../../src/shared/cards.js";
-import { CREAM, INK, MODELS, PROPS, type Part } from "../../src/client/parts.js";
+import { CREAM, INK, PROPS, type Part } from "../../src/client/parts.js";
 import { FINISHES, GLOW, PALETTE, grade, type MaterialKind } from "../../src/client/style.js";
 import { ROOM_PROPS, ROOM_SOFT } from "../../src/client/cafeParts.js";
-import { SCENES } from "./scenes.js";
 
 type V3 = [number, number, number];
-export interface Sculpture { positions: number[]; normals: number[]; /** sRGB, then how open it is to the sky. */ colors: number[]; /** Glow / 4, roughness, metallic, rim / 2. */ finish: number[]; indices: number[]; }
+interface Sculpture { positions: number[]; normals: number[]; /** sRGB, then how open it is to the sky. */ colors: number[]; /** Glow / 4, roughness, metallic, rim / 2. */ finish: number[]; indices: number[]; }
 
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 /** Also goes down, with a > b. */
@@ -230,9 +228,9 @@ function solid(part: Part, fine: number) {
   return { points, normals, indices };
 }
 
-function add(part: Part, fine: number, out: Sculpture, alive = true) {
+function add(part: Part, fine: number, out: Sculpture) {
   const [, , at, size, rotation] = part, m = matrix(rotation ?? [0, 0, 0]), shape = solid(part, fine), start = out.positions.length / 3, color = rgb(colorOf(part)), finish = finishOf(part);
-  const burns = alive && part[5] && (part[0] === "cone" || part[0] === "ball") && size[1] > 1.6 * Math.min(size[0], size[2]) && size[1] > 0.16, root = rgb(grade(part[1])).map((c) => c * 0.8);
+  const burns = part[5] && (part[0] === "cone" || part[0] === "ball") && size[1] > 1.6 * Math.min(size[0], size[2]) && size[1] > 0.16, root = rgb(grade(part[1])).map((c) => c * 0.8);
   shape.points.forEach((p, i) => {
     const q = turn(m, [p[0] * size[0], p[1] * size[1], p[2] * size[2]]), k = shape.normals[i], g = turn(m, [k[0] / size[0], k[1] / size[1], k[2] / size[2]]), long = Math.hypot(...g) || 1;
     out.positions.push(q[0] + at[0], q[1] + at[1], q[2] + at[2]); out.normals.push(g[0] / long, g[1] / long, g[2] / long);
@@ -276,30 +274,11 @@ function pull(parts: Part[], out: Sculpture): Part[] {
   return parts.filter((p) => !link(p));
 }
 
-/** Small lights along both flanks of the largest soft part: every creature of a planet has them. */
-function freckles(parts: Part[], glow: number, field: (x: number, y: number, z: number) => number): Part[] {
-  const body = parts.filter((p) => melts(p) && p[0] === "ball").sort((a, b) => b[3][0] * b[3][1] * b[3][2] - a[3][0] * a[3][1] * a[3][2])[0];
-  if (!body) { return []; }
-  const [, , [x, y, z], [w, h, d]] = body, dots: Part[] = [];
-  for (const side of [-1, 1]) { for (let i = 0; i < 5; i++) {
-    const a = 0.7 + i * 0.4, up = 0.28 + 0.3 * Math.sin(i * 1.1), n: V3 = [side * Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)];
-    // out along the ray until it leaves the skin
-    let t = 0;
-    while (t < 0.7 && field(x + n[0] * t, y + n[1] * t, z + n[2] * t) < 0) { t += 0.01; }
-    const p: V3 = [x + n[0] * t, y + n[1] * t, z + n[2] * t], size = 0.018 + 0.016 * Math.abs(Math.sin(i * 2.1)) * Math.min(1, (w + h + d) / 1.8);
-    // not in a face, and not on something hard that's in the way
-    if (t >= 0.7 || Math.hypot(p[0] - x, p[1] - y, p[2] - z) > Math.max(w, h, d) * 0.62) { continue; }
-    dots.push(["ball", glow, p, [size, size, size], undefined, 1.1]);
-  } }
-  return dots;
-}
-
 /**
  * What a sculptor would do with the simple parts before starting: a flat triangle becomes a wing of overlapping blades,
  * a rough lump loses its facets (only things of `crystal` or light keep them), and a white eye gets an iris.
  */
-function refine(parts: Part[], id: string): Part[] {
-  const creature = id in MODELS, built = id in ROOM_PROPS || id in PROPS;
+function refine(parts: Part[]): Part[] {
   const pale = (p: Part) => (p[1] === 0xe8dcff || p[1] === CREAM) && p[5] >= 0.9 && p[5] <= 1.2 && Math.max(...p[3]) < 0.3, isPupil = (p: Part) => p[0] === "ball" && p[1] === INK && p[3][0] < 0.14;
   const over = (a: Part, b: Part) => Math.hypot(a[2][0] - b[2][0], a[2][1] - b[2][1], a[2][2] - b[2][2]) < 0.085 && b[3][0] < a[3][0];
   const whites = parts.filter((p) => pale(p) && parts.some((q) => isPupil(q) && over(p, q)));
@@ -308,13 +287,6 @@ function refine(parts: Part[], id: string): Part[] {
     if (whites.includes(part)) {
       const wide = w * 1.08;
       return [["ball", INK, at, [wide, wide * 1.22, wide * 0.6]], ["ball", CREAM, [at[0] + wide * 0.18, at[1] + wide * 0.32, at[2] + wide * 0.26], [wide * 0.3, wide * 0.3, wide * 0.16], undefined, 1]];
-    }
-    // a lamp is round, and a fat band of light becomes two fine loops with sparks running between them
-    if (shape === "gem" && glow && !built) { return [["ball", color, at, [w * 0.86, h * 0.86, d * 0.86], rotation, glow, kind]]; }
-    if (shape === "ring" && glow && creature && Math.max(w, d) > 0.3) {
-      const m = matrix(rotation), beads = Math.round(5 + Math.max(w, d) * 4);
-      return [["hoop", color, at, [w * 1.03, 1.5, d * 1.03], rotation, glow * 1.15], ["hoop", color, at, [w * 0.86, 1, d * 0.86], rotation, glow],
-        ...Array.from({ length: beads }, (_, i): Part => { const a = (i + 0.3 * Math.sin(i * 4)) / beads * Math.PI * 2, o = turn(m, [Math.sin(a) * w * 0.47, 0, Math.cos(a) * d * 0.47]), size = 0.022 + 0.016 * Math.abs(Math.sin(i * 2.3)); return ["ball", color, [at[0] + o[0], at[1] + o[1], at[2] + o[2]], [size, size, size], undefined, glow * 1.2]; })];
     }
     if (shape === "gem" && !glow && kind !== "crystal") { return [["ball", color, at, [w * 0.94, h * 0.94, d * 0.94], rotation, undefined, kind ?? "skin"]]; }
     if (shape === "cone" && d < 0.095 && w >= 0.2 && d < w * 0.34) {
@@ -328,40 +300,28 @@ function refine(parts: Part[], id: string): Part[] {
   });
 }
 
-export function sculpt(id: string, source: Part[], cells: number, fine: number): Sculpture {
-  const parts = refine(source, id);
+function sculpt(id: string, source: Part[], cells: number, fine: number): Sculpture {
+  const parts = refine(source);
   const out: Sculpture = { positions: [], normals: [], colors: [], finish: [], indices: [] };
   // furniture is built, not grown: its parts stay apart
   const grown = !(id in ROOM_PROPS) || ROOM_SOFT.includes(id), soft = grown ? parts.filter(melts) : [], field = melt(id, soft.map(lump), cells, out);
-  const planet = id.split("-")[0], card = CARDS[id];
-  const dots = card?.type === "monster" && id !== "cindra-skull" ? freckles(parts, GLOW[planet] ?? GLOW.cafe, field) : [];
-  for (const part of pull([...parts.filter((p) => !grown || !melts(p)), ...dots], out)) { if (isEye(part)) { eye(part, GLOW[planet] ?? GLOW.cafe, fine, out); } else { add(part, fine, out, !(id in SCENES)); } }
+  for (const part of pull(parts.filter((p) => !grown || !melts(p)), out)) { if (isEye(part)) { eye(part, GLOW.cafe, fine, out); } else { add(part, fine, out); } }
   // how open each point is: to the parts around it, and to the light from above
   const hard = parts.filter((p) => !p[5] && Math.min(...p[3]) > 0.05 && p[0] !== "ring" && p[0] !== "hoop").map((p) => lump(p[0] === "gem" ? ["ball", ...p.slice(1)] as unknown as Part : p));
   const all = (x: number, y: number, z: number) => hard.reduce((d, l) => Math.min(d, l.distance(x, y, z)), Math.max(0.02, y + 0.06));
-  const low = Math.min(...out.positions.filter((_, i) => i % 3 === 1)), high = Math.max(...out.positions.filter((_, i) => i % 3 === 1)), plum = rgb(PALETTE.plum);
+  const plum = rgb(PALETTE.plum);
   for (let i = 0; i < out.positions.length / 3; i++) {
     const [x, y, z] = out.positions.slice(i * 3, i * 3 + 3), [a, b, c] = out.normals.slice(i * 3, i * 3 + 3);
     let open = 1;
     for (const [reach, weight] of [[0.03, 2.6], [0.08, 1.5], [0.16, 0.9]]) { open -= weight * Math.max(0, reach - all(x + a * reach, y + b * reach, z + c * reach)); }
     out.colors[i * 4 + 3] = clamp(open, 0.12);
     if (out.finish[i * 4] > 0 || out.finish[i * 4 + 1] < 0.1) { continue; }
-    // painted light: feet and hollows sink into plum, crowns lift
-    const up = id in PROPS || id in ROOM_PROPS ? 1 : smooth(low, low + (high - low) * 0.55, y), lift = 1 + 0.16 * Math.max(0, b), sink = (1 - up) * 0.42 + (1 - clamp(open)) * 0.35;
+    // painted light: hollows sink into plum, what faces up is lighter
+    const lift = 1 + 0.16 * Math.max(0, b), sink = (1 - clamp(open)) * 0.35;
     for (let k = 0; k < 3; k++) { out.colors[i * 4 + k] = clamp(out.colors[i * 4 + k] * lift * (1 - sink) + plum[k] * sink * 0.75); }
   }
   return out;
 }
-/** Those with thin limbs or a leading role are meshed finer than the rest. */
-const FINER: Record<string, number> = {
-  "vitrix-m4": 58, "vitrix-heron": 60, "cindra-g": 50, "cindra-skull": 44,
-  ...Object.fromEntries(["cindra-stoat", "cindra-m2", "cindra-match", "vitrix-penguin", "vitrix-hermit", "vitrix-octopus", "mosshara-capybara", "mosshara-yak", "mosshara-sloth", "mosshara-cub", "mosshara-squirrel", "mosshara-newt", "mosshara-keeper", "nocthra-vole", "nocthra-rat", "nocthra-possum", "nocthra-magpie", "cafe-m2", "cafe-barista"].map((id) => [id, 54])),
-  "mosshara-rabbit": 64, "vitrix-minnow": 60,
-};
-/** Cells along the longest side of everyone else. `check.ts` says who needs more (its `facets`). */
-const CELLS = 42;
-export const MONSTERS = Object.values(CARDS).filter((card) => card.type === "monster").map((card) => card.id);
-
 const steps = <T extends Int16Array | Uint16Array>(values: T, stride: number): T => values.map((x, i) => (i < stride ? x : x - values[i - stride])) as T;
 
 /** All sculptures in one gzipped file: a line of JSON, then for each points, normals, colors, finishes and indices. */
@@ -386,27 +346,6 @@ function pack(models: Record<string, Sculpture>): Buffer {
   return gzipSync(Buffer.concat([size, text, ...chunks]), { level: 9 });
 }
 
-/** Blender reads these: colors and finishes are attributes of each point. */
-function ply(m: Sculpture): Buffer {
-  const count = m.positions.length / 3, names = ["x", "y", "z", "nx", "ny", "nz", "r", "g", "b", "open", "glow", "rough", "metal", "rim"];
-  const head = Buffer.from(`ply\nformat binary_little_endian 1.0\nelement vertex ${count}\n${names.map((n) => `property float ${n}`).join("\n")}\nelement face ${m.indices.length / 3}\nproperty list uchar int vertex_indices\nend_header\n`);
-  const points = new Float32Array(count * 14);
-  for (let i = 0; i < count; i++) { points.set([...m.positions.slice(i * 3, i * 3 + 3), ...m.normals.slice(i * 3, i * 3 + 3), ...m.colors.slice(i * 4, i * 4 + 4), ...m.finish.slice(i * 4, i * 4 + 4)], i * 14); }
-  const faces = Buffer.alloc((m.indices.length / 3) * 13);
-  for (let i = 0; i < m.indices.length / 3; i++) { faces[i * 13] = 3; for (let k = 0; k < 3; k++) { faces.writeInt32LE(m.indices[i * 3 + k], i * 13 + 1 + k * 4); } }
-  return Buffer.concat([head, Buffer.from(points.buffer), faces]);
-}
-
-if (process.argv[1]?.endsWith("sculpt.ts")) {
-  const [flag, dir, cells, ...only] = process.argv.slice(2);
-  if (flag === "--ply") {
-    mkdirSync(dir, { recursive: true });
-    const sources: Record<string, Part[]> = { ...MODELS, ...SCENES };
-    for (const id of only.length ? only : Object.keys(sources)) { if (sources[id]) { writeFileSync(`${dir}/${id}.ply`, ply(sculpt(id, sources[id], Number(cells), 2))); } }
-  } else {
-    const models = Object.fromEntries([...[...MONSTERS, "cindra-g"].map((id) => [id, sculpt(id, MODELS[id], FINER[id] ?? CELLS, FINER[id] ? 1.2 : 1)]), ...Object.entries(PROPS).map(([id, parts]) => [id, sculpt(id, parts, 46, 2)]), ...Object.entries(ROOM_PROPS).map(([id, parts]) => [id, sculpt(id, parts, 36, 1.1)])]), data = pack(models);
-    writeFileSync("public/assets/models.bin", data);
-    const sizes = Object.values(models).map((m) => m.positions.length / 3);
-    console.log(`${MONSTERS.length} monsters, ${Math.round(data.length / 1024)} KB, ${Math.round(sizes.reduce((a, b) => a + b) / sizes.length)} points on average, ${Math.max(...sizes)} at most`);
-  }
-}
+const models = Object.fromEntries([...Object.entries(PROPS).map(([id, parts]) => [id, sculpt(id, parts, 46, 2)]), ...Object.entries(ROOM_PROPS).map(([id, parts]) => [id, sculpt(id, parts, 36, 1.1)])]), data = pack(models);
+writeFileSync("public/assets/models.bin", data);
+console.log(`${Object.keys(models).length} models, ${Math.round(data.length / 1024)} KB`);

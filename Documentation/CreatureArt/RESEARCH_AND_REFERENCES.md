@@ -45,3 +45,7 @@ Assessed on paper, not installed. They need more memory or disk than this machin
 | TripoSR | MIT | About 6 GB, less detail | Snippet |
 
 These numbers come from blogs that disagree with each other. Check the projects' own pages before relying on them.
+
+## Photos to study shapes from
+
+Since 2026-12-24 every new creature and thing starts with photos of what it's made of. `scripts/creatures/reference.py` puts a row of them for each search on one sheet, from Wikimedia Commons and Openverse. Both are free services: it asks for one picture at a time, waits in between and keeps what it found in a cache folder. If a site says it's too busy, go on without. The photos stay out of the repo and nothing is traced from them: they answer questions such as how a pinwheel folds or where a dachshund's neck starts.

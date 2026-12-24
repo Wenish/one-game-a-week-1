@@ -1,0 +1,10 @@
+"""Eclipse Pact: a black goblet with a sinking sun in it."""
+from kit.anatomy import *
+
+def build(c):
+    c.slant = 0.4; K = [(0, 0x1E1440), (0.4, 0x4A3498), (0.8, 0x8A6AE0), (1, 0x2A1A50)]
+    c.add("goblet", turned([(0.27, 0), (0.28, 0.05), (0.16, 0.10), (0.055, 0.17), (0.075, 0.27), (0.05, 0.36), (0.12, 0.43), (0.31, 0.56), (0.37, 0.76), (0.37, 0.82), (0.32, 0.82), (0.29, 0.70)], color=K, sides=9), mat="ceramic", rough=0.04)
+    c.add("gold", turned([(0.075, 0.24), (0.105, 0.27), (0.075, 0.30)], color=0xF0B060, sides=8), turned([(0.375, 0.765), (0.392, 0.79), (0.375, 0.815)], color=0xF0B060, sides=9), mat="metal", rough=0.03); c.add("stones", [crystal((np.sin(a) * 0.32, 0.585, np.cos(a) * 0.32), (np.sin(a) * 0.38, 0.70, np.cos(a) * 0.38), 0.045, [(0, 0xA02A8A), (1, 0xFFB0F0)], sides=5, seed=i) for i, a in enumerate(np.arange(7) * TAU / 7 + 0.1)], mat="crystal", glow=0.3)
+    c.add("wine", turned([(0.02, 0), (0.315, 0), (0.02, 0.01)], (0, 0.765, 0), color=[(0, 0x5A1A5A), (0.6, 0xC83A8A), (1, 0xFF9A6A)], sides=9), mat="glow", glow=0.22, rough=0)
+    m = vec([0, 0.93, 0]); c.add("sun", [crystal(m, m + (np.cos(a) * l, np.sin(a) * l, -0.03), 0.075, [(0, 0xFFF0C0), (0.5, 0xFFB050), (1, 0xE85A5A)], sides=4, shoulder=0.4, seed=i) for i, (a, l) in enumerate(zip(np.linspace(-0.15, np.pi + 0.15, 9), (0.36, 0.42, 0.38, 0.46, 0.42, 0.46, 0.38, 0.42, 0.36)))], turned([(0.02, 0), (0.25, 0), (0.24, 0.04), (0.02, 0.05)], m - (0, 0, 0.03), (0, 0, 1), 0xFFE0A0, sides=12), mat="glow", glow=0.5, rough=0); c.add("moon", stone([(0.04, -0.20), (0.16, -0.12), (0.205, 0.0), (0.16, 0.12), (0.04, 0.20)], m + (0, 0, 0.05), (0, 1, 0), [(0, 0x120A24), (1, 0x3A2A64)], cuts=26, seed=3), mat="hide", rough=0)
+    c.add("drips", [block([(np.sin(a) * 0.375, 0.80, np.cos(a) * 0.375, 0.034), (np.sin(a) * 0.385, 0.80 - l, np.cos(a) * 0.385, 0.026)], [(0, 0xFF9A6A), (1, 0xC83A8A)], up=(np.sin(a), 0, np.cos(a)), sides=5) for a, l in ((0.35, 0.16), (-0.55, 0.24), (-0.30, 0.09))], mat="glow", glow=0.25, rough=0)

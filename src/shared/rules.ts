@@ -420,8 +420,10 @@ const ACTION_NEEDS: Record<string, Need> = {
   "nocthra-sheep": (_match, _seat, _self, target) => target.pinned ? "It's already pinned" : null,
   "nocthra-mask": enemiesThere,
   "cafe-mug": somethingToDraw,
+  "cafe-turret": (_match, _seat, self, target) => target.zone === self.zone ? null : "Pick an enemy on its moon",
+  "cafe-golem": unshielded,
 };
-/** The most Power a monster can have to be sent home by Gale Raptor. */
+/** The most Power a monster can have to be sent home by Propeller Puffin. */
 const PUFFED = 3;
 /** The most Power a monster can have to be taken by Moonlit Invitation. */
 const INVITED = 4;
@@ -560,6 +562,7 @@ const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
     return true;
   },
   "vitrix-kraken": (match, self) => draw(match, self.owner),
+  "vitrix-slime": (match, self) => draw(match, self.owner),
 
   "mosshara-slug": (match, self) => {
     const [target] = byPower(match, allOf(match, self.owner));
@@ -608,6 +611,19 @@ const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
     const target = byPower(match, at(match, self.zone, other(self.owner))).at(-1);
     if (!target) { return false; }
     hit(target, 2, events);
+    return true;
+  },
+  "cindra-drone": (match, self, events) => {
+    const target = byPower(match, allOf(match, other(self.owner))).at(-1);
+    if (!target) { return false; }
+    hit(target, 2, events);
+    return true;
+  },
+  "cafe-scout": (match, self) => look(match, self.owner, 2),
+  "cafe-wraith": (match, self) => {
+    const [target] = byPower(match, at(match, self.zone, other(self.owner)));
+    if (!target) { return false; }
+    weaken(target, 1);
     return true;
   },
   "cindra-mole": (_match, self) => { surge(self, 2); return true; },
@@ -981,6 +997,9 @@ const ACTIONS: Record<string, (match: Match, self: Monster, target: Monster, eve
   },
   "nocthra-mask": (match, self) => { for (const m of at(match, self.zone, other(self.owner))) { weaken(m, 2); } },
 
+  "vitrix-drone": (_match, _self, target, events) => hit(target, 1, events),
+  "cafe-turret": (_match, _self, target, events) => hit(target, 1, events),
+  "cafe-golem": (_match, self) => { self.shielded = true; },
   "cafe-mug": (match, self) => { draw(match, self.owner); },
   "cafe-barista": (_match, _self, target) => {
     ready(target);

@@ -1,0 +1,12 @@
+"""Void Scout: an eye with fins that goes ahead and tells the café what's there."""
+from kit.anatomy import *
+
+def build(c):
+    c.slant = 0.4; P = [(0, 0x5A4486), (0.5, 0xA88AC8), (1, 0xE8D4F0)]; B = [(0, 0x8A4A34), (1, 0xF0B070)]
+    c.add("body", stone([(0.08, -0.36), (0.27, -0.25), (0.365, 0.0), (0.28, 0.24), (0.09, 0.35)], (0, 0.62, 0), (0, 1, 0.12), P, cuts=30, seed=21), mat="ceramic", rough=0)
+    c.add("socket", turned([(0.255, -0.04), (0.265, 0.02), (0.225, 0.05), (0.205, 0.01)], (0, 0.64, 0.315), (0, 0.06, 1), [(0, 0x3A2A5A), (0.5, 0x7A5AA0), (1, 0x2A1C44)], sides=11), mat="metal", rough=0.03)
+    c.add("eye", ball((0, 0.642, 0.330), (0.42, 0.42, 0.20), 0xF4ECFF, n=12), mat="painted", rough=0, finish=dict(edge=0, cavity=0.4)); c.add("iris", ball((0, 0.645, 0.405), (0.27, 0.27, 0.10), [(0, 0x5A2A9A), (0.6, 0xB04AD0), (1, 0xF090F0)], n=11), mat="eye", glow=0.25); c.add("pupil", ball((0, 0.645, 0.440), (0.150, 0.150, 0.06), 0x140C2A, n=9), mat="ceramic", rough=0, finish=dict(gloss=0, edge=0)); c.add("spark", ball((0.055, 0.700, 0.462), (0.060, 0.066, 0.03), 0xFFFFFF, n=7), mat="eye", glow=0.9)
+    c.add("lid", block([(-0.225, 0.745, 0.320, 0.045, 0.030), (-0.12, 0.850, 0.365, 0.060, 0.034), (0.12, 0.850, 0.365, 0.060, 0.034), (0.225, 0.745, 0.320, 0.045, 0.030)], P, up=(0, 0, 1), sides=6), mat="ceramic", rough=0.03)
+    for s in (-1, 1): c.add(f"arm {s}", block([(s * 0.31, 0.60, 0.02, 0.060), (s * 0.45, 0.55, 0.08, 0.055)], 0x5A4486, sides=6), block([(s * 0.42, 0.60, 0.08, 0.075, 0.07), (s * 0.53, 0.44, 0.15, 0.090, 0.075), (s * 0.50, 0.28, 0.21, 0.018)], P, up=(0, 0, 1), sides=6), mat="ceramic", rough=0.05, follow=((s * 0.3, 0.6, 0), 0.5, 0.14), phase=0.25 * (s > 0))
+    c.add("legs", [block([(x, 0.33, z, 0.085, 0.07), (x * 1.25, 0.18, z - 0.02, 0.060, 0.05), (x * 1.35, 0.0, z + 0.05, 0.014)], P, up=(0, 0, 1), sides=6) for x, z in ((-0.17, 0.08), (0.19, 0.06), (0.02, -0.17))], mat="ceramic", rough=0.05)
+    c.add("pack", box((0, 0.66, -0.34), (0.26, 0.30, 0.14), B), mat="metal", rough=0.04); c.add("mast", block([(0.10, 0.92, -0.10, 0.016), (0.15, 1.16, -0.14, 0.013)], 0xE0A060, up=(0, 0, 1), sides=5), mat="metal", follow=((0.1, 0.92, -0.1), 0.4, 0.2)); c.add("light", ball((0.153, 1.185, -0.142), 0.095, [(0, 0xF08A3A), (1, 0xFFF0B8)], n=8), mat="eye", glow=0.7, follow=((0.1, 0.92, -0.1), 0.4, 0.2)); c.add("bolts", [ball((np.cos(a) * 0.245, 0.64 + np.sin(a) * 0.245, 0.345), 0.040, 0xF0C080, n=6) for a in (3.6, 4.3, 5.1, 5.8)], mat="metal", rough=0)

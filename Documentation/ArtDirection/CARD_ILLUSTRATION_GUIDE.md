@@ -46,7 +46,7 @@ pnpm art:look out.png "view=cards&ids=vitrix-m4,cindra-t2&scale=1.5"
 
 What happens:
 
-1. **`pnpm creatures`** makes the painted creature and the set, if they aren't there yet. **`sculpt.ts --ply`** meshes creatures that aren't rebuilt yet, and the scenes of Tricks (`scripts/art/scenes.ts`).
+1. **`make.mjs --only card`** builds a finer version of the creature (`scripts/creatures/roster/`) or the object (`scripts/creatures/objects/`), and of its set.
 2. **`paint.py`** (Blender) stands it in its set, turns it 13° to 29°, sets the three lights and renders 640 x 527 with 16 samples and a denoiser, with depth.
 3. **`cards.py`** paints the sky behind it in flat patches (`sky()`), adds haze by depth, motes and bloom, rolls off the highlights (`film()`), goes over it with a Kuwahara brush, large strokes first and small ones where there's detail, then darkens the corners and pulls shadows to violet.
 

@@ -19,17 +19,12 @@ describe("art", () => {
   const models = unpackModels(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer);
 
   it("has a sculpture for every monster and everything on the table and in the café (pnpm art:models, pnpm creatures)", () => {
-    const wanted = [...Object.values(CARDS).filter(({ type }) => type === "monster").map(({ id }) => id), ...Object.keys(PROPS), ...Object.keys(ROOM_PROPS)];
-    assert.deepStrictEqual(wanted.filter((id) => !models.has(id) && !CREATURES.has(id)), []);
+    const wanted = [...Object.keys(PROPS), ...Object.keys(ROOM_PROPS)], monsters = Object.values(CARDS).filter(({ type }) => type === "monster").map(({ id }) => id);
+    assert.deepStrictEqual([wanted.filter((id) => !models.has(id)), monsters.filter((id) => !CREATURES.has(id))], [[], []]);
     for (const [id, { positions, indices }] of models) {
       assert.ok(positions.length > 0 && positions.every(Number.isFinite), `${id} has broken points`);
       assert.ok(indices.every((i) => i < positions.length / 3), `${id} has a corner without a point`);
     }
-  });
-
-  it("keeps monsters light enough for a full table", () => {
-    const heavy = Object.values(CARDS).filter(({ id, type }) => type === "monster" && models.has(id) && models.get(id).positions.length / 3 > 17_000);
-    assert.deepStrictEqual(heavy.map(({ id }) => id), []);
   });
 
   it("has a complete, light file for every creature made by pnpm creatures (Documentation/CreatureArt)", () => {

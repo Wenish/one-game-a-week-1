@@ -58,7 +58,7 @@ def horn(path, wide, color, tip=None, sides=5, up=(0, 0, 1)):
 
 def flame(c, name, at, high, wide, lean=(0, 0), colors=(0xE8482A, 0xFF9A3C, 0xFFE9A8), seed=0, glow=0.34, tongues=3, **more):
     """Fire that belongs to the body: cut like a crystal, dark orange outside, pale inside. Not for smoke or anything that floats."""
-    r = np.random.default_rng(seed); x, y, z = at; top = vec([x + lean[0], y + high, z + lean[1]]); outer, mid, pale = colors; sway = dict(dict(follow=((x, y, z), high * 1.2, 0.22), phase=(seed * 0.37) % 1), **more)
+    r = np.random.default_rng(abs(int(seed))); x, y, z = at; top = vec([x + lean[0], y + high, z + lean[1]]); outer, mid, pale = colors; sway = dict(dict(follow=((x, y, z), high * 1.2, 0.22), phase=(seed * 0.37) % 1), **more)
     tongue = lambda a, k, w: block([(x + np.sin(a) * wide * 0.25 * (k < 1), y - high * 0.02, z + np.cos(a) * wide * 0.25 * (k < 1), w * 0.62), (x + np.sin(a) * wide * 0.62 * (k < 1) + lean[0] * 0.15, y + high * k * 0.32, z + np.cos(a) * wide * 0.62 * (k < 1) + lean[1] * 0.15, w), (x + np.sin(a) * wide * 0.55 * (k < 1) + lean[0] * 0.5, y + high * k * 0.68, z + np.cos(a) * wide * 0.55 * (k < 1) + lean[1] * 0.5, w * 0.5), (x + np.sin(a) * wide * 0.95 * (k < 1) + lean[0] * k, y + high * k, z + np.cos(a) * wide * 0.95 * (k < 1) + lean[1] * k, 0.004)], [(0, pale), (0.3, mid), (0.75, outer), (1, dark(outer, 0.85))], up=(0, 0, 1), sides=5, cap=(0.2, 0))
     c.add(name, tongue(0, 1.0, wide * 0.72), [tongue(i * TAU / tongues + r.uniform(0, 1), r.uniform(0.5, 0.72), wide * 0.42) for i in range(tongues)], mat="glow", glow=glow, rough=0.10, **sway)
     c.add(f"{name} heart", block([(x, y + high * 0.02, z + wide * 0.50, wide * 0.30), (x + lean[0] * 0.2, y + high * 0.26, z + wide * 0.60 + lean[1] * 0.2, wide * 0.36, wide * 0.2), (x + lean[0] * 0.5, y + high * 0.58, z + wide * 0.36 + lean[1] * 0.5, 0.004)], [(0, 0xFFF6D8), (1, pale)], up=(0, 0, 1), sides=5, cap=(0.2, 0)), mat="glow", glow=glow + 0.2, rough=0.05, **sway)
@@ -76,7 +76,7 @@ def wing(c, s, root, long, high, colors, rows=3, n=3, back=0.35, up=0.35, sway=0
 
 def tuft(at, size, color, n=5, seed=0, squash=0.8):
     """Wool, moss, hedges, foam and clouds: a heap of a few rocks."""
-    r = np.random.default_rng(seed); s = vec([size] * 3 if np.isscalar(size) else size); out = [rock(at, s * (0.78, 0.78 * squash, 0.78), color, seed=seed, n=13)]
+    r = np.random.default_rng(abs(int(seed))); s = vec([size] * 3 if np.isscalar(size) else size); out = [rock(at, s * (0.78, 0.78 * squash, 0.78), color, seed=seed, n=13)]
     for i in range(n): a = i * TAU / n + r.uniform(-0.3, 0.3); k = r.uniform(0.42, 0.58); out.append(rock(vec(at) + s * (np.sin(a) * 0.30, r.uniform(-0.12, 0.16), np.cos(a) * 0.30), s * k * (1, squash, 1), color, seed=seed * 9 + i + 1, n=11))
     return out
 

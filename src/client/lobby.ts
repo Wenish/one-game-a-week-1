@@ -255,6 +255,10 @@ export function createLobby(view: View3D, floorTexture: Texture) {
   floor.position.set(0, 0.002, 0.1);
   floor.scale.set(14.8, 9.2, 1);
   light(root, CAFE);
+  // the kettle that never gets sold, on the counter's end
+  const kettle = buildModel("cindra-g");
+  kettle.position.set(2.44, 0.71, -3.2);
+  kettle.scale.set(0.36, 0.36, 0.36);
   const cashier = buildModel("room-barista");
   cashier.position.set(CASHIER.x, 0.18, -3.72);
   const expert = buildModel("room-expert"), grading = buildModel("room-grading");
@@ -272,7 +276,7 @@ export function createLobby(view: View3D, floorTexture: Texture) {
   robot.position.set(ROBOT.x, 0, ROBOT.z);
   /** Where it looks, and when it got its last bite in `performance.now()` time. */
   let robotTurn = 0, bitAt = -1e6;
-  root.addChild(cashier, expert, grading, machine, trash, mat, robot);
+  root.addChild(kettle, cashier, expert, grading, machine, trash, mat, robot);
 
   // --- cups on the floor ---
   const litter = new Map<string, { node: Container3D; puddle: Container3D | null }>();

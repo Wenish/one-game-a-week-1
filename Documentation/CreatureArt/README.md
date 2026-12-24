@@ -4,16 +4,21 @@ How the game's creatures get their look, from the concept sheet to the match tab
 
 ![The concept sheet above, the game below](images/golden-next-to-sheet.webp)
 
-**Where we are:** three golden creatures are finished and wait for approval. [The status of all 109](CREATURE_MIGRATION_STATUS.md)
+**Where we are:** all creatures, Tricks, Gear and energy cards are made this way. [The status of each](CREATURE_MIGRATION_STATUS.md)
 
 | To do this | Read |
 |---|---|
 | Understand the look | [Style guide](CREATURE_ART_STYLE_GUIDE.md), [golden creatures](GOLDEN_CREATURES.md) |
-| Build a creature | [Pipeline](3D_ASSET_PIPELINE.md), [materials](MATERIAL_LIBRARY.md) |
+| Build a creature | [Pipeline](3D_ASSET_PIPELINE.md), [modeling standards](MODELING_STANDARDS.md), [materials](MATERIAL_LIBRARY.md) |
+| Paint and unwrap | [Texture and UV guide](TEXTURE_AND_UV_GUIDE.md) |
+| Make it move | [Motion guide](MOTION_GUIDE.md) |
+| Put it on a card | [Cards](CARD_INTEGRATION.md) |
+| Know when it's finished | [Quality checks](QUALITY_ASSURANCE.md) |
+| Have an agent make one | [The prompt](CREATURE_PROMPT.md) |
 | Know why it's done this way | [Research](RESEARCH_AND_REFERENCES.md), [experiments](EXPERIMENT_RESULTS.md) |
 | See what was there before | [Audit](EXISTING_ASSET_AUDIT.md) |
 
-Written once the golden creatures are approved, because their rules follow from that: modeling standards, texture and UV guide, rigging and animation guide, card integration, quality assurance, and the standalone prompt for making a creature.
+![Every creature in the game](images/all-creatures.webp)
 
 ## In short
 

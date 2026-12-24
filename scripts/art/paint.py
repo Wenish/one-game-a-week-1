@@ -2,7 +2,7 @@
 Stages a card's picture and renders it with Cycles: the sculpture, in its planet's world, under the three lights.
 `cards.py` paints over the result, and `illustrate.mjs` runs all of it. Runs in Blender 4.2 or later:
 
-  npx tsx scripts/art/sculpt.ts --ply <work>/ply 90 [id...]
+  node scripts/creatures/make.mjs --only card [id...]      # makes <id>.ply; illustrate.mjs moves them to <work>/ply
   blender -b --factory-startup -P scripts/art/paint.py -- <work> [--part 0/2] [--samples 16] [id...]
 
 It makes <work>/raw/<id>.npz for each card, and skips those that are newer than their .ply, so it can be stopped and
@@ -26,8 +26,7 @@ while args:
     else: only.append(a)
 LINES = [line.split() for line in open(f"{WORK}/cards.txt")]; CARDS = {c: r for c, r, *_ in LINES}
 STEP = {c: int(step) for c, _, step, *_ in LINES}
-PAINTED = {c for c, _, _, *more in LINES if more}  # made by scripts/creatures, with light and wear already in their color
-TURNS = {"vitrix-heron": -0.85}  # who has a best side. Otherwise it's chance
+TURNS = {"vitrix-heron": -0.85, "nocthra-m6": 0.34, "nocthra-t2": 0.12, "vitrix-slip": 0.2}  # who has a best side. Otherwise it's chance
 
 def rgb(h, k=1.0):
     c = [((h >> s) & 255) / 255 for s in (16, 8, 0)]; return tuple((x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) * k for x in c)
@@ -64,42 +63,14 @@ def new_material(name):
     m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); return m, t
 
 def painted_skin(own_light=0.80, lamps=0.45):
-    """For creatures of scripts/creatures: their paint is finished, so it only gets lamps, a little light of its own, and depth where it's clear."""
+    """What scripts/creatures makes: its paint is finished, so it only gets lamps, a little light of its own, and depth where it's clear."""
     m, t = new_material("skin"); attr = lambda n: node(t, "ShaderNodeAttribute", attribute_name=n); col, finish = node(t, "ShaderNodeGamma", {"Color": attr("tint").outputs["Color"], "Gamma": 1.22}), attr("finish"); f = node(t, "ShaderNodeSeparateColor", {0: finish.outputs["Color"]}); glow, rough, metal, rim = f.outputs[0], f.outputs[1], f.outputs[2], finish.outputs["Alpha"]; clear = maths(t, "MULTIPLY", maths(t, "SUBTRACT", rim, 0.6), 2.5, clamp=True); facing = node(t, "ShaderNodeLayerWeight", {"Blend": 0.35}).outputs[1]
     own = maths(t, "ADD", maths(t, "MULTIPLY", glow, 4.2), own_light); light = blend(t, 1.0, col.outputs["Color"], node(t, "ShaderNodeCombineColor", {0: own, 1: own, 2: own}).outputs[0], "MULTIPLY"); light = blend(t, maths(t, "MULTIPLY", clear, maths(t, "POWER", facing, 2.0)), light, (0.35, 0.75, 1.0, 1))
     p = node(t, "ShaderNodeBsdfPrincipled", {"Base Color": blend(t, 1 - lamps, col.outputs["Color"], (0, 0, 0, 1)), "Roughness": rough, "Metallic": maths(t, "MULTIPLY", metal, 0.6), "Emission Color": light, "Emission Strength": 1.0, "Coat Weight": maths(t, "MULTIPLY", clear, 0.12), "Coat Roughness": 0.3, "Specular IOR Level": 0.15}); thin = node(t, "ShaderNodeBsdfTransparent", {"Color": (0.45, 0.65, 1, 1)})
     mixed = node(t, "ShaderNodeMixShader", {0: maths(t, "MULTIPLY", clear, maths(t, "MULTIPLY", maths(t, "SUBTRACT", 1.0, facing), 0.42)), 1: p.outputs[0], 2: thin.outputs[0]}); node(t, "ShaderNodeOutputMaterial", {0: mixed.outputs[0]}); return m
 
-def skin(planet):
-    """The sculpture's own colors and finish, with the surface of its planet's creatures worked into the soft parts."""
-    m, t = new_material("skin"); attr = lambda n: node(t, "ShaderNodeAttribute", attribute_name=n)
-    col, finish = attr("tint"), attr("finish"); f = node(t, "ShaderNodeSeparateColor", {0: finish.outputs["Color"]}); glow, rough, metal, rim = f.outputs[0], f.outputs[1], f.outputs[2], finish.outputs["Alpha"]
-    place = node(t, "ShaderNodeTexCoord").outputs["Object"]; soft = maths(t, "MULTIPLY", maths(t, "GREATER_THAN", rough, 0.36), maths(t, "LESS_THAN", glow, 0.004)); clear = maths(t, "MULTIPLY", maths(t, "SUBTRACT", rim, 0.6), 2.5, clamp=True)
-    big = node(t, "ShaderNodeTexNoise", {"Vector": place, "Scale": 3.2, "Detail": 5.0, "Distortion": 1.2}).outputs[0]; hair = node(t, "ShaderNodeTexNoise", {"Vector": node(t, "ShaderNodeMapping", {"Vector": place, "Scale": (26, 26, 7)}).outputs[0], "Scale": 1.0, "Detail": 4.0, "Distortion": 1.6}).outputs[0]; pores = node(t, "ShaderNodeTexNoise", {"Vector": place, "Scale": 34.0, "Detail": 3.0}).outputs[0]
-    base = blend(t, maths(t, "MULTIPLY", maths(t, "SMOOTH_MIN", maths(t, "MULTIPLY", maths(t, "SUBTRACT", 0.62, big), 2.6, clamp=True), 1.0, 0.1), maths(t, "MULTIPLY", soft, 0.62)), col.outputs["Color"], (*rgb(0x2A1440), 1))
-    base = blend(t, maths(t, "MULTIPLY", maths(t, "MULTIPLY", maths(t, "SUBTRACT", hair, 0.52), 3.0, clamp=True), maths(t, "MULTIPLY", soft, 0.5)), base, blend(t, 0.5, col.outputs["Color"], (1, 0.86, 0.8, 1)))
-    light = blend(t, 1.0, col.outputs["Color"], node(t, "ShaderNodeCombineColor", {0: glow, 1: glow, 2: glow}).outputs[0], "MULTIPLY"); extra = None
-    if planet == "cindra":
-        # heat in the cracks of their hide
-        cells = node(t, "ShaderNodeTexVoronoi", {"Vector": blend(t, 0.12, place, node(t, "ShaderNodeTexNoise", {"Vector": place, "Scale": 5.0}).outputs[1]), "Scale": 6.5}, feature="DISTANCE_TO_EDGE").outputs[0]
-        extra = (maths(t, "MULTIPLY", maths(t, "MULTIPLY", maths(t, "SUBTRACT", 0.03, cells), 34.0, clamp=True), maths(t, "MULTIPLY", maths(t, "SUBTRACT", big, 0.5), 5.0, clamp=True)), 0xFF6A2C, 1.5)
-    elif planet == "nocthra":
-        dots = node(t, "ShaderNodeTexVoronoi", {"Vector": place, "Scale": 24.0}).outputs[0]; extra = (maths(t, "MULTIPLY", maths(t, "MULTIPLY", maths(t, "SUBTRACT", 0.11, dots), 14.0, clamp=True), maths(t, "MULTIPLY", maths(t, "SUBTRACT", big, 0.56), 7.0, clamp=True)), 0xC8A0FF, 1.6)
-    elif planet == "vitrix":
-        dots = node(t, "ShaderNodeTexVoronoi", {"Vector": place, "Scale": 17.0}).outputs[0]; extra = (maths(t, "MULTIPLY", maths(t, "MULTIPLY", maths(t, "SUBTRACT", 0.12, dots), 12.0, clamp=True), maths(t, "MULTIPLY", maths(t, "SUBTRACT", big, 0.58), 7.0, clamp=True)), 0x5FF0FF, 1.1)
-    elif planet == "mosshara":
-        up = node(t, "ShaderNodeSeparateXYZ", {0: node(t, "ShaderNodeNewGeometry").outputs["Normal"]}).outputs[2]
-        base = blend(t, maths(t, "MULTIPLY", maths(t, "MULTIPLY", maths(t, "ADD", maths(t, "SUBTRACT", up, 0.75), maths(t, "SUBTRACT", big, 0.42)), 3.0, clamp=True), maths(t, "MULTIPLY", soft, 0.6)), base, (*rgb(0x3E7A3A), 1))
-    if extra: light = blend(t, 1.0, light, blend(t, maths(t, "MULTIPLY", extra[0], soft), (0, 0, 0, 1), (*rgb(extra[1], extra[2] / 4.2), 1)), "ADD")
-    height = maths(t, "ADD", maths(t, "MULTIPLY", hair, 0.6), maths(t, "MULTIPLY", pores, 0.4)); bump = node(t, "ShaderNodeBump", {"Strength": maths(t, "MULTIPLY", soft, 0.5), "Distance": 0.03, "Height": height}).outputs[0]
-    p = node(t, "ShaderNodeBsdfPrincipled", {"Base Color": base, "Roughness": rough, "Metallic": metal, "Normal": bump, "Emission Color": light, "Emission Strength": 4.2, "Coat Weight": maths(t, "MULTIPLY", clear, 0.8), "Coat Roughness": 0.08, "Subsurface Weight": maths(t, "MULTIPLY", soft, 0.12), "Subsurface Radius": (0.09, 0.04, 0.05), "Sheen Weight": maths(t, "MULTIPLY", soft, 0.25)})
-    # clear flesh lets the light through
-    thin = node(t, "ShaderNodeBsdfTransparent", {"Color": (0.55, 0.8, 1, 1)}); inside = node(t, "ShaderNodeEmission", {"Color": blend(t, 0.35, col.outputs["Color"], (0.1, 0.9, 1, 1)), "Strength": maths(t, "MULTIPLY", maths(t, "SUBTRACT", big, 0.42), 2.2, clamp=True)}); facing = node(t, "ShaderNodeLayerWeight", {"Blend": 0.42}).outputs[1]
-    ghost = node(t, "ShaderNodeMixShader", {0: 0.62, 1: thin.outputs[0], 2: node(t, "ShaderNodeAddShader", {0: p.outputs[0], 1: inside.outputs[0]}).outputs[0]})
-    mixed = node(t, "ShaderNodeMixShader", {0: maths(t, "MULTIPLY", clear, maths(t, "SUBTRACT", 1.0, facing)), 1: p.outputs[0], 2: ghost.outputs[0]}); node(t, "ShaderNodeOutputMaterial", {0: mixed.outputs[0]}); return m
-
 def load(path):
-    """Reads what sculpt.ts wrote. The game's y is up; here it's z."""
+    """Reads what scripts/creatures/texture.py wrote. The game's y is up; here it's z."""
     data = open(path, "rb").read(); end = data.index(b"end_header\n") + 11; head = data[:end].decode(); n = int(head.split("element vertex ")[1].split()[0]); f = int(head.split("element face ")[1].split()[0])
     v = np.frombuffer(data, "<f4", n * 14, end).reshape(n, 14); faces = np.frombuffer(data, np.dtype([("n", "u1"), ("i", "<i4", 3)]), f, end + n * 56)["i"]
     me = bpy.data.meshes.new("figure"); me.vertices.add(n); me.vertices.foreach_set("co", np.column_stack([v[:, 0], -v[:, 2], v[:, 1]]).ravel()); me.loops.add(f * 3); me.loops.foreach_set("vertex_index", faces.ravel()); me.polygons.add(f); me.polygons.foreach_set("loop_start", np.arange(f, dtype=np.int32) * 3); me.polygons.foreach_set("use_smooth", np.ones(f, bool)); me.update()
@@ -145,7 +116,7 @@ for card in todo:
     turn = rng.choice([-1, 1]) * rng.uniform(0.22, 0.5); pitch = rng.uniform(0.04, 0.16); turn = TURNS.get(card, turn); mirror = rng.choice([-1, 1]); tag = f"{WORK}/raw/{card}-{os.getpid()}.exr"
     for kind in (["framed"] if CARDS[card] == "framed" else ["figure", "back"]):
         bpy.ops.wm.read_factory_settings(use_empty=True) if False else [bpy.data.objects.remove(o) for o in list(bpy.data.objects)]; bpy.data.orphans_purge(do_recursive=True)
-        ob, points = load(source); ob.data.materials.append(painted_skin() if card in PAINTED else skin(planet))
+        ob, points = load(source); ob.data.materials.append(painted_skin())
         if card.endswith(tuple(f"-e{i}" for i in range(1, 5))): pitch = 0.05
         if kind == "framed":
             camera(points, turn, pitch, 0.83, 640 / 527, (0, -0.035)); lights(world, turn); stage(planet, STEP[card], turn, mirror); size = (640, 527)
@@ -154,4 +125,4 @@ for card in todo:
         else:
             camera(points, turn, 0.10, 0.5, 450 / 624, (0, -0.16)); bpy.data.objects.remove(ob); lights(world, turn); stage(planet, STEP[card], turn, mirror); size = (450, 624)
         image, depth = shoot(tag, *size, SAMPLES if kind != "back" else max(8, SAMPLES // 2)); result[kind] = image; result[f"{kind}_z"] = depth
-    result["turn"], result["step"], result["painted"] = turn, STEP[card], card in PAINTED; np.savez_compressed(out + ".tmp.npz", **result); os.replace(out + ".tmp.npz", out); print(f"PAINT {card} {time.time() - began:.1f}s", flush=True)
+    result["turn"], result["step"] = turn, STEP[card]; np.savez_compressed(out + ".tmp.npz", **result); os.replace(out + ".tmp.npz", out); print(f"PAINT {card} {time.time() - began:.1f}s", flush=True)

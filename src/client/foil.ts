@@ -1722,6 +1722,8 @@ vec3 front() {
 for (const [id, like] of [
   ["cindra-hydra", "cindra-wyvern"], ["cindra-skillet", "cindra-m6"], ["vitrix-octopus", "vitrix-swap"], ["vitrix-narwhal", "vitrix-m6"], ["mosshara-sloth", "mosshara-m6"],
   ["mosshara-acorn", "mosshara-oak"], ["nocthra-magpie", "nocthra-invite"], ["nocthra-mask", "nocthra-eclipse"], ["cafe-barista", "cafe-t1"],
+  // and so do the 5th century's
+  ["cafe-wraith", "nocthra-empress"], ["cafe-golem", "nocthra-t3"],
 ]) { WORLDS[id] = WORLDS[like]; }
 
 const programs = new Map<string, GlProgram>();

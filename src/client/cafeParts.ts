@@ -3,7 +3,7 @@
  * smooth prop out of each list, so the whole room is a handful of meshes. Its layout is `src/shared/lobby.ts`.
  */
 import { SPOUTS } from "../shared/lobby.js";
-import { CREAM, INK, MODELS, bareTree, deathskull, eyes, pair, skullet, strand, type Part } from "./parts.js";
+import { CREAM, INK, bareTree, deathskull, eyes, pair, skullet, strand, type Part } from "./parts.js";
 import { PALETTE } from "./style.js";
 
 const COLORS = { lamp: PALETTE.amber, pink: PALETTE.pink, teal: PALETTE.cyan, danger: 0xff6f7d };
@@ -192,8 +192,6 @@ const ROOM: Part[] = [
   ["ring", IRON, [0, 2.35, -4.22], [0.86, 0.5, 0.86], [Math.PI / 2, 0, 0], undefined, "metal"], ["hoop", COLORS.lamp, [0, 2.35, -4.18], [0.84, 2.6, 0.84], [Math.PI / 2, 0, 0], 2], ["hoop", COLORS.pink, [0, 2.35, -4.18], [0.7, 1.6, 0.7], [Math.PI / 2, 0, 0], 1.6],
   ...Array.from({ length: 15 }, (_, i): Part => { const a = 0.9 + (i / 14) * 4.3, w = 0.05 + 0.13 * Math.sin((i / 14) * Math.PI); return ["ball", 0xffe0b0, [Math.cos(a) * 0.2, 2.35 + Math.sin(a) * 0.2, -4.2], [w, w, 0.08], undefined, 1.5]; }),
   ["tube", IRON, [0, 2.83, -4.22], [0.03, 0.2, 0.03], undefined, undefined, "metal"],
-  // the kettle that never gets sold, on the counter's end
-  ...MODELS["cindra-g"].map(([shape, color, [x, y, z], [w, h, d], ...rest]): Part => [shape, color, [2.44 + x * 0.36, 0.71 + y * 0.36, -3.2 + z * 0.36], [w * 0.36, h * 0.36, d * 0.36], ...rest]),
 ];
 
 

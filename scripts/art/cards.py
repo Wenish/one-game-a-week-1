@@ -84,7 +84,7 @@ def join(raw, z, planet, back, rng):
 def small(img, w, h): return Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((w, h), Image.LANCZOS)
 
 def paint(job):
-    work, out, card = job; data = np.load(f"{work}/raw/{card}.npz"); planet = card.split("-")[0]; seed = zlib.crc32(card.encode()); rng = np.random.default_rng(seed + 1); side = 1 if data["turn"] > 0 else -1; step = int(data["step"]); size = 3.0 if data["painted"] else 5.0  # what is painted already needs less of the brush
+    work, out, card = job; data = np.load(f"{work}/raw/{card}.npz"); planet = card.split("-")[0]; seed = zlib.crc32(card.encode()); rng = np.random.default_rng(seed + 1); side = 1 if data["turn"] > 0 else -1; step = int(data["step"]); size = 3.0
     if "framed" in data:
         raw = data["framed"].astype(np.float32); h, w = raw.shape[:2]; img = join(raw, data["framed_z"].astype(np.float32), planet, sky(planet, h, w, rng, side, step), rng); img += motes(planet, h, w, rng, (0, 12, 40)[step - 1], step == 3); img += bloom(img, w); img = grade(brush(srgb(film(img)), rng, size, 0.014), planet); small(img, 480, 396).save(f"{out}/{card}.webp", quality=82, method=6)
         return card, os.path.getsize(f"{out}/{card}.webp")

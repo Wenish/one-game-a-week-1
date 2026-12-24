@@ -35,6 +35,8 @@ const add = (node: Container3D, x: number, y: number, z: number, size = 1, turn 
   return node;
 };
 
+const creature = async (id: string) => { const model = buildModel(id); await model.ready; return model; };
+
 // a big moon to fight over
 add(build([
   ["ball", 0xcfc4d8, [0, 0, 0], [6.6, 5.6, 5.6]],
@@ -50,9 +52,9 @@ const planet = add(build([
 ]), 3.3, 1.5, -6);
 for (const mesh of planet.children as any[]) mesh.castShadow = false;
 
-add(buildModel("mosshara-m6"), -1.34, -0.1, 0.3, 1.4, 0.4, 0.1);
-add(buildModel("nocthra-m4"), 1.36, -0.06, 0.3, 1.35, -0.4, -0.1);
-add(buildModel("cindra-m6"), 0, 0.24, 0.25, 1.4, 0.1);
+add(await creature("mosshara-m6"), -1.34, -0.1, 0.3, 1.4, 0.4, 0.1);
+add(await creature("nocthra-m4"), 1.36, -0.06, 0.3, 1.35, -0.4, -0.1);
+add(await creature("cindra-m6"), 0, 0.24, 0.25, 1.4, 0.1);
 const mug = (color: number): Part[] => [
   ["tube", color, [0, 0.25, 0], [0.42, 0.5, 0.42]], ["tube", 0x4a2a1c, [0, 0.47, 0], [0.35, 0.08, 0.35]],
   ["ring", color, [0.24, 0.26, 0], [0.3, 0.6, 0.34], [Math.PI / 2, 0, 0]],

@@ -4,27 +4,12 @@ Three layers: numbers a script can check, pictures you have to look at, and the 
 
 ## 1. Numbers
 
-```sh
-pnpm art:check          # what's out of range, then the lowest, the median and the highest of all
-pnpm art:check --all    # every sculpture
-```
+`pnpm creatures:check` measures every creature: size on disk, points, height, how much of its box it fills, and how
+much of it gives light. The limits and what to do about them are in
+[CreatureArt/QUALITY_ASSURANCE.md](../CreatureArt/QUALITY_ASSURANCE.md).
 
-| Measure | Range | It means | If it's off |
-|---|---|---|---|
-| `brightness` | 0.12 to 0.65 | how light the paint is, before any lamp | don't darken by hand; pick another color and let `grade()` do it |
-| `saturation` | 0.16 to 0.90 | gray to pure | one gray part is fine, a gray creature isn't |
-| `glow` | 0 to 0.30 | the share of the surface that gives light | make lamps smaller, not dimmer. Fire and ghosts may be near the limit |
-| `facets` | 0 to 14° | the angle between the mesh and the surface it stands for. Low-poly models have 20 or more | add the id to `FINER` in `sculpt.ts` |
-| `height` | 0.40 to 1.75 | above its base, in units | it stands out of its circle, or hides the one behind it |
-| `width` | 0.30 to 2.00 | | wings may be wide, bodies not |
-| `silhouette` | 0.16 to 0.86 | how much of its box the front view fills | below: sticks. Above: a brick |
-| `points` | 500 to 17,000 | | `test/art.test.ts` fails above 17,000 |
-
-A range is a question, not a verdict, but all 101 are inside today, so a new name in the list is worth a look
-([MIGRATION_STATUS.md](MIGRATION_STATUS.md)).
-
-`pnpm test` also fails if a monster has no sculpture, a card has no painting, a sculpture is broken, or
-`public/assets/` reaches 20 MB. So a new card can't be forgotten.
+`pnpm test` also fails if a monster has no model, a card has no painting, a model is broken, or `public/assets/` reaches
+20 MB. So a new card can't be forgotten.
 
 ## 2. Pictures
 
@@ -78,7 +63,7 @@ Compare with the pictures in `images/`.
 - [ ] worn and graded cards show it
 
 **Café** ([picture](images/after-lobby.webp))
-- [ ] guests have smooth faces and different hats
+- [ ] guests have different hats
 - [ ] the counter is the warmest place
 - [ ] ships pass outside the window
 
@@ -106,4 +91,4 @@ Compare with the pictures in `images/`.
 | Passes | Fails |
 |---|---|
 | ![](images/after-table.webp) | ![](images/before-table.webp) |
-| painted stone, light with a source, forms that flow | flat colors, facets, bright strips that light nothing |
+| painted planes, light with a source | plain colors, visible triangles, bright strips that light nothing |

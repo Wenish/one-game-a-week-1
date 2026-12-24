@@ -33,12 +33,27 @@ Read from the concept sheet and confirmed on the golden creatures. If a rule and
 - What the sheet shows floating beside a creature goes into its body (a crystal that grows from it) or is left out.
 - Only the game adds effects, in `scene.ts`, and only when something happens.
 
+## Ideas
+
+The players want creatures that make them smile or stare (wenish asked for that on 2026-12-24). Three kinds are welcome, and a planet should have all of them:
+
+| Kind | What it is | Examples |
+|---|---|---|
+| Mash-up | An animal and a thing from the café, a garden or space, in **one** body | Telescope Heron, Espresso Cat, Croissant Ram, Kettle Hound |
+| Cute | A small creature with one funny trait and a face you like | Cosmic Slime, Torte Colossus |
+| Sci-fi | Plain cool: aliens, drones, golems, ghosts | Nebula Drone, Void Scout, Astral Wraith, Astro Golem |
+
+- **One idea each.** If you need "and also", take something away.
+- The idea says what the card does if it can: the hydrant sprays fire, the desk lamp falls asleep for Dim the Lights.
+- The thing isn't carried, it *is* a part of the body: the pot is the body, the spout is the nose.
+- Look at photos of the animal and of the thing first: `$PYTHON scripts/creatures/reference.py out.jpg "dachshund" "enamel teapot"`. For form and proportion only. Never copy a drawing, a brand or a character.
+
 ## Faces
 
-- **Fierce, not cute.** The players asked for it. No big cartoon eyes with pupils, no smiles, no blush.
-- **Follow the sheet's faces.** Never add brows, lids or hoods to make a creature look angry (wenish asked for that). Fierce comes from what it is: claws, horns, weight and posture.
-- Eyes are plain: dark with one spark, or a small lamp.
-- Eyes, nose and mouth are set *into* the form. Use `dents` for sockets.
+- **No added anger.** Never add brows, lids or hoods to make a creature look mean (wenish asked for that). What is fierce is fierce through horns, claws, weight and posture.
+- Eyes are dark beads with one spark (`eyes()`), or lamps if you give it an `iris`. Bigger and further apart is cuter. At least 0.075 wide, or nobody sees them on the table.
+- One small mouth and a bit of cheek are fine on cute ones. No tongue, tears or teeth in rows.
+- The form behind an eye has to be flat, or the eye sinks in: give `stone` a `flats`.
 
 ## Color
 
@@ -60,7 +75,9 @@ Something always moves by itself, slowly: arms trail, feathers lift, a tail sway
 
 ## Not like this
 
-- Balls melted together, round tubes as limbs, eyes stuck on, angry brows.
+- Balls melted together, round tubes as limbs, angry brows.
+- Wool, hair or leaves made of many small rocks: it looks like rubble. Take few large ones.
+- Two creatures on the same body with different heads.
 - Noise or speckles on the surface to look "detailed".
 - Glow on more than two things, or a glow that turns white.
 - Copying the sheet's stone bases, rings and floating stones: see "Nothing around it".

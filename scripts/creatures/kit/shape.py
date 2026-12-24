@@ -108,7 +108,7 @@ def stone(profile, at=(0, 0, 0), axis=(0, 1, 0), color=0x888888, cuts=34, wide=(
     That gives irregular faces with straight edges, never a grid. Only for forms without hollows. Both ends are cut off flat.
     `flats` are cuts you place yourself, as (point, direction): where an eye or a window will sit.
     """
-    r = np.random.default_rng(seed); q = spline(profile, 80); d = np.gradient(q, axis=0); out = unit(np.stack([d[:, 1], -d[:, 0]], -1)); way = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1) * (q[1:, 0] + q[:-1, 0]))]); b = bmesh.new(); bmesh.ops.create_cube(b, size=4)
+    r = np.random.default_rng(abs(int(seed))); q = spline(profile, 80); d = np.gradient(q, axis=0); out = unit(np.stack([d[:, 1], -d[:, 0]], -1)); way = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1) * (q[1:, 0] + q[:-1, 0]))]); b = bmesh.new(); bmesh.ops.create_cube(b, size=4)
     slices = [((0, q[-1, 1], 0), (0, 1, 0)), ((0, q[0, 1], 0), (0, -1, 0))]
     slices += [(co, unit(vec(n))) for co, n in flats]
     for i in range(cuts):
@@ -161,7 +161,7 @@ def tiles(surface, rows, side=1, lift=0.012, gap=0.006, **more):
 
 def crystal(root, tip, wide, color=0x888888, sides=6, shoulder=0.68, foot=0.12, seed=0, narrow=0.55):
     """A cut crystal: narrower at its foot, widest at its `shoulder`, and pointed. Its flats stay flat."""
-    r = np.random.default_rng(seed); a, b = vec(root), vec(tip); t = unit(b - a); long = np.linalg.norm(b - a); x = unit(np.cross(t, [0.2, 0.1, 1])); y = np.cross(t, x); ang = (np.arange(sides) + r.uniform(-0.22, 0.22, sides)) / sides * TAU; rows = [(0, narrow), (foot, narrow * 1.15), (shoulder, 1.0)]; v = []
+    r = np.random.default_rng(abs(int(seed))); a, b = vec(root), vec(tip); t = unit(b - a); long = np.linalg.norm(b - a); x = unit(np.cross(t, [0.2, 0.1, 1])); y = np.cross(t, x); ang = (np.arange(sides) + r.uniform(-0.22, 0.22, sides)) / sides * TAU; rows = [(0, narrow), (foot, narrow * 1.15), (shoulder, 1.0)]; v = []
     for h, k in rows: jit = r.uniform(0.9, 1.1, sides); v += [a + t * long * (h + (r.uniform(-0.04, 0.04) if h > 0 else 0)) + (x * np.cos(q) + y * np.sin(q)) * wide * k * j for q, j in zip(ang, jit)]
     v += [a - t * long * 0.02, b]; n = sides; f = []
     for i in range(2):
@@ -171,7 +171,7 @@ def crystal(root, tip, wide, color=0x888888, sides=6, shoulder=0.68, foot=0.12, 
 
 def rock(at, size, color=0x888888, seed=0, n=16, turn=(0, 0, 0)):
     """The hull of a few scattered points: a boulder, a fist, a chunk of gem. The sculptor makes the hull."""
-    r = np.random.default_rng(seed); i = np.arange(n) + 0.5; a = np.arccos(1 - 2 * i / n) + r.normal(0, 0.12, n); b = np.pi * (1 + 5 ** 0.5) * i + r.normal(0, 0.18, n); s = vec([size] * 3 if np.isscalar(size) else size) / 2
+    r = np.random.default_rng(abs(int(seed))); i = np.arange(n) + 0.5; a = np.arccos(1 - 2 * i / n) + r.normal(0, 0.12, n); b = np.pi * (1 + 5 ** 0.5) * i + r.normal(0, 0.18, n); s = vec([size] * 3 if np.isscalar(size) else size) / 2
     p = np.stack([np.sin(a) * np.cos(b), np.cos(a), np.sin(a) * np.sin(b)], -1) * r.uniform(0.9, 1.04, (n, 1)) * s; m = Mesh(p, np.zeros((0, 3), int), color, np.clip(p[:, 1] / (2 * s[1]) + 0.5, 0, 1)); m.hull = True; return m.turn(*turn).move(*at)
 
 

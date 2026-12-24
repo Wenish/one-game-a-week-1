@@ -7,13 +7,13 @@ scripts/creatures/roster/<id>.py     what the creature is: blocks, colors, mater
 the blocks (1,700 to 2,700 triangles: this is the model in the game) + the same form with many points, to hold paint
         │ texture.py                  finds the planes and their edges, unwraps, paints
         ▼
-color 512² · detail 256² · points     and ply/<id>.ply, painted, for the card
+color 512² · detail 256² · points     (with --card instead: the fine version, painted, for the card)
         │ pack.mjs                    meshopt, WebP
         ▼
 public/assets/creatures/<id>.glb      one mesh, one draw call
 ```
 
-Work files are in `node_modules/.cache/creatures`. Everything is seeded: the same file gives the same creature.
+Things that only appear on cards (Tricks, Gear, energy) are made the same way from `scripts/creatures/objects/<id>.py`. They have no model for the game. Work files are in `node_modules/.cache/creatures`; the large ones are deleted again. Everything is seeded: the same file gives the same creature.
 
 ## You need
 
