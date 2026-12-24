@@ -10,7 +10,7 @@ import { MODELS, PROPS, type Part } from "./parts.js";
 export { paint } from "./artDirection.js";
 export { bareTree, deathskull, eyes, pair, skullet, type Part } from "./parts.js";
 
-/** Furniture and small things are drawn from these. Only crystals have facets. */
+/** Furniture and small things are drawn from these. */
 const GEOMETRY = {
   box: new CubeGeometry({ width: 1, height: 1, depth: 1 }),
   ball: new SphereGeometry({ radius: 0.5, widthSegments: 28, heightSegments: 18 }),

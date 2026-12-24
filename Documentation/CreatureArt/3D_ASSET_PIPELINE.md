@@ -49,12 +49,12 @@ y is up, creatures face +z and stand on y = 0.
 | `stone` | The one big form: body, bell, shell. Irregular faces. No hollows |
 | `block` | Limbs, necks, claws, spouts, handles |
 | `turned` | Lids, rings, hoods: what a lathe would make, with flat sides |
-| `plate`, `tiles`, `ribbon` | Feathers, armor, cloth, arms of a jelly, smoke: two halves with a ridge |
+| `plate`, `tiles`, `ribbon` | Feathers, armor, cloth, arms of a jelly: two halves with a ridge |
 | `rock`, `crystal`, `box`, `ball` | Fists, gems, joints, eyes |
 
 - **`c.mark`** lays one brush stroke by hand: shine on a glaze, light on a lens. Two to five for each main form.
 - **`c.slant = 0`** for creatures that are seen from the side, so that neither side is painted in shadow.
-- **`follow`** is (root, reach, amount): points further from the root trail further behind. `mode="orbit"` turns around the creature, `mode="hover"` floats.
+- **`follow`** is (root, reach, amount): points further from the root trail further behind. Only for parts of the body: nothing floats around a creature.
 
 ## The painting, layer by layer
 

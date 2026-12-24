@@ -4,16 +4,16 @@
 
 ![The arena](images/after-table.webp)
 
-Built and lit by `scripts/art/arena.py`, painted over by `scripts/art/finish.py`. One mesh, one set of UVs, two pictures.
+Built from hewn blocks and painted by `scripts/art/arena.py`, toned by `scripts/art/finish.py`. One mesh, one set of UVs, two pictures. The look is the creatures': flat faces, straight uneven edges, one color for each face, light along worn edges, blue in the gaps ([style guide](../CreatureArt/CREATURE_ART_STYLE_GUIDE.md)).
 
 | File | What | Size |
 |---|---|---|
-| `arena.glb` | slabs, frame, grooves, corner stones, rock islands, crystals | 37,000 triangles |
+| `arena.glb` | uneven floor stones, a ring of wedges around each moon, frame, corner stones, rock islands, crystals | 5,800 triangles |
 | `arena-color.webp` | painted stone times baked light | 2048² |
 | `arena-glow.webp` | neon, and the light it throws on stone | 2048² |
 
 ```sh
-blender -b --factory-startup -P scripts/art/arena.py -- <work> 2048 128      # 10 to 20 minutes on a CPU. 1024 16 for a try
+blender -b --factory-startup -P scripts/art/arena.py -- <work> 2048 72       # some minutes on a CPU. 1024 16 takes 15 seconds, for a try
 python scripts/art/finish.py arena <work>/arena-raw.npz public/assets
 cp <work>/arena.glb public/assets/
 ```
@@ -21,6 +21,7 @@ cp <work>/arena.glb public/assets/
 - **Fixed by the rules of the game:** the table is 4 x 2.6 units, moons at x = ±0.95, docks along the long sides. `scene.ts` places everything by these numbers. Decorate around them, never move them.
 - **Near edge cyan, far edge pink.** Every player sees themselves near, so the arena is never turned.
 - **Height:** nothing on the playing field rises above 0.02, or monsters sink into it.
+- **The floor is the calmest thing in the picture:** large stones, little contrast, thin gaps. Paint, cracks and bright edges belong to the frame and the rocks.
 - Stone color: `#5F5880` after the finishing pass, contrast 1.3 around a value of 0.17. Lighter than it feels: creatures need to stand off it.
 - Things that change (whose moon it is, whose turn, spent energy) are halos in `scene.ts`, not in the bake.
 
@@ -46,8 +47,8 @@ cp <work>/arena.glb public/assets/
 
 ## Props
 
-Mugs, decks, moons and energy planets are in `PROPS` in `src/client/parts.ts`. Craters are taken out of the moon by
-`CRATERS` in `sculpt.ts`. Guests' names, prices and other text are always interface, never part of a model.
+The moon and the mugs are made like creatures: `scripts/creatures/roster/prop-*.py`, then `pnpm creatures prop-moon`. Decks and energy planets are drawn by
+`scene.ts`; planets have flat faces with one tone each (`planetSkin`). Guests' names, prices and other text are always interface, never part of a model.
 
 ## Checklist for a new place or thing
 

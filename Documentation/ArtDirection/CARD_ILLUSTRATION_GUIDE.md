@@ -12,25 +12,41 @@ The picture starts from the same sculpture as the table, so they're surely the s
 
 | | On the table | On the card |
 |---|---|---|
-| Form | 3,000 to 17,000 points | meshed at 90 cells, about four times finer |
+| Form | blocks | the same blocks with many points, so the paint is finer |
 | Skin | the painted shader | cracks with heat, moss, stardust or light spots, by planet; fur relief; light under the skin |
-| Place | the arena | its planet's ground and what grows there, haze, two dark shapes in front, out of focus |
+| Place | the arena | its planet's ground, and more things the rarer the card is |
 | Sky | the nebula | clouds, a moon or a ringed planet and a lit edge, seeded by the card's id |
 | Light | real-time | area lights with bounces, a crown light in the accent color, depth of field |
-| Surface | brush strokes in the shader | the whole picture painted over in two sizes of strokes |
+| Surface | painted texture | the same paint, and a light brush over the whole picture |
+
+## Simple commons, rich rares
+
+A card has to read at a glance. So the world behind the figure has three steps, and each only adds things **at the sides and far behind**, never next to the figure's outline. Built from the creatures' blocks and painted by the same painter: `scripts/creatures/sets.py`.
+
+![Common, uncommon and rare on each planet](images/card-worlds.webp)
+
+| Step | Cards | Ground | Sky | Foil |
+|---|---|---|---|---|
+| 1 | common | a floor and two low stones | calm, one pale moon | none |
+| 2 | uncommon | four things that belong to the planet | clouds and stars | none |
+| 3 | rare, super rare | ten things, crystals that glow, embers | a big world with rings behind the figure | faint around the figure, stronger towards the frame |
+
+| Cindra | Vitrix | Mosshara | Nocthra | Café |
+|---|---|---|---|---|
+| spires of burnt rock | crystals | mushrooms | floating shards | mugs, jars and hanging lamps |
 
 ## Make one
 
 ```sh
-pnpm art:cards vitrix-m4 cindra-t2          # about 25 seconds each, plus 10 to start
+pnpm art:cards vitrix-m4 cindra-t2          # about 11 seconds each. All of them: 35 minutes
 pnpm art:look out.png "view=cards&ids=vitrix-m4,cindra-t2&scale=1.5"
 ```
 
 What happens:
 
-1. **`sculpt.ts --ply`** meshes the creature (`MODELS`) or the scene (`SCENES` in `scripts/art/scenes.ts`).
-2. **`paint.py`** (Blender) stands it on its planet's stage (`WORLDS`), turns it 13° to 29°, sets the three lights and renders 640 x 527 with 16 samples and a denoiser, with depth.
-3. **`cards.py`** paints the sky behind it (`SKIES`), adds haze by depth, motes and bloom, rolls off the highlights (`film()`), goes over it with a Kuwahara brush, large strokes first and small ones where there's detail, then darkens the corners and pulls shadows to violet.
+1. **`pnpm creatures`** makes the painted creature and the set, if they aren't there yet. **`sculpt.ts --ply`** meshes creatures that aren't rebuilt yet, and the scenes of Tricks (`scripts/art/scenes.ts`).
+2. **`paint.py`** (Blender) stands it in its set, turns it 13° to 29°, sets the three lights and renders 640 x 527 with 16 samples and a denoiser, with depth.
+3. **`cards.py`** paints the sky behind it in flat patches (`sky()`), adds haze by depth, motes and bloom, rolls off the highlights (`film()`), goes over it with a Kuwahara brush, large strokes first and small ones where there's detail, then darkens the corners and pulls shadows to violet.
 
 | Card | Files in `public/assets/cards/` |
 |---|---|
@@ -69,7 +85,7 @@ of the paint with the same three lights as every other card. The pictures themse
 
 - **What's fixed:** the shapes, their proportions and the painting's own colors. This is the one place where the palette gives way.
 - **What's ours:** the light, the space behind, and the depth between layers.
-- **Light that moves stays in the shader.** Deny's spells, hexagons and moons are drawn by its `scene()` in `foil.ts`, and `ALIVE` says how strongly such light shows over the painting: 0.42, and 0.9 for Deny.
+- **Light that moves stays in the shader.** Deny's spells, hexagons and moons are drawn by its `scene()` in `foil.ts`, and `ALIVE` says how strongly such light shows over the painting: 0.34, and 0.9 for Deny. `FOIL` does the same for the foil pattern.
 - `pnpm art:cards` knows these three and never overwrites them with the ordinary way.
 - For another one: put the photo in a graphics program, read the coordinates of the main outlines, and write them as `shape`, `stroke` and `oval`. Start with the five things people would name if asked what's in the picture.
 

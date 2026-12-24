@@ -23,6 +23,7 @@ const queue = [...ids];
 await Promise.all(Array.from({ length: Math.min(jobs, ids.length) }, async () => {
   for (let id = queue.shift(); id; id = queue.shift()) {
     if (only !== "paint") { await run(BLENDER, ["-b", "--factory-startup", "--python-exit-code", "1", "-P", "scripts/creatures/sculpt_all.py", "--", WORK, id]); }
+    if (id.startsWith("set-")) { await run(PYTHON, ["scripts/creatures/texture.py", WORK, id]); continue; }  // only for cards
     if (only !== "sculpt") { await run(PYTHON, ["scripts/creatures/texture.py", WORK, "--size", size, id]); await run("node", ["scripts/creatures/pack.mjs", WORK, out, id]); }
   }
 }));

@@ -196,8 +196,9 @@ const planetBit: ShaderBit = {
     vertex: { beforeTransform: "vPlace = position.xyz;" },
     fragment: {
       material: `{
-        vec3 p = vPlace * 2.0; float swirl = brushNoise(p * 2.2) - 0.5, bands = brushNoise(vec3(p.x * 0.7, p.y * 5.5 + swirl * 2.4, p.z * 0.7)), storm = brushNoise(p * 6.0 + swirl * 3.0);
-        float land = bands * 0.7 + storm * 0.3;
+        // one tone for each flat face, with a little brushwork over it
+        vec3 p = normalize(cross(dFdx(vPlace), dFdy(vPlace))); float brush = brushNoise(vPlace * 9.0) - 0.5; float swirl = brushNoise(p * 2.2) - 0.5, bands = brushNoise(vec3(p.x * 0.7, p.y * 5.5 + swirl * 2.4, p.z * 0.7)), storm = brushNoise(p * 6.0 + swirl * 3.0);
+        float land = bands * 0.5 + storm * 0.5 + brush * 0.16;
         vec3 base = albedo;
         albedo = mix(base * 0.16 + vec3(0.02, 0.008, 0.04), base * 0.85, smoothstep(0.3, 0.7, land));
         emissive = base * material.world.x * (0.16 + 1.25 * smoothstep(0.42, 0.78, land));
@@ -210,7 +211,7 @@ const worlds = new Map<string, Material3D>();
 export function planetSkin(color: number, lit: number): Material3D {
   const key = `${color}/${lit}`;
   if (!worlds.has(key)) {
-    const material = new Material3D({ baseColor: color, roughness: 0.7, emissive: { color: 0x000000, strength: 1 }, extraBits: [planetBit] });
+    const material = new Material3D({ baseColor: color, roughness: 0.7, flatShading: true, emissive: { color: 0x000000, strength: 1 }, extraBits: [planetBit] });
     material.data.world = [lit, 0, 0, 0];
     worlds.set(key, material);
   }

@@ -11,7 +11,7 @@ Eight families, defined once in `scripts/creatures/kit/materials.py`. The painte
 | `jelly` | Clear flesh, water | 0.55 to 0.8 | 0.16 | Deep in the middle, bright at the rim. |
 | `glow` | Lamps, fire, runes | 0.45 | 0.06 | Gives light. Keep it below 0.6 or it turns white |
 | `painted` | Feathers, leaves, cloth, stone | 1.0 | 0.09 | Dry strokes. Feathers use `cavity=0.35`, stone `crack=1` |
-| `energy` | Trails, smoke, rings of magic | 0.6 | 0.09 | Half clear, soft glow, no ink |
+| `energy` | Flames and light that belong to the body | 0.6 | 0.09 | Half clear, soft glow, no ink |
 
 `eye` is a ninth for eyes and lenses: no painted light.
 

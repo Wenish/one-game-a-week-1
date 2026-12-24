@@ -19,12 +19,19 @@ Read from the concept sheet and confirmed on the golden creatures. If a rule and
 | Egg and teardrop | Bodies, bells, heads | `stone`, `block` |
 | Eight- and six-sided vessels | Pots, golems, machines | `stone`, `turned(sides=8)` |
 | Leaves with thickness | Feathers, petals, armor, cloth | `plate`, `tiles` |
-| Ribbons | Tentacles, smoke, trails | `ribbon` |
+| Ribbons | Tentacles, tails, loose cloth | `ribbon` |
 | Cut stone | Fists, crystals, rubble | `rock`, `crystal` |
 
 - About 1 tall, never above 1.45. The camera of the match looks down steeply: heads and backs matter more than bellies and legs. Make the head 10 to 20% bigger than feels right.
 - Thin parts are fine if they are long and few (heron legs). Many thin things turn into noise on the table.
 - Overlapping rows: show about half of each plate. Two or three broad plates side by side and three or four rows are enough for a wing. Few and broad beats many and thin.
+
+## Nothing around it
+
+**A creature ends where its body ends.** No rings, orbiting stones, gems, sparks, smoke or trails around it (wenish asked for that). In a match the space around a monster already means something: a ring is whose it is or its Gear, a bubble is Shield, sparks are a hit. Decoration there would lie to the player, and Gear would get stuck in it.
+
+- What the sheet shows floating beside a creature goes into its body (a crystal that grows from it) or is left out.
+- Only the game adds effects, in `scene.ts`, and only when something happens.
 
 ## Faces
 
@@ -49,11 +56,11 @@ Read from the concept sheet and confirmed on the golden creatures. If a rule and
 
 ## Motion
 
-Something always moves by itself, slowly: arms trail, feathers lift, rings turn, stones hover. Bodies and faces stay still, so the attack and hit animations of the game stay readable.
+Something always moves by itself, slowly: arms trail, feathers lift, a tail sways. Only parts of its body move. Bodies and faces stay still, so the attack and hit animations of the game stay readable.
 
 ## Not like this
 
 - Balls melted together, round tubes as limbs, eyes stuck on, angry brows.
 - Noise or speckles on the surface to look "detailed".
 - Glow on more than two things, or a glow that turns white.
-- Copying the sheet's stone bases: in the game a ring marks the place.
+- Copying the sheet's stone bases, rings and floating stones: see "Nothing around it".

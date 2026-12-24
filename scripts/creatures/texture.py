@@ -224,6 +224,12 @@ def ply(path, d, color, glow):
 def main(work, id, size):
     global KEY
     d = dict(np.load(f"{work}/{id}.npz")); KEY = unit(np.array([0.26 * float(d["slant"]), 0.80, 0.50])); d["id"] = id; d = study(d); strokes = cells(d, np.random.default_rng(zlib.crc32(id.encode())))
+    if not id.startswith("set-"): game(work, id, size, d, strokes)
+    # the full sculpture, painted with the same strokes, for the card painter
+    d = finer(d, 2, 420_000 if id.startswith("set-") else 260_000); color, glow = paint(d, strokes, {**{x: d[x] for x in FIELDS}, "piece": d["piece"].astype(int), "part": d["part"].astype(int), "plane": d["plane"]}); os.makedirs(f"{work}/ply", exist_ok=True); ply(f"{work}/ply/{id}.ply", d, color, glow); print(f"PAINTED {id}", flush=True)
+
+def game(work, id, size, d, strokes):
+    """The blocks with their two pictures, for the game."""
     # points of the light mesh, split where the unwrap is cut
     LV, lp = d["lv"].astype(float), d["lpart"].astype(int); whole = inherit(d, LV, lp); shut = whole["raw"] < 0.045; lf = d["lf"].astype(int); lf = lf[~shut[lf].all(1)]  # what is shut in from all sides is never seen
     used = np.unique(lf); to = np.full(len(LV), -1); to[used] = np.arange(len(used)); lf = to[lf]; LV, lp = LV[used], lp[used]; whole = {k: x[used] for k, x in whole.items()}; d["lpiece"], d["motion"] = d["lpiece"][used], d["motion"][used]
@@ -232,8 +238,6 @@ def main(work, id, size):
     img = np.zeros((big, big, 3)); det_img = np.zeros((big, big, 3)); img[full] = color; det_img[full] = np.clip(glow, 0, 1)[:, None]; img, det_img = spread(img, full), spread(det_img, full)
     small = lambda a, k: a.reshape(big // k, k, big // k, k, 3).mean((1, 3)); save = lambda a, name, k, q: Image.fromarray((np.clip(small(a, k), 0, 1) * 255 + 0.5).astype(np.uint8)).save(f"{work}/{id}-{name}.webp", quality=q, method=6); save(img, "color", 2, 72); save(det_img, "detail", 4, 70)
     k = pc; tint = np.column_stack([d["motion"][src], mine["open"]]); fin = np.column_stack([d["p_rough"][k], d["p_metal"][k], d["p_rim"][k], d["p_clear"][k]]); parts = [("position", V, "<f4"), ("normal", N, "<f4"), ("uv", uv, "<f4"), ("motion", np.clip(tint, 0, 1), "<f4"), ("finish", fin, "<f4"), ("index", tris, "<u4")]; info = dict(id=id, points=len(V), corners=tris.size, order=[a for a, _, _ in parts], covered=round(float(full.mean()), 3), islands=int(charts), light=round(float((np.clip(glow, 0, 1) > 0.15).mean()), 3), value=round(float(color[glow < 0.15].max(1).mean()), 3), dark=round(float((color[glow < 0.15].max(1) < 0.30).mean()), 3)); open(f"{work}/{id}.bin", "wb").write(b"".join(np.ascontiguousarray(a, t).tobytes() for _, a, t in parts)); json.dump(info, open(f"{work}/{id}.json", "w"))
-    # the full sculpture, painted with the same strokes, for the card painter
-    d = finer(d, 2); color, glow = paint(d, strokes, {**{x: d[x] for x in FIELDS}, "piece": d["piece"].astype(int), "part": d["part"].astype(int), "plane": d["plane"]}); os.makedirs(f"{work}/ply", exist_ok=True); ply(f"{work}/ply/{id}.ply", d, color, glow)
     print(f"PAINTED {id}: {len(V)} points, {tris.size // 3} triangles, {charts} islands, {info['covered']:.0%} of the texture used, {(os.path.getsize(f'{work}/{id}-color.webp') + os.path.getsize(f'{work}/{id}-detail.webp')) / 1024:.0f} KB of pictures", flush=True)
 
 if __name__ == "__main__":

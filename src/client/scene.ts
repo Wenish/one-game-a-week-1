@@ -1,5 +1,5 @@
 import {
-  Container3D, FlatMaterial, Material3D, Mesh3D, Model3D, PlaneGeometry, SphereGeometry, Vector3, View3D, type Scene3DSource,
+  Container3D, FlatMaterial, IcosahedronGeometry, Material3D, Mesh3D, Model3D, PlaneGeometry, SphereGeometry, Vector3, View3D, type Scene3DSource,
 } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
 import { Application, Assets, Point, type Texture } from "pixi.js";
@@ -96,6 +96,8 @@ async function loadBaked(): Promise<Baked> {
 }
 
 const BUBBLE = new SphereGeometry({ radius: 0.5, widthSegments: 32, heightSegments: 20 });
+/** Planets are cut from one stone, like everything else here: a small one for the table and one for the sky. */
+const PLANET = new IcosahedronGeometry({ radius: 0.5, detail: 1 }), WORLD = new IcosahedronGeometry({ radius: 0.5, detail: 3 });
 const SQUARE = new PlaneGeometry({ width: 1, height: 1 });
 /** Soft light on the table, `wide` across. */
 function shine(material: FlatMaterial, wide: number, x = 0, y = 0.02, z = 0): Mesh3D {
@@ -163,6 +165,7 @@ export async function createScene() {
     const x = near * (-1.88 + (i % 3) * 0.19), z = near * (1.16 - Math.floor(i / 3) * 0.18);
     const socket = build([["ring", 0x4a3d66, [x, 0.008, z], [0.145, 0.1, 0.145], undefined, undefined, "metal"], ["ball", 0x181226, [x, 0.0, z], [0.12, 0.02, 0.12]]]);
     const [ball] = build([["ball", 0x55435c, [x, 0.05, z], [0.05, 0.05, 0.05]]]).children as Mesh3D[];
+    ball.geometry = PLANET;
     const halo = shine(gleam(0x55435c, 0.9, 1), 0.2, x, 0.024, z), pool = shine(gleam(0x55435c, 0.8, 0), 0.3, x, 0.02, z);
     world.addChild(socket, ball, halo, pool);
     return { ball, halo, pool, lit: false, flipped: false, glow: 0, pop: 0, card: "", trim: null };
@@ -769,7 +772,7 @@ function buildSky(sky: Container3D, { sky: texture, rings }: Baked) {
     geometry: new SphereGeometry({ radius: 30, widthSegments: 48, heightSegments: 24 }), material: new FlatMaterial({ baseColorTexture: texture, doubleSided: true, extraBits: [starsBit] }), castShadow: false, parent: sky,
   });
   dome.rotation.y = 2.3;
-  const planet = new Container3D({ parent: sky }), ball = new Mesh3D({ geometry: BUBBLE, material: planetSkin(0x7a4fd8, 0), castShadow: false, parent: planet });
+  const planet = new Container3D({ parent: sky }), ball = new Mesh3D({ geometry: WORLD, material: planetSkin(0x7a4fd8, 0), castShadow: false, parent: planet });
   ball.scale.set(4.6, 4.6, 4.6);
   const ring = new Mesh3D({ geometry: SQUARE, material: new FlatMaterial({ baseColorTexture: rings, alphaMode: "blend", doubleSided: true }), castShadow: false, parent: planet });
   ring.rotation.set(-Math.PI / 2 + 0.3, 0.25, 0);

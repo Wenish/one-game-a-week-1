@@ -14,6 +14,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
+from scipy.spatial import cKDTree
 from painterly import color, kuwahara, linear, noise, ramp, srgb, strokes
 
 # deep, cloud, bright edge, haze between things, sparks
@@ -22,28 +23,35 @@ SKIES = {
     "nocthra": (0x0E0820, 0x4A2488, 0xFF4FAD, 0x34205E, 0xE0B8FF), "cafe": (0x180E1E, 0x6A3440, 0xFFB45E, 0x4A2838, 0xFFD89A),
 }
 put = lambda col, k: linear(color(col)) * k[..., None]
-def disc(shape, cx, cy, r, soft=1.2):
-    y, x = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32); return np.clip((r - np.hypot(x - cx, y - cy)) / soft + 0.5, 0, 1), (x - cx) / r, (y - cy) / r
+def disc(shape, cx, cy, r, soft=1.2, sides=0, turn=0.0):
+    """A disc, or a polygon with that many sides, and where each point is in it."""
+    y, x = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32); d = np.hypot(x - cx, y - cy)
+    if sides: k = 2 * np.pi / sides; a = np.arctan2(y - cy, x - cx) + turn; d = d * np.cos((a % k) - k / 2) / np.cos(k / 2) ** 0.5
+    return np.clip((r - d) / soft + 0.5, 0, 1), (x - cx) / r, (y - cy) / r
 
-def sky(planet, h, w, rng, side):
-    """Clouds of its planet's color, a world hanging in them, and light behind where the figure stands."""
-    deep, cloud, edge, haze, spark = SKIES[planet]; n = lambda s, o=5: noise((h, w), s * w, rng, octaves=o); y, x = np.mgrid[0:h, 0:w].astype(np.float32); u, v = x / w, y / h
-    wx, wy = (n(0.4) - 0.5) * 0.5 * w, (n(0.4) - 0.5) * 0.35 * w; warp = lambda a: nd.map_coordinates(a, [np.clip(y + wy, 0, h - 1), np.clip(x + wx, 0, w - 1)], order=1); a, b, c = warp(n(0.42, 6)), warp(n(0.26, 6)), warp(n(0.14, 6))
-    img = np.zeros((h, w, 3), np.float32) + linear(color(deep)); img += put(cloud, ramp(0.35, 0.9, a) * 0.9) + put(0x5A2F9E, ramp(0.5, 0.95, b) * 0.35); behind = np.exp(-(((u - 0.5) / 0.38) ** 2 + ((v - 0.44) / 0.36) ** 2)); img += put(cloud, behind * (0.45 + 0.75 * c)) + put(edge, behind ** 3 * 0.16 * (0.4 + c))
-    rim = np.exp(-(np.abs(a - b) / 0.03) ** 1.3) * ramp(0.4, 0.75, c); img += put(edge, rim * 0.42 * (0.3 + behind))
+def sky(planet, h, w, rng, side, step):
+    """
+    What is behind the stage, in flat angular patches like the figures. `step` is how much there is to see: 1, for commons, is one calm light
+    behind the figure and a pale moon. 2 adds clouds and stars, 3 a ringed world and bright edges.
+    """
+    deep, cloud, edge, haze, spark = SKIES[planet]; y, x = np.mgrid[0:h, 0:w].astype(np.float32); u, v = x / w, y / h; n = lambda s, o=3: noise((h, w), s * w, rng, octaves=o)
+    calm = np.exp(-(((u - 0.5) / 0.44) ** 2 + ((v - 0.40) / 0.46) ** 2)); clouds = n(0.40); f = calm * (0.72 if step < 3 else 0.62) + (clouds - 0.5) * (0.10, 0.34, 0.55)[step - 1] + 0.06
+    # patches: each has the light of its middle, in clear steps
+    many = (46, 80, 130)[step - 1]; at = np.column_stack([rng.uniform(-0.05, 1.05, many) * w, rng.uniform(-0.05, 1.05, many) * h]); wob = np.stack([n(0.12, 2) - 0.5, n(0.12, 2) - 0.5], -1) * w * 0.045; tilt = 0.55; q = np.stack([x + wob[..., 0], (y + wob[..., 1]) + (x - w / 2) * 0.35], -1).reshape(-1, 2); at[:, 1] += (at[:, 0] - w / 2) * 0.35; own = cKDTree(at * [tilt, 1]).query(q * [tilt, 1])[1].reshape(h, w); px, py = np.clip(at[:, 0], 0, w - 1).astype(int), np.clip(at[:, 1] - (at[:, 0] - w / 2) * 0.35, 0, h - 1).astype(int); flat = f[py, px] + rng.normal(0, 0.025, many); f = np.clip(flat[own] * 0.72 + f * 0.28, 0, 1.2)[..., None]
+    a, b, c = linear(color(deep)), linear(color(cloud)), linear(color(edge)); img = a + (b * 0.95 - a) * np.clip(f / 0.62, 0, 1) + c * np.clip((f - 0.62) / 0.5, 0, 1) * (0.22, 0.34, 0.55)[step - 1]
+    if step == 3: band = np.exp(-(np.abs(clouds - 0.55) / 0.018) ** 1.5) * ramp(0.45, 0.8, n(0.3)); img += put(edge, band * 0.40)
     if planet != "cafe":
-        # a moon or a ringed planet, across from where the figure looks
-        cx, cy, r = (0.5 + side * rng.uniform(0.26, 0.36)) * w, rng.uniform(0.2, 0.32) * h, rng.uniform(0.11, 0.19) * w; k, px, py = disc((h, w), cx, cy, r); lit = np.clip(-0.62 * px * side * -1 - 0.62 * py + 0.52 * np.sqrt(np.clip(1 - px * px - py * py, 0, 1)), 0, 1)
-        tone = [0xC8A8D8, cloud, 0x7A5FB8][rng.integers(3)]; body = put(tone, lit * (0.55 + 0.6 * c) * 0.7) + put(edge, np.clip(1 - np.abs(np.hypot(px, py) - 0.97) * 9, 0, 1) * lit * 0.55) + linear(color(deep)) * 0.5
-        glow = np.exp(-np.maximum(np.hypot(px, py) - 1, 0) * 3.2) * 0.16; img += put(edge, glow) * (1 - k[..., None]); img = img * (1 - k[..., None]) + body * k[..., None]
-        if rng.random() < 0.55:
-            tilt = rng.uniform(0.15, 0.5) * rng.choice([-1, 1]); qx, qy = px * np.cos(tilt) + py * np.sin(tilt), (py * np.cos(tilt) - px * np.sin(tilt)) / 0.26; q = np.hypot(qx, qy); front = (qy > 0) | (k < 0.5)
-            for at, wide, col, s in ((1.5, 0.07, 0xFFB45E, 0.6), (1.72, 0.05, 0xFF4FAD, 0.55), (1.9, 0.035, 0xA66BFF, 0.4)): img += put(col, np.exp(-(np.abs(q - at) / wide) ** 2.2) * front * s * (0.5 + 0.7 * c))
-        stars = np.zeros((h, w), np.float32); m = 130; stars[rng.integers(0, h, m), rng.integers(0, w, m)] = rng.random(m) ** 3 * 14; img += (nd.gaussian_filter(stars, w / 900) * 2.2 * (1 - k))[..., None]
+        # a moon or a world, cut like a gem, across from where the figure looks
+        cx, cy, r = ((0.5 + side * rng.uniform(0.27, 0.35)) * w, rng.uniform(0.20, 0.30) * h, rng.uniform(0.11, 0.16) * w) if step < 3 else ((0.5 + side * 0.06) * w, 0.34 * h, 0.35 * min(w, h * 1.1)); k, px, py = disc((h, w), cx, cy, r, sides=int(rng.integers(10, 14)) + 4 * (step == 3), turn=rng.uniform(0, 1)); spots = rng.normal(0, 0.55, (26 if step < 3 else 44, 2)); face = cKDTree(spots).query(np.stack([px, py], -1).reshape(-1, 2))[1].reshape(h, w); sx, sy = spots[:, 0], spots[:, 1]; lit = np.clip(0.62 * sx * side - 0.62 * sy + 0.5 * np.sqrt(np.clip(1 - sx * sx - sy * sy, 0, 1)) + rng.normal(0, 0.06, len(spots)), 0.05, 1)[face]
+        tone = [0xC8A8D8, cloud, 0x7A5FB8][rng.integers(3)] if step < 3 else {"cindra": 0xE08A6A, "vitrix": 0x8AA8E8, "mosshara": 0x9AC8A0, "nocthra": 0xB48AE0}[planet]; body = put(tone, lit * (0.42, 0.62, 0.62)[step - 1]) + linear(color(deep)) * 0.6 + put(edge, np.clip(1 - np.abs(np.hypot(px, py) - 0.96) * 9, 0, 1) * lit * (step == 3) * 0.5); k = k * (0.55, 0.85, 1.0)[step - 1]; img = img * (1 - k[..., None]) + body * k[..., None]
+        if step == 3:
+            tip = rng.uniform(0.15, 0.5) * rng.choice([-1, 1]); qx, qy = px * np.cos(tip) + py * np.sin(tip), (py * np.cos(tip) - px * np.sin(tip)) / 0.26; q = np.hypot(qx, qy); front = (qy > 0) | (k < 0.5)
+            for ring, wide, col, s in ((1.32, 0.05, edge, 0.75), (1.48, 0.03, 0xFFD0A0, 0.6), (1.62, 0.02, edge, 0.4)): img += put(col, np.clip(1.6 - np.abs(q - ring) / wide * 1.6, 0, 1) * front * s)
+        stars = np.zeros((h, w), np.float32); m = (0, 34, 110)[step - 1]; stars[rng.integers(0, int(h * 0.7), m), rng.integers(0, w, m)] = rng.random(m) ** 3 * 14; img += (nd.gaussian_filter(stars, w / 900) * 2.0 * (1 - k))[..., None]
     else:
-        # the café at night: lamps out of focus, and the window's light
-        for _ in range(16):
-            r = rng.uniform(0.02, 0.055) * w; k, px, py = disc((h, w), rng.uniform(0, w), rng.uniform(0.02, 0.6) * h, r, r * 0.25); img += put([0xFFB45E, 0xFF7A8A, 0xFFD89A, 0xA66BFF][rng.integers(4)], k * (0.3 + 0.35 * np.clip(np.hypot(px, py), 0, 1) ** 4) * rng.uniform(0.25, 0.8))
+        # the café at night: a few hanging lamps
+        for i in range((2, 5, 10)[step - 1]):
+            r = rng.uniform(0.022, 0.045) * w; cx, cy = (rng.uniform(0.04, 0.28) if i % 2 else rng.uniform(0.72, 0.96)) * w, rng.uniform(0.05, 0.42) * h; k, px, py = disc((h, w), cx, cy, r, sides=8); img += put([0xFFB45E, 0xFF9A6A, 0xFFD89A][i % 3], k * 0.65 + np.exp(-np.hypot(px, py) * 0.9) * 0.16); cord = (np.abs(x - cx) < w * 0.0016) & (y < cy); img = np.where(cord[..., None], img * 0.45, img)
     return img
 
 def motes(planet, h, w, rng, count, near):
@@ -70,20 +78,20 @@ def grade(img, planet, dark=0.55):
 
 def join(raw, z, planet, back, rng):
     """The render over the sky, with haze that takes over with distance."""
-    alpha = np.clip(raw[..., 3:4], 0, 1); rgb = np.maximum(raw[..., :3], 0); z = np.where(z > 1e3, 60, z); near = np.percentile(z[raw[..., 3] > 0.5], 12) if (raw[..., 3] > 0.5).any() else 4; k = (1 - np.exp(-np.maximum(z - near - 1.3, 0) * 0.3))[..., None]; h, w = z.shape; clouds = noise((h, w), w * 0.35, rng)[..., None]
-    haze = linear(color(SKIES[planet][3])) * (0.25 + 0.85 * clouds); rgb = rgb * (1 - k) + haze * alpha * k; return rgb + back * (1 - alpha)
+    alpha = np.clip(raw[..., 3:4], 0, 1); rgb = np.maximum(raw[..., :3], 0); z = np.where(z > 1e3, 60, z); near = np.percentile(z[raw[..., 3] > 0.5], 12) if (raw[..., 3] > 0.5).any() else 4; k = (1 - np.exp(-np.maximum(z - near - 2.0, 0) * 0.2))[..., None]; h, w = z.shape; clouds = noise((h, w), w * 0.35, rng)[..., None]
+    haze = linear(color(SKIES[planet][3])) * (0.55 + 0.35 * clouds); rgb = rgb * (1 - k) + haze * alpha * k; return rgb + back * (1 - alpha)
 
 def small(img, w, h): return Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((w, h), Image.LANCZOS)
 
 def paint(job):
-    work, out, card = job; data = np.load(f"{work}/raw/{card}.npz"); planet = card.split("-")[0]; seed = zlib.crc32(card.encode()); rng = np.random.default_rng(seed + 1); side = 1 if data["turn"] > 0 else -1
+    work, out, card = job; data = np.load(f"{work}/raw/{card}.npz"); planet = card.split("-")[0]; seed = zlib.crc32(card.encode()); rng = np.random.default_rng(seed + 1); side = 1 if data["turn"] > 0 else -1; step = int(data["step"]); size = 3.0 if data["painted"] else 5.0  # what is painted already needs less of the brush
     if "framed" in data:
-        raw = data["framed"].astype(np.float32); h, w = raw.shape[:2]; img = join(raw, data["framed_z"].astype(np.float32), planet, sky(planet, h, w, rng, side), rng); img += motes(planet, h, w, rng, 46, True); img += bloom(img, w); img = grade(brush(srgb(film(img)), rng, 5.4, 0.02), planet); small(img, 480, 396).save(f"{out}/{card}.webp", quality=82, method=6)
+        raw = data["framed"].astype(np.float32); h, w = raw.shape[:2]; img = join(raw, data["framed_z"].astype(np.float32), planet, sky(planet, h, w, rng, side, step), rng); img += motes(planet, h, w, rng, (0, 12, 40)[step - 1], step == 3); img += bloom(img, w); img = grade(brush(srgb(film(img)), rng, size, 0.014), planet); small(img, 480, 396).save(f"{out}/{card}.webp", quality=82, method=6)
         return card, os.path.getsize(f"{out}/{card}.webp")
-    raw = data["back"].astype(np.float32); h, w = raw.shape[:2]; img = join(raw, data["back_z"].astype(np.float32), planet, sky(planet, h, w, rng, side), rng); img += motes(planet, h, w, rng, 40, False); img += bloom(img, w); img = grade(brush(srgb(film(img)), rng, 5.0, 0.022), planet, 0.3); small(img, 360, 499).save(f"{out}/{card}-back.webp", quality=78, method=6)
+    raw = data["back"].astype(np.float32); h, w = raw.shape[:2]; img = join(raw, data["back_z"].astype(np.float32), planet, sky(planet, h, w, rng, side, step), rng); img += motes(planet, h, w, rng, 40, False); img += bloom(img, w); img = grade(brush(srgb(film(img)), rng, 3.0, 0.014), planet, 0.3); small(img, 360, 499).save(f"{out}/{card}-back.webp", quality=78, method=6)
     raw = data["figure"].astype(np.float32); z = data["figure_z"].astype(np.float32); h, w = z.shape; alpha = np.clip(raw[..., 3:4], 0, 1); body = np.maximum(raw[..., :3], 0) / np.maximum(alpha, 1e-3) * (alpha > 0.01)
     # colors run out past the edge, so the brush doesn't pull in black
-    grown = body * alpha; weight = alpha.copy(); soft = sum(nd.gaussian_filter(grown, (s, s, 0)) for s in (2, 6, 14)) / np.maximum(sum(nd.gaussian_filter(weight, (s, s, 0)) for s in (2, 6, 14)), 1e-4); full = body * alpha + soft * (1 - alpha); full += bloom(full * alpha, w); pic = grade(brush(srgb(film(full)), rng, 4.6, 0.02), planet, 0.0)
+    grown = body * alpha; weight = alpha.copy(); soft = sum(nd.gaussian_filter(grown, (s, s, 0)) for s in (2, 6, 14)) / np.maximum(sum(nd.gaussian_filter(weight, (s, s, 0)) for s in (2, 6, 14)), 1e-4); full = body * alpha + soft * (1 - alpha); full += bloom(full * alpha, w); pic = grade(brush(srgb(film(full)), rng, size, 0.014), planet, 0.0)
     halo = np.clip(bloom(body * alpha, w).max(-1, keepdims=True) * 1.1, 0, 0.75) * (1 - alpha); a = np.clip(nd.gaussian_filter(alpha, (0.6, 0.6, 0)) + halo, 0, 1); small(np.dstack([pic, a[..., 0]]), 512, 512).save(f"{out}/{card}.webp", quality=84, method=6, exact=False)
     solid = alpha[..., 0] > 0.6; zz = np.where(solid & (z < 1e3), z, np.nan); lo, hi = np.nanpercentile(zz, 1), np.nanpercentile(zz, 99); near = np.where(np.isnan(zz), 0, np.clip((hi - zz) / max(hi - lo, 1e-3), 0, 1)); spread = nd.gaussian_filter(solid.astype(np.float32), 7); near = nd.gaussian_filter(near.astype(np.float32), 7) / np.maximum(spread, 0.05) * np.clip(spread * 3, 0, 1) + 0.35 * (1 - np.clip(spread * 3, 0, 1)); Image.fromarray((np.clip(near, 0, 1) * 255).astype(np.uint8)).resize((128, 128), Image.LANCZOS).save(f"{out}/{card}-z.webp", quality=70, method=6)
     return card, sum(os.path.getsize(f"{out}/{card}{e}.webp") for e in ("", "-z", "-back"))

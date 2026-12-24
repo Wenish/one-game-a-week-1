@@ -1,4 +1,4 @@
-"""Storm Jelly: a clear bell trailing long ribbons, and a ring of storm around it."""
+"""Storm Jelly: a clear bell trailing long ribbons."""
 from kit.shape import *
 
 DEEP, BLUE, SKY, ICE, PINK, MAGENTA = 0x4640B0, 0x5E78E8, 0x74BCFF, 0xA4F0FF, 0xE79BFF, 0xE23CC8
@@ -24,12 +24,7 @@ def build(c):
         c.add(f"arm {i}", ribbon(p, wide, 0.024, [(0, 0x7FE4FF), (0.10, SKY), (0.32, BLUE), (0.75, DEEP), (1, 0x8A5CF0)], face=(0.4 * np.sin(ph), 0, 1), outline=[(0, 0.65), (0.12, 0.85), (0.3, 0.62), (0.5, 1), (0.72, 0.52), (0.88, 0.32), (1, 0.03)], twist=1.3 * np.cos(ph), cup=0.35, few=10 if long > 0.6 else 7), mat="jelly", finish=dict(light=0.8, edge=1.5, loose=0.5), ground=False, follow=((x, 0.93, z), 0.85, 0.75), phase=ph / 6.3, glow=[(0, 0.20), (0.15, 0.0), (1, 0.06)])
     # frilled mouth under the bell
     c.add("frill", [ribbon([(0.12 * np.sin(a), 0.94, 0.11 * np.cos(a)), (0.135 * np.sin(a + 0.15), 0.86, 0.125 * np.cos(a + 0.15)), (0.10 * np.sin(a + 0.4), 0.755, 0.095 * np.cos(a + 0.4))], 0.055, 0.016, [(0, ICE), (1, BLUE)], face=(np.sin(a), 0, np.cos(a)), outline=((0, 0.35), (0.55, 1), (1, 0.03)), cup=-0.3, few=3) for a in np.arange(5) * TAU / 5 + 0.3], mat="jelly", glow=[(0, 0.4), (1, 0.05)], ground=False, follow=((0, 0.93, 0), 0.4, 0.2))
-    # the storm around it: one ribbon of light that winds down in a wide turn and thins out at both ends, with a gem it caught
-    turnp = lambda t: (np.sin(0.4 + t * 8.2) * (0.50 + 0.10 * np.sin(t * 3.1)), 0.82 - 0.30 * t + 0.11 * np.sin(0.4 + t * 8.2), np.cos(0.4 + t * 8.2) * (0.46 + 0.08 * np.sin(t * 3.1)))
-    c.add("storm", ribbon([turnp(t) for t in np.linspace(0, 1, 26)], 0.026, 0.006, [(0, 0x7A3CE0), (0.3, MAGENTA), (0.55, 0xFF7AE0), (0.8, MAGENTA), (1, 0x7A3CE0)], face=(0.25, 1, 0.5), outline=[(0, 0.03), (0.2, 0.7), (0.5, 1), (0.8, 0.7), (1, 0.03)], few=30), mat="energy", rough=0, glow=0.30, finish=dict(edge=0.0, light=0.15), mode="orbit", follow=lambda p: 0.35 + 0 * p[:, 0], ground=False)
-    c.add("gem", rock((-0.60, 0.56, 0.12), (0.085, 0.10, 0.08), 0xFF4FAD, seed=4, n=11), mat="crystal", glow=0.30, mode="orbit", follow=lambda p: 0.35 + 0 * p[:, 0], ground=False)
-    c.add("shards", [crystal((x, y - h, z), (x, y + h, z), 0.020, col, sides=5, seed=i, shoulder=0.5) for i, (x, y, z, h, col) in enumerate(((-0.27, 0.27, 0.10, 0.036, SKY), (0.30, 0.25, 0.05, 0.040, 0xB48CFF), (0.40, 0.50, -0.1, 0.026, PINK)))], mat="crystal", glow=0.15, mode="hover", follow=lambda p: 0.6 + 0 * p[:, 0], phase=0.3, ground=False)
-    # light on glass, as on the concept sheet: a window high on the crown, a long curve inside the far side, the lip, and pink from the storm
+    # light on glass, as on the concept sheet: a window high on the crown, a long curve inside the far side, the lip, and a little pink
     on = lambda a, y, r=0.40: tuple(lean(ball((np.sin(a) * r, y, np.cos(a) * r * 0.92), 0.001)).v.mean(0)); rad = lambda y: float(np.interp(y, [0.88, 0.93, 0.955, 1.02, 1.105, 1.20, 1.272], [0.45, 0.44, 0.39, 0.372, 0.35, 0.295, 0.20])); at = lambda a, y: on(a, y, rad(y))
     c.mark("bell", [at(0.62, 1.245), at(0.72, 1.205), at(0.80, 1.165)], 0.030, 0xE4F6FF, 0.9, (0.7, 0.5)); c.mark("bell", [at(0.95, 1.13), at(1.00, 1.10)], 0.013, 0xD0ECFF, 0.8, (0.6, 0.4))
     c.mark("bell", [at(1.18, 1.21), at(1.28, 1.13), at(1.34, 1.05), at(1.30, 0.975)], 0.010, 0xA8E4FF, 0.85); c.mark("bell", [at(-1.32, 1.16), at(-1.40, 1.08), at(-1.36, 0.985)], 0.012, 0xB48CFF, 0.7)

@@ -6,9 +6,9 @@ The measure for all others. Put new ones beside them: `view=showcase&ids=vitrix-
 |---|---|---|---|
 | Id | `vitrix-m4` | `cindra-g` | `vitrix-heron` |
 | Stands for | Clear, floating, glowing | Hard, made, many materials | Living, feathered, long lines |
-| Points / triangles | 1,702 / 1,758 | 1,962 / 1,874 | 2,707 / 2,628 |
-| File | 61 KB | 67 KB | 86 KB |
-| Moves | Arms trail, ribbon and gem turn, crystals hover | Steam and fist | Wings, tail and neck |
+| Points / triangles | 1,343 / 1,402 | 1,876 / 1,786 | 2,707 / 2,628 |
+| File | 54 KB | 65 KB | 86 KB |
+| Moves | Arms | Fist | Wings, tail and neck |
 
 ![Storm Jelly from all sides](images/review-storm-jelly.webp)
 ![Rocket Kettle from all sides](images/review-rocket-kettle.webp)
@@ -30,7 +30,8 @@ Top row: front, three quarters, side, back. Bottom row: from the match camera, c
 
 ## Where they still differ from the sheet
 
+- **Left out on purpose:** the sheet's storm ring, gem and floating crystals. See "Nothing around it" in the [style guide](CREATURE_ART_STYLE_GUIDE.md).
 - **Jelly:** the sheet's is truly see-through, with arms showing behind arms. Ours fakes depth with light at the rim, because real transparency would cost sorting and shadows. Its bell has clearer facets than the sheet's, to match the others.
-- **Kettle:** the steam is solid, not misty. The sheet's stone stand is smaller here.
+- **Kettle:** no steam, and the sheet's stone stand is smaller here.
 - **Heron:** its head is bigger and its neck shorter than on the sheet, because the match camera looks down on it. Its wings are grayer.
 - **All:** the sheet is painted by hand, with a line of light exactly where the artist wanted it. Ours come from rules, and from a few strokes placed in the roster file.

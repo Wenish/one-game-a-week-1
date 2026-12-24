@@ -74,3 +74,18 @@ Wenish found the base still too round and sent a picture of the bare model from 
 | The soft rim light of the shader | Floods whole flat faces. Only on clear flesh now; everything else has painted edges |
 
 A and B above, the voxel remesh and `chisel` are gone from the kit. 12 new monsters ran at 234 and 208 frames per second, 12 old ones at 205 and 184 (same call, M4). Building all three takes about 20 seconds.
+
+## Fourth round: nothing around, and a world that fits
+
+Wenish asked for creatures without effects around them, for worlds on the cards and around the table in the same style, and for simple commons that get fancier by rarity.
+
+| Tried | Result |
+|---|---|
+| Storm ring, gem, crystals and steam removed | Clearer outlines, and nothing to mistake for Gear or Shield |
+| Card worlds from the same blocks and painter, in three steps (`sets.py`) | Figure and world belong together. Kept |
+| The old stage with smooth stones, fog and strong brushwork | Blurred everything into the figure. Gone |
+| Foil at full strength on rares | Hid the painted world. Now faint around the figure, stronger at the frame |
+| Arena from hewn stones and faceted rocks (`arena.py`) | 5,800 triangles instead of 37,000 |
+| Energy planets with noise on them | Hid the faces. One tone for each face reads at once |
+
+12 new monsters on the new table: 267 and 266 frames per second, 12 old ones 220 and 215 (same call, M4). All 174 cards were repainted in about 35 minutes.
