@@ -18,11 +18,15 @@ Things that only appear on cards (Tricks, Gear, energy) are made the same way fr
 ## You need
 
 - Blender 4.5 (`BLENDER` if it isn't in the usual place)
-- A Python with `numpy`, `scipy`, `pillow` and `xatlas` (`PYTHON`), in a folder outside the repository:
+- A Python with `numpy`, `scipy`, `pillow` and `xatlas` (`PYTHON`)
+- The npm packages `@gltf-transform/core`, `@gltf-transform/extensions` and `meshoptimizer`, which pack the model (`ART_NODE`, `~/moonhold-art` if it isn't set)
+
+Both go in a folder outside the repository. **Don't add them to `package.json`:** the game doesn't need them, and a pull request that changes `pnpm-lock.yaml` isn't accepted.
 
 ```sh
 python3 -m venv ~/moonhold-art && ~/moonhold-art/bin/pip install numpy scipy pillow xatlas
-export PYTHON=~/moonhold-art/bin/python
+npm install --prefix ~/moonhold-art @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 meshoptimizer@1.3.0
+export PYTHON=~/moonhold-art/bin/python ART_NODE=~/moonhold-art
 ```
 
 Building several creatures at once is fine (`pnpm creatures <id> <id>`, three run side by side), but don't name the same one twice, and don't run two `pnpm art:cards` at the same time: they share a folder.

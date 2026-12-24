@@ -3,7 +3,7 @@
 //   sculpt_all.py  the blocks, and a copy with many points for the paint, in Blender
 //   texture.py     paints both
 //   pack.mjs       public/assets/creatures/<id>.glb
-// BLENDER is the program, PYTHON one that has numpy, scipy, pillow and xatlas, ART_WORK the folder for what's in between.
+// BLENDER is the program, PYTHON one that has numpy, scipy, pillow and xatlas, ART_NODE the folder of the npm packages pack.mjs needs, ART_WORK the one for what's in between.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 
@@ -19,6 +19,7 @@ const run = (command, args) => new Promise((resolve, reject) => {
   for (const s of [child.stdout, child.stderr]) { s.on("data", (d) => { all += d; }); }
   child.on("error", reject).on("exit", (code) => { console.log(code === 0 ? all.split("\n").filter((l) => /^(SCULPTED|PAINTED|PACKED|NOTE)/.test(l)).join("\n") : all.slice(-6000)); return code === 0 ? resolve() : reject(new Error(`${command} exited with ${code}`)); });
 });
+if ((!only || only === "paint") && ids.some((id) => existsSync(`scripts/creatures/roster/${id}.py`))) { await import("./packages.mjs"); }  // missing packages show now, not after minutes in Blender
 mkdirSync(`${WORK}/ply`, { recursive: true });
 const queue = [...ids];
 await Promise.all(Array.from({ length: Math.min(jobs, ids.length) }, async () => {

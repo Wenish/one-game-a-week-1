@@ -1,6 +1,6 @@
 # Prompts for one creature or one card
 
-Copy one, fill in the first lines and give it to an agent that has this repo, Blender and a Python with numpy, scipy, pillow and xatlas.
+Copy one, fill in the first lines and give it to an agent that has this repo, Blender and the Python and npm packages from ["You need"](3D_ASSET_PIPELINE.md#you-need).
 
 ## A monster
 

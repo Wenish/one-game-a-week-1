@@ -12,6 +12,7 @@ this guide says how, not what.
 | pictures of the review room | Chrome, or Chromium at `/opt/pw-browsers/chromium` |
 | creatures, card paintings, the arena | Blender 4.2 or later (made with 4.5.3), Cycles on the CPU |
 | creatures, card paintings, sky, floor, font | Python 3.11 or later with `numpy`, `scipy`, `pillow` (creatures: also `xatlas`; font: also `fonttools`, `brotli`) |
+| creatures | three npm packages that pack the model, installed outside the repository: ["You need"](../CreatureArt/3D_ASSET_PIPELINE.md#you-need) |
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install numpy scipy pillow xatlas    # outside the repository, or don't commit it

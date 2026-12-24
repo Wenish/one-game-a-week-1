@@ -52,7 +52,7 @@ your own taste: new things should look like they belong with what's there.
 
 - `Documentation/ArtDirection/README.md` says how each kind of art is made and checked. Read it and the guide for your job first.
 - Every creature is a file in `scripts/creatures/roster/`, every object on a Trick, Gear or energy card one in `scripts/creatures/objects/`: read `Documentation/CreatureArt/README.md`.
-  Then `pnpm creatures <id>` (Blender, and Python with xatlas) and `pnpm creatures:check`. Models are in `public/assets/creatures/`, loaded by `src/client/creatures.ts`. Every new card needs a painting:
+  Then `pnpm creatures <id>` (Blender, and the Python and npm packages from `3D_ASSET_PIPELINE.md` there, which stay out of `package.json`) and `pnpm creatures:check`. Models are in `public/assets/creatures/`, loaded by `src/client/creatures.ts`. Every new card needs a painting:
   `pnpm art:cards <id>` (Blender, and Python with numpy, scipy and pillow). `pnpm test` fails while one is missing. `pnpm art:look` takes
   pictures without a server. `pnpm art:models` rebuilds what stands on the table and in the café.
 - Any source is fine: existing models and textures, procedural ones made in code, or your own made and

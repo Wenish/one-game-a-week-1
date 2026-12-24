@@ -1,9 +1,9 @@
 // Packs what texture.py made into one compressed .glb per creature: node scripts/creatures/pack.mjs <work> <out dir> <id…>
 // Points are stored in steps of 1/8000 of the creature's size and places on the texture in 1/2048: finer can't be seen, only paid for. The channels are explained in Documentation/CreatureArt/3D_ASSET_PIPELINE.md.
 import { mkdirSync, readFileSync, statSync } from "node:fs";
-import { Document, NodeIO, Accessor } from "@gltf-transform/core";
-import { EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization } from "@gltf-transform/extensions";
-import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { core, extensions, meshopt } from "./packages.mjs";
+
+const { Document, NodeIO, Accessor } = core, { EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization } = extensions, { MeshoptDecoder, MeshoptEncoder } = meshopt;
 
 const [work, out, ...ids] = process.argv.slice(2);
 await MeshoptEncoder.ready; await MeshoptDecoder.ready;
