@@ -14,7 +14,7 @@ How the game's creatures get their look, from the concept sheet to the match tab
 | Make it move | [Motion guide](MOTION_GUIDE.md) |
 | Put it on a card | [Cards](CARD_INTEGRATION.md) |
 | Know when it's finished | [Quality checks](QUALITY_ASSURANCE.md) |
-| Have an agent make one | [The prompt](CREATURE_PROMPT.md) |
+| Have an agent make a monster, Trick, Gear or energy card | [The prompts](CREATURE_PROMPT.md) |
 | Know why it's done this way | [Research](RESEARCH_AND_REFERENCES.md), [experiments](EXPERIMENT_RESULTS.md) |
 | See what was there before | [Audit](EXISTING_ASSET_AUDIT.md) |
 

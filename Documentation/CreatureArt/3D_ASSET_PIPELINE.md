@@ -18,7 +18,14 @@ Things that only appear on cards (Tricks, Gear, energy) are made the same way fr
 ## You need
 
 - Blender 4.5 (`BLENDER` if it isn't in the usual place)
-- A Python with `numpy`, `scipy`, `pillow` and `xatlas` (`PYTHON`)
+- A Python with `numpy`, `scipy`, `pillow` and `xatlas` (`PYTHON`), in a folder outside the repository:
+
+```sh
+python3 -m venv ~/moonhold-art && ~/moonhold-art/bin/pip install numpy scipy pillow xatlas
+export PYTHON=~/moonhold-art/bin/python
+```
+
+Building several creatures at once is fine (`pnpm creatures <id> <id>`, three run side by side), but don't name the same one twice, and don't run two `pnpm art:cards` at the same time: they share a folder.
 
 ## The base model: a hard-edged low-poly block-in
 
@@ -94,7 +101,7 @@ Places on the texture are stored in steps of 1/2048, and points in steps of 1/40
 | Points | 6,000 | 1,500 to 3,000 |
 | Height | 1.46 | 1.0 to 1.4 |
 
-`pnpm creatures:check` measures them, and `test/art.test.ts` fails above them. All assets together must stay under 20 MB. Until the old models are gone from `models.bin` both are in there, so remove them batch by batch.
+`pnpm creatures:check` measures them, and `test/art.test.ts` fails above them. All assets together must stay under 20 MB. They were at 15 MB with 111 models on 2026-12-24.
 
 ## If something looks wrong
 

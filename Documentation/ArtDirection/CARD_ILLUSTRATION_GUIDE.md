@@ -13,7 +13,7 @@ The picture starts from the same sculpture as the table, so they're surely the s
 | | On the table | On the card |
 |---|---|---|
 | Form | blocks | the same blocks with many points, so the paint is finer |
-| Skin | the painted shader | cracks with heat, moss, stardust or light spots, by planet; fur relief; light under the skin |
+| Skin | the painting on 512² pixels | the same painting, on every point |
 | Place | the arena | its planet's ground, and more things the rarer the card is |
 | Sky | the nebula | clouds, a moon or a ringed planet and a lit edge, seeded by the card's id |
 | Light | real-time | area lights with bounces, a crown light in the accent color, depth of field |
