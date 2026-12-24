@@ -847,7 +847,7 @@ export function createLobby(view: View3D, floorTexture: Texture) {
       });
       if (found) {
         const { card, copy } = wareOf(found.ware);
-        wareNote.text = `${CARDS[card].name}\n${copy.graded ? `Grade ${copy.grade}, ${gradeName(copy.grade)}\n` : ""}${stock[found.ware] ?? 0} left · ${buyPrice(card, copy)} coins`;
+        wareNote.text = `${CARDS[card].name}\n${copy.graded ? `Grade ${copy.grade}, ${gradeName(copy.grade)}\n` : ""}${stock[found.ware] ?? 0} left, ${buyPrice(card, copy)} coins`;
       }
       if (found) { place(wareNote, found.spot.x, found.spot.y + WARE.height, found.spot.z); } else { wareNote.visible = false; }
       return !!found;

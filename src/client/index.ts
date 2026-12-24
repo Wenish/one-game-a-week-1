@@ -361,7 +361,7 @@ async function main() {
   }
   function showTurn() {
     const mine = canAct();
-    deckView.setStatus(`${mine ? "Your move" : "Their move"} · ${room.state.seconds}s`, room.state.seconds < ALARM_SECONDS ? COLORS.danger : sideColor(mine));
+    deckView.setStatus(`${mine ? "Your move" : "Their move"}, ${room.state.seconds}s`, room.state.seconds < ALARM_SECONDS ? COLORS.danger : sideColor(mine));
   }
   scene.lobby.furnish(art);
   const showdownPanel = createShowdownPanel(tooltip, art);

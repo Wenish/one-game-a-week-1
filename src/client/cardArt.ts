@@ -121,7 +121,8 @@ export function createCardArt(app: Application) {
     };
     write(card.name, 30, 262, { fontWeight: "800" });
     const type = card.type === "monster" ? "Monster" : card.type === "gear" ? "Gear" : card.type === "energy" ? "Energy" : card.showdown ? "Showdown Trick" : "Trick";
-    write(`${planetName} · ${type}`, 18, 290, { fill: mix(color, 0xffffff, 0.45) });
+    // only what it is: which planet it's from shows in its colors
+    write(type, 18, 290, { fill: mix(color, 0xffffff, 0.5) });
     // what's below that shares the room down to the edge: keywords as labels, then the text
     const keyword = mix(color, 0xffffff, 0.5);
     const lines: Container[] = [];

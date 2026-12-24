@@ -35,7 +35,7 @@ A card has to read at a glance. So the world behind the figure has three steps, 
 |---|---|---|---|---|
 | spires of burnt rock | crystals | mushrooms | floating shards | mugs, jars and hanging lamps |
 
-Name, planet, labels and text all start at the same left edge (`LEFT` in `src/client/cardArt.ts`), never centered. Long texts get smaller, but always use the whole width.
+Under the name is only the type. Which planet a card is from has to show in its picture and colors. Name, type, labels and text all start at the same left edge (`LEFT` in `src/client/cardArt.ts`), never centered. Long texts get smaller, but always use the whole width.
 
 ## Make one
 

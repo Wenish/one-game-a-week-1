@@ -225,7 +225,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       energyLabel.text = extra > 0 ? `energy (${extra} extra)` : "energy";
       drawPips(energyPips, mine, 21, 70, 15.5, 6.5);
       deck.text = watching ? `${info.connected[seat] ? "" : "Disconnected\n"}${info.hands[seat]} cards\nDeck ${mine.deck.length}` : `Deck ${mine.deck.length}`;
-      theirs.text = `${info.names[1 - seat]}\n${[...new Set(them.planets)].map((id) => PLANETS[id].name).join(" + ")}\n${info.hands[1 - seat]} cards · ${them.energy}/${flippedOf(them).length} energy`
+      theirs.text = `${info.names[1 - seat]}\n${[...new Set(them.planets)].map((id) => PLANETS[id].name).join(" + ")}\n${info.hands[1 - seat]} cards, ${them.energy}/${flippedOf(them).length} energy`
         + (info.connected[1 - seat] ? "" : "\nDisconnected. A bot steps in soon");
       drawPips(theirPips, them, 25, theirs.y + theirs.height + 12, 14, 5.5);
       advice.text = advise;
