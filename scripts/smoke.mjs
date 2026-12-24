@@ -86,7 +86,8 @@ try {
   await pages[0].waitForTimeout(2000);
   await pages[1].setViewportSize({ width: 1280, height: 720 }); // big enough to judge the look
   await pages[1].waitForTimeout(2000);
-  await pages[1].screenshot({ path: `${OUT}/screenshot.png` });
+  // only for looking at: a slow CI machine can take over 30 seconds for it
+  await pages[1].screenshot({ path: `${OUT}/screenshot.png`, timeout: 120_000 }).catch((err) => console.warn(`No screenshot: ${err.message}`));
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("Smoke test passed: two players joined, no errors");
 } catch (err) {
