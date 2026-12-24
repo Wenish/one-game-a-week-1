@@ -8,9 +8,10 @@ import { MOONS, PLANET_PILE } from "../shared/constants.js";
 import { DOCK, at, flippedOf, glowing, other, planetAt, type Match, type Monster } from "../shared/rules.js";
 import { createAmbience } from "./ambience.js";
 import { createLobby } from "./lobby.js";
-import { build, buildModel, paint, type Part } from "./models.js";
+import { build, bareTree, buildModel, paint, skullet, type Part } from "./models.js";
 import { createShips } from "./ships.js";
 import { audio } from "./sound.js";
+import { createSwarm } from "./swarm.js";
 import { COLORS, sideColor } from "./theme.js";
 
 const TABLE = { width: 4, depth: 2.6 };
@@ -25,6 +26,8 @@ interface Piece {
   gear: Mesh3D | null;
   /** The bubble around a shielded monster. */
   bubble: Container3D | null;
+  /** The small skulls that circle Deathskull in Space Wood. */
+  swarm: Container3D | null;
   monster: Monster;
   target: Vector3;
   height: number;
@@ -255,6 +258,14 @@ export async function createScene() {
     ripples.push({ mesh, material, life: 1, size });
   }
 
+  const swarm = createSwarm(world, burst, ripple, (force) => { shake = Math.max(shake, force); rattle = Math.max(rattle, force); punch = Math.max(punch, force * 0.7); });
+  /** Also those that are gone from the match, but haven't burst yet. */
+  const standing = (id: number) => pieces.get(id) ?? dying.find(({ monster }) => monster.id === id);
+  const chestOf = (id: number) => {
+    const piece = standing(id);
+    return piece ? new Vector3().copyFrom(piece.node.position).add({ x: 0, y: piece.height * 0.55, z: 0 }) : null;
+  };
+
   function explode({ node, height, monster }: Piece) {
     const color = colorOf(CARDS[monster.card]);
     audio.play("creatureDefeat");
@@ -287,7 +298,7 @@ export async function createScene() {
     piece.flash = Math.max(0, piece.flash - real);
     piece.cheer = Math.max(0, piece.cheer - dt);
 
-    const doom = piece.dying > 0 ? 1 - piece.dying / DEATH_SECONDS : 0;
+    const doom = piece.dying > 0 ? Math.max(0, 1 - piece.dying / DEATH_SECONDS) : 0;
     // about to burst, it flickers instead of flashing once
     setFlash(piece, piece.flash > 0 || (doom > 0.55 && Math.floor(piece.dying * 24) % 2 === 0));
     const tremble = Math.max(piece.shiver ** 2, doom * 0.7) * MOTION;
@@ -301,9 +312,18 @@ export async function createScene() {
     const leap = piece.lunge > DASH ? Math.max(0, reach(piece.lunge)) * 0.3 : 0;
     const hop = piece.cheer > 0 && piece.cheer < CHEER_SECONDS ? Math.abs(Math.sin((piece.cheer / CHEER_SECONDS) * Math.PI * 2)) * 0.13 : 0;
     model.position.set(Math.sin(time * 78 + piece.phase) * tremble * 0.075, leap + hop, back + Math.cos(time * 63 + piece.phase) * tremble * 0.03);
-    model.rotation.set((m.tired ? 0.18 : 0) + back * 1.3, -node.position.x * 0.16 + (m.owner === mySeat ? 0.35 : -0.1), Math.sin(time * 71 + piece.phase) * tremble * 0.22);
+    // a face as flat as the skull's has to look up, or only its top shows
+    model.rotation.set((m.tired ? 0.18 : 0) - (piece.swarm ? 0.6 : 0) + back * 1.3, -node.position.x * 0.16 + (m.owner === mySeat ? 0.35 : -0.1), Math.sin(time * 71 + piece.phase) * tremble * 0.22);
     if (piece.gear) { piece.gear.rotation.y += dt; }
     if (piece.bubble) { piece.bubble.rotation.y += dt * 0.6; }
+    if (piece.swarm) {
+      piece.swarm.position.y = piece.height * 0.62;
+      piece.swarm.children.forEach((skull, i) => {
+        const a = time * (m.tired ? 0.7 : 1.5) + (i / piece.swarm.children.length) * Math.PI * 2;
+        skull.position.set(Math.cos(a) * piece.height * 0.85, Math.sin(time * 2.6 + i * 2) * 0.05 * MOTION, Math.sin(a) * piece.height * 0.7);
+        skull.rotation.set(-0.3, Math.cos(a + Math.PI / 2) * 0.8, 0);
+      });
+    }
   }
 
   return {
@@ -329,6 +349,7 @@ export async function createScene() {
 
     clear() {
       for (const { node } of [...pieces.values(), ...dying]) { node.destroy({ children: true }); }
+      swarm.stop();
       pieces.clear();
       dying.length = 0;
     },
@@ -340,7 +361,7 @@ export async function createScene() {
       for (const [id, piece] of pieces) {
         if (alive.has(id)) { continue; }
         pieces.delete(id);
-        piece.dying = DEATH_SECONDS;
+        piece.dying = DEATH_SECONDS + swarm.due(id);
         piece.base.visible = false;
         dying.push(piece);
       }
@@ -354,10 +375,24 @@ export async function createScene() {
           const base = build([["tube", COLORS.line, [0, 0.012, 0], [0.32, 0.024, 0.32]]]).children[0] as Mesh3D;
           node.addChild(model, base);
           piece = {
-            node, model, base, gear: null, bubble: null, monster: m, target: new Vector3(), height, born: 0, lunge: -1, phase: Math.random() * 6,
+            node, model, base, gear: null, bubble: null, swarm: null, monster: m, target: new Vector3(), height, born: 0, lunge: -1, phase: Math.random() * 6,
             push: 0, pushSpeed: 0, shiver: 0, flash: 0, skin: null, cheer: 0, dying: 0,
           };
           node.position.set(0, 0.5, near(m.owner) * 1.4);
+          if (m.card === "cindra-skull") {
+            piece.swarm = new Container3D({ parent: node });
+            for (let i = 0; i < 5; i++) {
+              const skull = build(skullet());
+              skull.scale.set(0.085, 0.085, 0.085);
+              piece.swarm.addChild(skull);
+            }
+            for (const side of [-1, 1]) {
+              const tree = build(bareTree(side));
+              tree.position.set(side * 0.27, 0, -0.16);
+              tree.scale.set(0.5, 0.5, 0.5);
+              node.addChild(tree);
+            }
+          }
           pieces.set(m.id, piece);
         }
         piece.monster = m;
@@ -424,7 +459,7 @@ export async function createScene() {
 
     /** A monster takes damage: it recoils, and what stands around it feels it too. */
     hit(id: number, amount: number, lethal: boolean) {
-      const piece = pieces.get(id);
+      const piece = standing(id);
       if (!piece) { return; }
       const { node, height, monster } = piece;
       const force = Math.min(1, 0.35 + amount * 0.08);
@@ -451,7 +486,7 @@ export async function createScene() {
 
     /** A Shield takes a blow: the bubble bursts and the monster barely moves. */
     block(id: number) {
-      const piece = pieces.get(id);
+      const piece = standing(id);
       if (!piece) { return; }
       piece.shiver = 0.4;
       audio.play("block");
@@ -480,6 +515,11 @@ export async function createScene() {
       shake = 1;
     },
 
+    /** Deathskull in Space Wood: its swarm flies at these monsters, and `land` is called as each is struck. The rest goes home to the skull itself. */
+    swarm(home: number, prey: { id: number; land: () => void }[]) {
+      swarm.start(prey.map(({ id, land }) => ({ id, land, position: () => chestOf(id) })), () => chestOf(home));
+    },
+
     /** Swings the camera low around the winning monster, then bursts the moon in its color. */
     startFinisher(match: Match) {
       const team = match.monsters.filter((m) => m.owner === match.winner && m.zone !== DOCK);
@@ -494,7 +534,7 @@ export async function createScene() {
 
     /** Canvas position of a point above a monster's head, or of a moon. */
     pieceOnScreen(id: number, up = 1.25): Point | null {
-      const piece = pieces.get(id);
+      const piece = standing(id);
       return piece ? view.worldToScreen(scratch.copyFrom(piece.node.position).add({ x: 0, y: piece.height * up, z: 0 }), screen) : null;
     },
     moonOnScreen: (moon: number) => view.worldToScreen(scratch.set(MOON_X[moon], 0.1, 0), screen),
@@ -530,6 +570,7 @@ export async function createScene() {
       const ease = (speed: number) => 1 - Math.exp(-speed * dt);
       const slow = stop > 0 ? dt * 0.08 : dt;
       stop = Math.max(0, stop - dt);
+      swarm.update(slow);
       for (const [id, piece] of pieces) {
         if (id !== held) {
           piece.node.position.addScaledVector(piece.target.subtract(piece.node.position, scratch), ease(9));

@@ -267,6 +267,8 @@ SOUNDS = {
     **{f"card-draw-{i + 1}": (lambda n=n: rec("casino", n, 5000, 150)) for i, n in enumerate(["card-slide-7", "card-shove-1", "card-shove-3"])},
     **{f"card-slap-{i + 1}": (lambda n=n: rec("casino", n, 4200, 70)) for i, n in enumerate(["card-place-1", "card-place-3", "card-place-4"])},
     "spawn": lambda: mix((level(air(0.35, 300, 1500, 0.7)), 0, 0.5), (level(mallet(60, 0.5)), 0.2, 0.8), (level(mallet(67, 0.6)), 0.27, 0.8)),
+    "swarm": lambda: mix((level(pad([33, 40, 45, 48], 2.9, 700)), 0, 0.9), (level(air(1.1, 120, 700, 0.75)), 0, 0.7), (level(air(1.3, 350, 1900, 0.35)), 0.7, 0.7),
+                         (level(chimes([57 + (i * 5) % 12 for i in range(22)], 0.055, 0.22, [0.5 + (i % 3) * 0.25 for i in range(22)])), 0.8, 0.45), (level(mallet(33, 1.4)), 0.72, 1)),
     "move-1": lambda: mix((level(air(0.32, 250, 1300)), 0, 0.7), (level(rec("sfx2", "sfx100v2_wood_hit_01", 700)), 0.22, 0.7)),
     "move-2": lambda: mix((level(air(0.36, 220, 1100)), 0, 0.7), (level(rec("sfx2", "sfx100v2_footstep_wood_01", 700)), 0.24, 0.7)),
     "attack": lambda: air(0.45, 250, 1500, 0.75),

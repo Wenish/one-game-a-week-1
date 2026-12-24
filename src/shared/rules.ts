@@ -626,6 +626,13 @@ const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
     return enemies.length > 0;
   },
 
+  "cindra-skull": (match, self, events) => {
+    const enemies = allOf(match, other(self.owner));
+    for (const m of enemies) { hit(m, 1, events); }
+    surge(self, enemies.length);
+    return enemies.length > 0;
+  },
+
   "mosshara-bee": (match, self) => {
     const [target] = byPower(match, allOf(match, self.owner).filter((m) => m !== self));
     if (!target) { return false; }

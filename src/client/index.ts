@@ -180,6 +180,8 @@ async function main() {
   const floaters: Floater[] = [];
   /** `jolt` is 1 just after taking damage: the number jumps. */
   const powers = new Map<number, { root: Container; text: Text; note: Text; bolt: Graphics; jolt: number }>();
+  /** Monsters a swarm is on its way to: their numbers don't change before it lands. */
+  const struck = new Set<number>();
   const moonLabels = Array.from({ length: MOONS }, () => {
     const root = new Container({ visible: false });
     const back = new Graphics();
@@ -508,7 +510,7 @@ async function main() {
       const { coins, firstWin, stamps, booster } = reward;
       hud.setReward(`+${coins + firstWin} coins${firstWin ? `, ${firstWin} of them for today's first win` : ""}\n${booster ? "Stamp card full: a free booster!" : `Stamp ${stamps} of ${STAMPS} for a free booster`}`);
     });
-    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { events.forEach(showEvent); showCauses(events); showClashResult(events); } });
+    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { showSwarm(events).forEach(showEvent); showCauses(events); showClashResult(events); } });
     joined.onMessage("refused", (reason: string) => {
       audio.play("error");
       pendingCards.clear();
@@ -880,12 +882,41 @@ async function main() {
 
   function showDamage(id: number, amount: number) {
     const m = match.monsters.find((m) => m.id === id);
-    if (!m) { return; }
-    const lethal = m.damage + amount >= powerOf(match, m);
+    if (m) { strike(m, amount, m.damage + amount >= powerOf(match, m)); }
+  }
+
+  function strike(m: Monster, amount: number, lethal: boolean) {
+    const { id } = m;
     scene.hit(id, amount, lethal);
     float(`-${amount}`, scene.pieceOnScreen(id, 0.8), lethal ? COLORS.lamp : COLORS.danger, Math.min(62, 34 + amount * 3) + (lethal ? 6 : 0), true);
     if (powers.has(id)) { powers.get(id).jolt = 1; }
     if (m.zone !== DOCK) { moonLabels[m.zone].jolt = 1; }
+  }
+
+  /** As Deathskull in Space Wood is played, damage waits until its swarm lands. Returns the events to show at once. */
+  function showSwarm(events: GameEvent[]): GameEvent[] {
+    const play = events.find((e) => e.type === "play" && e.card === "cindra-skull");
+    if (!match || play?.type !== "play") { return events; }
+    const blows = new Map<number, (() => void)[]>(), taken = new Map<number, number>();
+    for (const event of events) {
+      const m = (event.type === "damage" || event.type === "block") && match.monsters.find((m) => m.id === event.monster);
+      if (!m) { continue; }
+      const all = blows.get(m.id) ?? [];
+      if (event.type === "damage") {
+        const damage = (taken.get(m.id) ?? m.damage) + event.amount, lethal = damage >= powerOf(match, m);
+        taken.set(m.id, damage);
+        all.push(() => strike(m, event.amount, lethal));
+      } else {
+        all.push(() => showEvent(event));
+      }
+      blows.set(m.id, all);
+    }
+    audio.play("swarm");
+    scene.swarm(play.monster, [...blows].map(([id, all]) => {
+      struck.add(id);
+      return { id, land: () => { struck.delete(id); dirty = true; if (match) { for (const blow of all) { blow(); } } } };
+    }));
+    return events.filter((e) => e.type !== "damage" && e.type !== "block");
   }
 
   /** Says who won the clash, and lets the winners cheer. The match still shows both sides as they went in. */
@@ -995,7 +1026,7 @@ async function main() {
   function syncLabels() {
     const alive = new Set(match.monsters.map((m) => m.id));
     for (const [id, { root }] of powers) {
-      if (!alive.has(id)) { root.destroy({ children: true }); powers.delete(id); }
+      if (!alive.has(id) && !struck.has(id)) { root.destroy({ children: true }); powers.delete(id); }
     }
     for (const m of match.monsters) {
       let entry = powers.get(m.id);
@@ -1012,6 +1043,7 @@ async function main() {
         entry = { root, text, note, bolt, jolt: 0 };
         powers.set(m.id, entry);
       }
+      if (struck.has(m.id)) { continue; }
       const power = powerOf(match, m);
       entry.text.text = String(power - m.damage);
       entry.text.style.fill = m.damage > 0 ? COLORS.danger : power > CARDS[m.card].power ? 0xa8f0a0 : power < CARDS[m.card].power ? 0xd3b0ff : COLORS.text;

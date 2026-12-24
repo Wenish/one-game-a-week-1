@@ -1384,6 +1384,160 @@ ${GOLD}vec3 front() {
   return c;
 }
 `,
+
+  // Deathskull in Space Wood: a painted wood under a burning sky, tree behind tree, with something looking out between
+  // them, and a swarm of skulls that flies out of the card. Branches of ember grow in from its gold lines
+  "cindra-skull": `
+#define SUPER
+const vec3 TRIM = vec3(1.0, 0.7, 0.36);
+/** How the whole card breathes: two beats of a heart, then a rest. */
+float heart() { float t = fract(uTime * 0.42); return exp(-pow((t - 0.12) * 16.0, 2.0)) + 0.7 * exp(-pow((t - 0.3) * 16.0, 2.0)); }
+float seg(vec2 p, vec2 a, vec2 b, float w0, float w1) { vec2 d = b - a; float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); return length(p - a - d * t) - mix(w0, w1, t); }
+/** A small skull, 1 across: x is its bone, y the light in its eyes. */
+vec2 skullet(vec2 p, float soft) {
+  float bone = min(length(p * vec2(1.0, 1.06) + vec2(0, 0.08)) - 0.42, box(p - vec2(0, 0.36), vec2(0.23, 0.17), 0.07));
+  vec2 e = vec2(abs(p.x) - 0.17, p.y + 0.02);
+  float hole = min(length(e * vec2(1.0, 0.8)) - 0.125, length(vec2(p.x * 1.5, p.y - 0.17)) - 0.05);
+  hole = min(hole, max(abs(p.y - 0.4) - 0.016, abs(p.x) - 0.17));
+  hole = min(hole, max(abs(abs(p.x) - 0.06) - 0.012, abs(p.y - 0.42) - 0.08));
+  return vec2(ramp(soft, -soft, max(bone, -hole)), exp(-length(e) * 14.0));
+}
+/** Bare trees in a row, black, their branches reaching up: below 0 inside. */
+float wood(vec2 q, float apart, float seed) {
+  float d = 9.0, column = floor(q.x / apart);
+  for (float i = -1.0; i <= 1.0; i++) {
+    vec2 h = hash2(vec2(column + i, seed));
+    float side = h.y > 0.5 ? 1.0 : -1.0;
+    vec2 p = vec2(q.x - (column + i + 0.25 + h.x * 0.5) * apart, q.y);
+    p.x += 0.035 * sin(p.y * 4.0 + h.x * 20.0) + 0.02 * sin(p.y * 9.0 + h.y * 30.0) + 0.015 * sin(uTime * 0.5 + h.x * 9.0) * (0.6 - p.y);
+    float wide = 0.05 + h.y * 0.02 + p.y * 0.014, fork = -0.35 - h.x * 0.35, low = 0.05 - h.y * 0.25;
+    d = min(d, max(abs(p.x) - wide, p.y - 0.62 - 0.1 * h.x));
+    d = min(d, seg(p, vec2(0, fork), vec2(side * 0.34, fork - 0.44), 0.035, 0.012));
+    d = min(d, seg(p, vec2(side * 0.17, fork - 0.22), vec2(side * 0.14, fork - 0.5), 0.02, 0.008));
+    d = min(d, seg(p, vec2(0, low), vec2(-side * 0.24, low - 0.2), 0.03, 0.02));
+    d = min(d, seg(p, vec2(-side * 0.24, low - 0.2), vec2(-side * 0.3, low - 0.48), 0.02, 0.006));
+  }
+  return d;
+}
+vec3 scene() {
+  float beat = heart();
+  // the sky in long strokes, torn open where space shows
+  vec2 q = at(4.6);
+  float brush = noise(vec2(q.x * 9.0, q.y * 1.1)) * 0.6 + noise(vec2(q.x * 23.0 + 4.0, q.y * 2.0)) * 0.4;
+  float cloud = fbm(q * 0.9 + vec2(uTime * 0.03, 2.0));
+  vec3 c = mix(vec3(0.32, 0.02, 0.1), vec3(0.86, 0.2, 0.07), ramp(0.15, 0.85, brush * 0.5 + cloud * 0.6 + q.x * 0.1));
+  c = mix(c, vec3(1.0, 0.46, 0.16), ramp(0.62, 0.9, brush) * ramp(0.4, 0.7, cloud) * 0.6);
+  vec2 s = q - vec2(0.15, -1.0);
+  float tear = fbm(turn(1.4 / (length(s) + 0.5) + uTime * 0.03) * s * 1.6 + 7.0) - length(s * vec2(0.55, 0.9)) * 0.42;
+  float deep = ramp(0.16, 0.34, tear);
+  vec3 space = vec3(0.03, 0.01, 0.07) + vec3(0.3, 0.04, 0.3) * ramp(0.4, 0.75, fbm(q * 2.2 + 3.0));
+  space += vec3(1.0, 0.93, 0.85) * (motes(at(6.0), 6.0, vec2(0), 0.1) + motes(at(7.0) + 5.0, 9.0, vec2(0), 0.12));
+  c = mix(c, space, deep) + vec3(1.0, 0.42, 0.14) * exp(-abs(tear - 0.2) * 26.0) * 0.55;
+  // curls drawn into the wet paint above the trees
+  for (int i = 0; i < 4; i++) {
+    float n = float(i);
+    vec2 p = at(4.0) - vec2(n * 0.62 - 0.9, 0.0 + n * 0.05);
+    float r = length(p * vec2(1.0, 1.25));
+    c += vec3(1.0, 0.3, 0.12) * ramp(0.02, 0.0, abs(r - 0.42 - 0.03 * sin(atan(p.y, p.x) * 3.0 + n))) * ramp(0.1, -0.2, p.y) * 0.4;
+  }
+  // a sun behind the skull, beating
+  float ray = atan(at(3.6).y - MID.y, at(3.6).x), away = length(at(3.6) - MID);
+  c += vec3(1.0, 0.3, 0.1) * exp(-away * 1.5) * (0.35 + 0.65 * beat);
+  c += vec3(1.0, 0.55, 0.2) * pow(0.5 + 0.5 * sin(ray * 11.0 + sin(ray * 3.0 + uTime * 0.3) * 2.0), 7.0) * exp(-away * 0.9) * (0.16 + 0.4 * beat);
+  // moss and mud, brushed sideways
+  vec2 g = at(3.4);
+  float edge = 0.02 + (fbm(vec2(g.x * 2.5, 3.0)) - 0.5) * 0.5;
+  float stroke = noise(vec2(g.x * 1.6 + 3.0, g.y * 17.0)) * 0.6 + noise(vec2(g.x * 5.0, g.y * 31.0)) * 0.4;
+  vec3 moss = mix(vec3(0.02, 0.09, 0.07), vec3(0.62, 0.56, 0.14), ramp(0.42, 0.85, stroke + g.x * 0.12) * ramp(1.2, 0.2, g.y));
+  c = mix(c, moss, ramp(-0.05, 0.1, g.y - edge));
+  // the wood, row before row, with red air between
+  for (int i = 0; i < 5; i++) {
+    float n = float(i);
+    vec2 p = at(3.0 - n * 0.55);
+    p.y -= n * 0.1;
+    // whoever lives there
+    vec2 cell = floor(p * vec2(1.7, 2.4) + n * 3.3), h = hash2(cell + 2.0), f = (fract(p * vec2(1.7, 2.4) + n * 3.3) - 0.3 - h * 0.4) / vec2(1.7, 2.4);
+    float blink = ramp(0.0, 0.1, sin(uTime * (0.4 + h.x * 0.5) + h.y * 40.0) + 0.35) * step(0.55, hash(cell + n)) * step(-0.25, p.y);
+    c += vec3(1.0, 0.3, 0.06) * blink * (ramp(0.024, 0.01, length(vec2(abs(f.x) - 0.045, f.y * 1.3))) * 1.6 + exp(-length(vec2(abs(f.x) - 0.045, f.y)) * 30.0) * 0.5);
+    float d = wood(p, 0.95 + n * 0.16, n * 7.0 + 1.0);
+    vec3 bark = mix(vec3(0.26, 0.05, 0.07), vec3(0.03, 0.01, 0.03), n / 4.0);
+    bark += vec3(1.0, 0.32, 0.1) * ramp(-0.022, 0.0, d) * (0.3 + 0.7 * beat) * ramp(0.7, -0.6, p.y);
+    c = mix(c, bark, ramp(0.012, -0.006, d));
+    float fog = fbm(vec2(p.x * 1.2 + uTime * (0.05 + n * 0.02), p.y * 2.5 + n * 5.0));
+    c = mix(c, vec3(0.75, 0.14, 0.07), ramp(0.5, 0.85, fog) * ramp(-0.7, 0.4, p.y) * 0.3);
+  }
+  return c;
+}
+vec3 foil(vec2 p) {
+  // skulls pressed into the foil, each lighting up at its own angle, as if the swarm ran over the card
+  vec2 q = turn(0.18) * p * 4.6;
+  q.x += 0.5 * mod(floor(q.y), 2.0);
+  vec2 cell = floor(q), h = hash2(cell);
+  float bone = skullet((fract(q) - 0.5) * 1.25, 0.05).x;
+  float lit = pow(0.5 + 0.5 * sin(dot(p, vec2(1.6, 2.1)) * 1.4 + dot(uTilt, vec2(5.0, 4.2)) + h.x * 1.8 - uTime * 0.55), 7.0);
+  vec2 m = p - MID;
+  float r = length(m), a = atan(m.y, m.x);
+  vec3 colors = rainbow(r * 0.8 + h.y * 0.25 + dot(uTilt, vec2(0.8, 0.6)));
+  // cracks of light running out from it, in time with its heart
+  float crack = pow(abs(cos(a * 4.5 + (noise(vec2(a * 3.0, r * 4.0)) - 0.5) * 2.5)), 40.0);
+  float wave = exp(-pow((r - fract(uTime * 0.42) * 2.6) * 4.5, 2.0));
+  vec3 shine = mix(vec3(1.0, 0.45, 0.2), colors, 0.65) * bone * (0.03 + lit * 0.6);
+  shine += mix(vec3(1.0, 0.36, 0.12), colors, 0.35) * (crack * (0.1 + 0.7 * wave) + wave * 0.1) * ramp(0.35, 0.8, r);
+  return shine + mix(vec3(1.0, 0.85, 0.7), colors, 0.45) * (glitter(p, 21.0) + glitter(p + 3.0, 34.0) * 0.9);
+}
+vec3 goldLines(vec3 c, float edge, float smoothing) {
+  float run = atan(vP.y, vP.x) / TAU, along = abs(vP.x) > abs(vP.y) - 0.38667 ? vP.y : vP.x;
+  // branches growing in from the edge, most in the corners
+  vec2 corner = vec2(1.0, 1.38667) - abs(vP);
+  float reach = 0.12 + 0.34 * exp(-max(corner.x, corner.y) * 2.2) + 0.03 * sin(uTime * 0.6 + along * 5.0);
+  float inwards = -edge, twig = 9.0;
+  if (vP.x > -0.62 || vP.y > -0.6) {
+    for (float k = 0.0; k < 2.0; k++) {
+      float u = along * (3.4 + k * 1.7) + k * 0.37 + inwards * (k * 2.0 - 1.0) * 1.8 + (noise(vec2(along * 9.0, inwards * 12.0 + k * 5.0)) - 0.5) * 0.35;
+      float tall = reach * (0.45 + 0.55 * hash(vec2(floor(u), k + sign(vP.x) + 2.0 * sign(vP.y))));
+      twig = min(twig, abs(fract(u) - 0.5) / (3.4 + k * 1.7) - 0.014 * (1.0 - inwards / tall));
+    }
+  }
+  float wooden = ramp(smoothing, -smoothing, twig) * step(0.05, inwards);
+  float line = min(abs(edge + 0.026) - 0.009, abs(edge + 0.062) - 0.004);
+  // a flame that runs around the card
+  float chase = pow(0.5 + 0.5 * cos((run * 2.0 - uTime * 0.16) * TAU), 10.0);
+  float gleam = pow(0.5 + 0.5 * sin(run * TAU * 3.0 + dot(uTilt, vec2(1.6, 1.3)) - uTime * 0.8), 5.0);
+  float flame = exp(-inwards * 9.0) * ramp(0.25, 0.75, fbm(vec2(along * 5.0, inwards * 7.0 - uTime * 1.3)));
+  c *= 1.0 - 0.7 * ramp(-0.12, -0.05, edge);
+  c += (vec3(1.0, 0.34, 0.08) * flame * 1.3 + TRIM * exp(-max(line, 0.0) * 40.0) * 0.4) * (0.2 + chase + 0.5 * heart());
+  c = mix(c, mix(vec3(0.06, 0.015, 0.03), vec3(1.0, 0.45, 0.14), 0.12 + 0.75 * chase + 0.35 * gleam), wooden * ramp(0.9, 0.5, vP.y));
+  vec3 gold = mix(TRIM * 0.62, vec3(1.0, 0.95, 0.8), max(gleam, chase)) + (rainbow(run * 3.0 + dot(uTilt, vec2(0.2))) - 0.4) * 0.2;
+  return mix(c, gold, ramp(smoothing, -smoothing * 0.5, line));
+}
+vec3 polish(vec2 p, vec3 color) {
+  // bone shimmers in all colors, and fire shows under the black
+  float light = dot(color, vec3(0.35, 0.45, 0.2));
+  float band = pow(0.5 + 0.5 * sin(dot(p, vec2(5.0, 3.5)) + dot(uTilt, vec2(5.0, 4.0)) - uTime * 0.6), 3.0);
+  float veins = ramp(0.06, 0.0, abs(fbm(p * 5.0 + 3.0) - 0.47)) * ramp(0.25, 0.05, light);
+  float red = ramp(0.25, 0.7, color.r - color.g);
+  return rainbow(light + dot(p, vec2(0.7, 0.9)) + dot(uTilt, vec2(0.7, 0.5))) * (0.03 + band * 0.4) * ramp(0.2, 0.7, light)
+    + vec3(1.0, 0.24, 0.05) * veins * (0.12 + 0.7 * heart()) + vec3(1.0, 0.5, 0.2) * red * (0.2 + heart());
+}
+vec3 front() {
+  // the swarm, flying out of the wood and past you
+  vec3 c = vec3(0);
+  for (int i = 0; i < 9; i++) {
+    float n = float(i), z = fract(n / 9.0 + uTime * 0.075);
+    vec2 h = hash2(vec2(n, floor(n / 9.0 + uTime * 0.075) + 3.0));
+    float a = h.x * TAU + z * 2.4 * (h.y > 0.5 ? 1.0 : -1.0);
+    vec2 to = MID + vec2(cos(a), sin(a) * 1.1) * (0.35 + z * 1.15);
+    float size = 0.1 + z * z * 0.32;
+    vec2 p = turn(sin(uTime * 1.7 + n * 2.0) * 0.35) * (at(0.3 - z * 1.3) - to) / size;
+    if (max(abs(p.x), abs(p.y)) > 1.6) { continue; }
+    vec2 skull = skullet(p, 0.03 + z * 0.05);
+    float seen = ramp(0.0, 0.15, z) * ramp(1.0, 0.75, z);
+    float side = 0.5 + 0.5 * dot(normalize(p + 0.001), vec2(-0.5, -0.8));
+    c += seen * (mix(vec3(0.95, 0.4, 0.2), vec3(1.0, 0.9, 0.78), side) * skull.x * 0.75 + vec3(1.0, 0.25, 0.04) * skull.y * 1.3);
+  }
+  return c + vec3(1.0, 0.45, 0.14) * (motes(at(-0.45), 3.0, vec2(0.12, -0.7), 0.08) + motes(at(-0.9) + 4.0, 1.9, vec2(-0.1, -0.6), 0.05));
+}
+`,
 };
 
 // The 4th century's rares look into worlds that exist already, until they get their own

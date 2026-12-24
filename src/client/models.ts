@@ -106,6 +106,75 @@ const bird = (coat: number, belly: number, wing: number, ...rest: Part[]): Part[
 ];
 const tail = (color: number, glow?: number): Part => ["cone", color, [0, 0.26, -0.48], [0.18, 0.5, 0.18], [-1.7, 0, 0], glow];
 
+/**
+ * The deathskull, after a painting by wenish: a black head with everything on it drawn in strokes of bone.
+ * Points are the painting's pixels; `mouth` is how far it opens, 0 to 1. Its chin is near 0 and it's 1.15 tall.
+ */
+export function deathskull(mouth = 0): { head: Part[]; jaw: Part[] } {
+  const BONE = 0xe9ddd0, BLACK = 0x120a14, EMBER = 0xff4a1c;
+  const at = (x: number, y: number): [number, number] => [(x - 895) / 850, (1866 - y) / 850];
+  /** The front of the head at this point: a big ball for the skull and a smaller one for the jaw. */
+  const face = (x: number, y: number) => Math.max(0.02, ...[[0, 0.72, 0.42, 0.42, 0.36], [0, 0.3, 0.34, 0.28, 0.3]].map(([cx, cy, w, h, d]) => d * Math.sqrt(Math.max(0, 1 - ((x - cx) / w) ** 2 - ((y - cy) / h) ** 2))));
+  /** A line of brush strokes. On the face, or around its edge with `rim`. */
+  const paintLine = (points: number[], width: number, rim = false, color = BONE): Part[] => {
+    const parts: Part[] = [];
+    for (let i = 0; i + 3 < points.length; i += 2) {
+      const [ax, ay] = at(points[i], points[i + 1]), [bx, by] = at(points[i + 2], points[i + 3]);
+      const az = rim ? 0 : face(ax, ay), bz = rim ? 0 : face(bx, by), flat = Math.hypot(bx - ax, by - ay);
+      // turned in the plane first, then tipped to lie on the face
+      const x = (ax + bx) / 2, y = (ay + by) / 2, dx = (face(x - 0.02, y) - face(x + 0.02, y)) / 0.04, dy = (face(x, y - 0.02) - face(x, y + 0.02)) / 0.04;
+      parts.push(["box", color, [x, y, (az + bz) / 2 + (rim ? 0 : 0.012)], [Math.hypot(flat, bz - az) + width * 0.55, width, rim ? 0.17 : 0.05], [rim ? 0 : Math.atan2(-dy, 1), rim ? 0 : Math.asin(dx / Math.hypot(dx, dy, 1)), Math.atan2(by - ay, bx - ax)]]);
+    }
+    return parts;
+  };
+  const eye = (x: number, y: number): Part[] => {
+    const [ex, ey] = at(x, y), z = face(ex, ey);
+    return [
+      ["ring", BONE, [ex, ey, z + 0.012], [0.165, 0.4, 0.32], [Math.PI / 2, 0, 0]],
+      ["ball", BLACK, [ex, ey, z - 0.02], [0.15, 0.3, 0.08]],
+      ["ball", BONE, [ex, ey + 0.1, z + 0.002], [0.13, 0.1, 0.06]],
+      ["ring", BONE, [ex, ey - 0.04, z + 0.032], [0.085, 0.35, 0.1], [Math.PI / 2, 0, 0]],
+      ["gem", EMBER, [ex, ey - 0.04, z + 0.03], [0.06, 0.07, 0.05], undefined, 2.6],
+    ];
+  };
+  const drop = mouth * 0.2;
+  const teeth = (y: number): Part[] => Array.from({ length: 8 }, (_, i): Part => {
+    const [x, h] = at(752 + i * 40, y);
+    return ["box", i % 3 ? 0xa89cab : 0xc4b8c0, [x, h, face(x, h) + 0.012], [0.04, 0.052, 0.05]];
+  });
+  const lower = [530, 1580, 566, 1690, 625, 1782, 740, 1826, 900, 1836, 1060, 1812, 1172, 1740, 1150, 1650];
+  return {
+    head: [
+      ["ball", BLACK, [0, 0.72, 0], [0.86, 0.86, 0.74]],
+      ...paintLine([530, 1580, 532, 1470, 550, 1380, 516, 1290, 524, 1180, 590, 1060, 700, 965, 800, 922, 900, 908, 1000, 918, 1100, 950, 1205, 1030, 1268, 1150, 1264, 1250, 1236, 1370, 1254, 1470, 1220, 1570, 1150, 1650], 0.066, true),
+      // cracks
+      ...paintLine([850, 930, 858, 1040, 775, 1085, 690, 1055, 655, 1020], 0.032), ...paintLine([690, 1060, 662, 1140], 0.028), ...paintLine([858, 1040, 960, 1076], 0.026),
+      ...paintLine([1090, 990, 1066, 1060, 1040, 1090, 1056, 1130], 0.03), ...paintLine([545, 1176, 600, 1195, 662, 1168], 0.026), ...paintLine([600, 1195, 612, 1228], 0.03),
+      // brows, eyes, and a nose of arches
+      ...paintLine([752, 1165, 800, 1290], 0.04), ...paintLine([956, 1180, 912, 1296], 0.04), ...eye(715, 1410), ...eye(1004, 1385),
+      ...[1345, 1392, 1442, 1494, 1548].flatMap((y) => paintLine([822, y + 24, 866, y, 908, y + 18], 0.026)),
+      ...paintLine([728, 1622, 1062, 1604], 0.036), ...teeth(1664),
+    ],
+    jaw: ([
+      ["ball", BLACK, [0, 0.3, -0.01], [0.68, 0.5, 0.58]],
+      ...paintLine(lower, 0.066, true), ...paintLine([545, 1580, 660, 1620], 0.036), ...teeth(1722),
+      ...(mouth ? [["ball", EMBER, [0, 0.26, 0.1], [0.4, 0.2, 0.3], undefined, 1.8] as Part] : []),
+    ] as Part[]).map(([shape, color, [x, y, z], ...rest]): Part => [shape, color, [x, y - drop, z], ...rest]),
+  };
+}
+/** One of its swarm, about 1 across. Simple, because there are many. */
+export const skullet = (): Part[] => [
+  ["ball", 0xe9ddd0, [0, 0.1, 0], [0.9, 0.84, 0.86]], ["box", 0xe9ddd0, [0, -0.32, 0.12], [0.5, 0.3, 0.46]], ["box", 0x120a14, [0, -0.33, 0.33], [0.36, 0.06, 0.08]],
+  ...pair((s) => ["ball", 0x120a14, [s * 0.2, 0.08, 0.34], [0.28, 0.34, 0.2]]), ...pair((s) => ["gem", 0xff4a1c, [s * 0.2, 0.06, 0.43], [0.15, 0.17, 0.1], undefined, 2.4]),
+];
+/** A bare black tree, 1 tall, as in the painting. The other way around with `side` -1. */
+export const bareTree = (side = 1): Part[] => [
+  ["cone", 0x1c0d18, [0, 0.5, 0], [0.13, 1.06, 0.13]],
+  ["cone", 0x1c0d18, [side * 0.14, 0.62, 0], [0.055, 0.42, 0.055], [0, 0, -side * 0.75]],
+  ["cone", 0x1c0d18, [-side * 0.12, 0.48, 0], [0.05, 0.34, 0.05], [0, 0, side * 0.85]],
+  ["cone", 0x1c0d18, [side * 0.07, 0.86, 0], [0.035, 0.26, 0.035], [0, 0, -side * 0.6]],
+];
+
 const MODELS: Record<string, Part[]> = {
   // 4th century: every one has something to work with
   "cindra-gecko": beast(0xff7a4c, 0xffd9a8, 0x8a2a1e, "none", tail(0xff7a4c), ["tube", INK, [0, 0.02, 0], [1.05, 0.05, 1.0]], ["ring", 0xffb866, [0, 0.05, 0], [1.0, 0.4, 0.95], undefined, 1.4], ["ball", 0xd9432c, [0, 0.62, -0.22], [0.16, 0.1, 0.16]], ["ball", 0xd9432c, [0.16, 0.56, -0.26], [0.12, 0.1, 0.12]]),
@@ -764,6 +833,8 @@ const MODELS: Record<string, Part[]> = {
     ...pair((s) => ["box", 0xffd166, [s * 0.15, 0.03, 0.1], [0.18, 0.06, 0.26]]),
     ["cone", 0x8a1f3a, [0, 0.24, -0.44], [0.18, 0.66, 0.18], [-1.9, 0, 0]],
   ],
+
+  "cindra-skull": shrink(0.95, Object.values(deathskull()).flat()).map(([shape, color, [x, y, z], ...rest]): Part => [shape, color, [x + 0.07, y, z], ...rest]), // clear of the costs. The wood around it is in `scene.ts` and `foil.ts`
 
   // 3rd century, Vitrix
   "vitrix-minnow": [ // a small fish halfway through a portal

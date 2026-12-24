@@ -333,6 +333,9 @@ third("cindra", "newt", "monster", "uncommon", 6, 2, 7, "Siege Salamander", { tr
 third("cindra", "wyvern", "monster", "rare", 8, 3, 7, "Nova Wyvern", { abilities: { ambush: 1 }, trigger: "attacking", effect: "Deal 2 damage to all enemies there." });
 third("cindra", "chain", "trick", "rare", 5, 3, 0, "Chain Reaction", { trigger: "played", aim: "enemy", effect: "Deal 4 damage to 1 enemy. If that destroys it, repeat this on the strongest one left." });
 
+// The swarm: a super rare, on top of the ten
+third("cindra", "skull", "monster", "super", 6, 2, 5, "Deathskull in Space Wood", { abilities: { ambush: 1 }, trigger: "played", effect: "Deal 1 damage to all enemies. Give this monster {surge:1} for each." });
+
 // Green spreads: Sproutlings on the moons themselves, and a table that keeps growing
 third("mosshara", "bee", "monster", "common", 3, 1, 3, "Pollen Bee", { trigger: "moving", effect: "Give your strongest other monster {boost:1}." });
 third("mosshara", "badger", "monster", "common", 5, 1, 4, "Beetroot Badger", { trigger: "capturing", effect: "Put 1 Sproutling in your dock." });

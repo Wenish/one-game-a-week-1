@@ -82,6 +82,8 @@ export const SOUNDS = {
   cardDraw: { files: ["card-draw-1", "card-draw-2", "card-draw-3"], channel: "sfx", volume: 0.4, vary: 0.07 },
   cardPlay: { files: ["card-slap-1", "card-slap-2", "card-slap-3"], channel: "sfx", volume: 0.75, vary: 0.06 },
   creatureSpawn: { files: ["spawn"], channel: "sfx", volume: 0.45, vary: 0.06, gap: 0.15 },
+  /** Deathskull in Space Wood is played: the skull rises, roars after 0.75 seconds, and its swarm lands after 1.55. */
+  swarm: { files: ["swarm"], channel: "sfx", volume: 0.75, duck: { to: 0.35, seconds: 2.8 } },
   creatureMove: { files: ["move-1", "move-2"], channel: "sfx", volume: 0.5, vary: 0.07, gap: 0.1 },
   attack: { files: ["attack"], channel: "sfx", volume: 0.4, vary: 0.07, gap: 0.2 },
   hit: { files: ["hit-1", "hit-2", "hit-3"], channel: "sfx", volume: 0.75, vary: 0.08, duck: { to: 0.65, seconds: 0.8 } },

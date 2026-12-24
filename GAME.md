@@ -256,6 +256,8 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 | Nova Wyvern, rare | Monster | 8 | 3 | 7 | Ambush. On Attack: Deal 2 damage to all enemies there. |
 | Chain Reaction, rare | Trick | 5 | 3 |  | Deal 4 damage to 1 enemy. If that destroys it, repeat this on the strongest one left. |
 
+**Deathskull in Space Wood** (super rare Monster, 6 energy + 2 Cindra Power, Power 5, an extra 3rd century card; asked for by wenish): Ambush. On Play: Deal 1 damage to all enemies, in the dock too, and Surge 1 for this monster for each of them. The fuller their table, the harder it hits, at once, and on an empty one it can still take a moon right away. Two copies win about as much as two Nova Wyverns or Comet Phoenixes, bot against bot. Bots never have it.
+
 *Vitrix: position and answers. Warp, whole moons sent home, and the first counterspell.*
 
 | Card | Type | Energy | Vitrix Power | Power stat | Text |
@@ -432,6 +434,8 @@ The full decks of bots and balance runs are 25 random cards of two planets and S
 
 Also in: bot, rematch button (the other player starts) and a 3-second finisher. Target match length is under 10 minutes; balance simulations use 1v1 (`pnpm exec tsx scripts/balance.ts`, with `<games> <card id> [cost]` for what one card is worth, and with `<games> cards` for all of them).
 
+**Deathskull in Space Wood's entrance** (asked for by wenish as "super special"): for 3 seconds the table turns red, bare trees grow around it, and a great skull rises before a dying sun. It roars, and a swarm of 42 skulls pours out of its mouth, circles the table and dives at every enemy. Damage, numbers and deaths show as the swarm lands, about 1.5 to 2 seconds in; the server doesn't wait for it, and both players can go on. The rest of the swarm flies into the monster itself, which five small skulls keep circling. It's in `src/client/swarm.ts`.
+
 **Damage feedback** (asked for by endel), all on the client and stronger for bigger hits:
 - In a clash both sides lean back, dash and touch as the damage lands. A short hit stop holds that moment.
 - Whoever is hit flashes white, is knocked back and trembles, with sparks and a ring of light. Its Power number, the moon and its label, the monsters around it, the café mugs and the camera shake along.
@@ -501,4 +505,5 @@ Asked for by wenish:
 | Total Eclipse | the moon's shadow over clouds | phases of the moon |
 | Stacked Coffee | cream turning into a galaxy | record grooves and glitter |
 | Dark Space Lotus (super rare) | a black hole bending the stars, lotuses of light opening out of it, a lotus of black glass in front | a mandala in gold lines, splitting light and crushed glass |
+| Deathskull in Space Wood (super rare), after a painting wenish shared | a painted wood under a burning sky torn open to the stars, eyes blinking between the trees; in front a black skull drawn in strokes of bone, and small skulls flying out of the card. Branches and fire grow in from its gold lines, and all of it beats like a heart | a swarm of skulls, cracks of light and crushed glass |
 | Dose of Insanity (super rare), after a painting endel shared | a cave whose painted ceiling melts, lightning and a sea of curls; in front a hand pours a pink potion into a giant's pointed head, who screams and cries gold | a hypnotic spiral and crushed glass |

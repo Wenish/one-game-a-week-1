@@ -80,7 +80,7 @@ describe("rules", () => {
 
   it("has 5 commons, 3 uncommons and 2 rares per planet from the 2nd century on", () => {
     for (const century of [2, 3, 4]) {
-      const fresh = Object.values(CARDS).filter((card) => card.century === century && card.type !== "energy");
+      const fresh = Object.values(CARDS).filter((card) => card.century === century && card.type !== "energy" && !(card.planet && card.rarity === "super"));
       assert.deepStrictEqual(fresh.filter((card) => !card.planet).map(({ rarity }) => rarity), century === 4 ? ["uncommon", "rare", "super"] : []);
       assert.strictEqual(fresh.filter((card) => card.planet).length, 40);
       for (const planet of PLANET_IDS) {
@@ -731,6 +731,20 @@ describe("rules", () => {
     play(match, "cindra-back", { moon: 1 });
     act(match, 1, { type: "pass" });
     assert.deepStrictEqual([find(match, slow).damage, find(match, wyvern).damage], [6, 4]);
+  });
+
+  it("sends a swarm at every enemy with Deathskull in Space Wood, and attacks at once", () => {
+    const match = rich("cindra");
+    const small = put(match, 1, "mosshara-m1", 0, { damage: 1 }), docked = put(match, 1, "nocthra-m6", DOCK), shielded = put(match, 1, "mosshara-m4", 1, { shielded: true });
+    const mine = put(match, 0, "cindra-m4", DOCK);
+    play(match, "cindra-skull");
+    const skull = match.monsters.find((m) => m.card === "cindra-skull");
+    assert.strictEqual(find(match, small), undefined);
+    assert.deepStrictEqual([find(match, docked).damage, find(match, shielded).damage, find(match, shielded).shielded, find(match, mine).damage], [1, 0, false, 0]);
+    assert.strictEqual(power(match, skull.id), CARDS["cindra-skull"].power + 3, "Surge 1 for each enemy, blocked or destroyed too");
+    assert.strictEqual(whyNot(match, 0, { type: "move", monster: skull.id, to: 1 }), null);
+    finishTurn(match);
+    assert.strictEqual(power(match, skull.id), CARDS["cindra-skull"].power);
   });
 
   it("3rd century Mosshara: spreads over the moons", () => {
