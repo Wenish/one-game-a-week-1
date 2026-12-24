@@ -5,6 +5,7 @@ import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { audio } from "./sound.js";
 import { COLORS, label } from "./theme.js";
 import { gradeColor } from "./wear.js";
+import { touchZoom } from "./screen.js";
 import { Button } from "./widgets.js";
 
 /** What the server answers: the copy, what it was and what it is now. */
@@ -25,7 +26,7 @@ export function createGrading(art: CardArt) {
   title.anchor.set(0.5);
   const detail = label("", 19, { align: "center", lineHeight: 26 });
   detail.anchor.set(0.5, 0);
-  const skip = label("Click to see the grade right away", 16, { fill: COLORS.muted });
+  const skip = label(matchMedia("(pointer: coarse)").matches ? "Tap to see the grade right away" : "Click to see the grade right away", 16, { fill: COLORS.muted });
   skip.anchor.set(0.5);
   const rays = new Graphics();
   const view = art.view();
@@ -37,7 +38,7 @@ export function createGrading(art: CardArt) {
 
   let result: Graded = null;
   let time = 0, lit = 0, settled = true, flash = 0;
-  let size = { width: 1280, height: 720 }, scale = 0.7;
+  let size = { width: 1280, height: 720 }, scale = 0.7, pixels = 1;
   let flying: Spark[] = [];
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -66,24 +67,30 @@ export function createGrading(art: CardArt) {
     detail.text = `${grade > from ? `Better than it looked: up from ${from}!` : "Just what it looked like."} It keeps this grade forever\nThe cashier pays ${sellPrice(card, copy)} coins for it`;
     done.visible = true;
     skip.visible = false;
+    layout(size.width, size.height);
     flash = 1;
     burst(view.x, view.y, gradeColor(grade), grade === TOP_GRADE ? 200 : grade >= PRIZED ? 90 : 24, grade === TOP_GRADE ? 900 : 460);
   }
   function hide() { root.visible = false; }
-  dim.eventMode = "static";
-  dim.on("pointertap", () => { if (!settled) { finish(); } });
+  // anywhere, because on a phone the card is most of the screen
+  root.on("pointertap", () => { if (!settled) { finish(); } });
 
   // nothing shines through, because the screen below knows the grade already
-  function layout(width: number, height: number) {
+  function layout(width: number, height: number, perUnit = pixels) {
     size = { width, height };
+    pixels = perUnit;
     if (!root.visible) { return; }
     dim.clear().rect(0, 0, width, height).fill(COLORS.space);
-    scale = Math.min(0.95, (height - 340) / CARD_HEIGHT);
+    const zoom = touchZoom(width, height, perUnit);
+    scale = Math.min(0.95 * zoom, (width * 0.76) / CARD_WIDTH, (height - 340 * zoom) / CARD_HEIGHT);
     title.position.set(width / 2, 50);
     view.position.set(width / 2, 108 + (CARD_HEIGHT / 2) * scale);
     detail.position.set(width / 2, lampAt(0).y + 34);
-    done.position.set(width / 2 - 110, height - 78);
-    skip.position.set(width / 2, height - 49);
+    detail.scale.set(1);
+    detail.scale.set(Math.min(zoom, (width - 32) / detail.width));
+    for (const each of [skip, done]) { each.scale.set(zoom); }
+    done.position.set(width / 2 - 110 * zoom, height - 78 * zoom);
+    skip.position.set(width / 2, height - 49 * zoom);
   }
 
   return {

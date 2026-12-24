@@ -377,12 +377,12 @@ async function main() {
     ui.scale.set(scale);
     size = { width: width / scale, height: height / scale };
     app.stage.hitArea = new Rectangle(0, 0, width, height);
-    menu.layout(size.width, size.height);
+    menu.layout(size.width, size.height, scale);
     scene.lobby.layout(size.width, size.height, scale);
     hud.layout(size.width, size.height);
-    deckView.layout(size.width, size.height);
-    booster.layout(size.width, size.height);
-    grading.layout(size.width, size.height);
+    deckView.layout(size.width, size.height, scale);
+    booster.layout(size.width, size.height, scale);
+    grading.layout(size.width, size.height, scale);
     showdownPanel.root.position.set(16, 112);
   }
   layout();

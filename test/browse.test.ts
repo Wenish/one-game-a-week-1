@@ -1,6 +1,7 @@
 import assert from "assert";
 
 import { matches, pageMarks, pagesFor } from "../src/shared/browse.js";
+import { shapeOf, touchZoom } from "../src/client/screen.js";
 import { CARDS } from "../src/shared/cards.js";
 
 describe("browsing cards", () => {
@@ -25,6 +26,20 @@ describe("browsing cards", () => {
           if (near >= 0 && near < pages) { assert(numbers.includes(near), `page ${near + 1} of ${pages}, on ${current + 1}`); }
         }
       }
+    }
+  });
+
+  it("tells phones from larger screens, and makes what's touched larger there", () => {
+    // the scale of the interface, as in `index.ts`
+    const screen = (w: number, h: number): [number, number, number] => { const scale = Math.max(0.5, Math.min(1.7, w / 1180, h / 720)); return [w / scale, h / scale, scale]; };
+    for (const [w, h] of [[320, 568], [360, 640], [430, 932]]) {
+      assert.strictEqual(shapeOf(...screen(w, h)), "tall");
+      assert.strictEqual(shapeOf(...screen(h, w)), "flat");
+      assert(touchZoom(...screen(w, h)) > 1.3);
+    }
+    for (const [w, h] of [[1024, 768], [1280, 720], [2560, 1440]]) {
+      assert.strictEqual(shapeOf(...screen(w, h)), "wide");
+      assert.strictEqual(touchZoom(...screen(w, h)), 1);
     }
   });
 

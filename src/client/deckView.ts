@@ -5,6 +5,7 @@ import { COPIES, DECK_MAX, DECK_MIN, autoDeck, autoEnergy, bestCopy, buyPrice, c
 import { GRADING_FEE, TOP_GRADE, gradeName, readWare, type Copy } from "../shared/grading.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt, type CardView } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
+import { shapeOf, type Shape } from "./screen.js";
 import { createSearchField } from "./searchField.js";
 import { audio } from "./sound.js";
 import { COLORS, explainText, frame, label, term, termTags } from "./theme.js";
@@ -38,13 +39,12 @@ const GLOSSARY: { term: Term; example: Card; keyword: boolean }[] = [
   })),
 ].filter(({ example }) => example);
 const NAME_WIDTH = 146;
-const EDGE = 24;
 const SIDE = 276;
-const BIG = 0.72, NARROW_BIG = 0.9;
+const BIG = 0.72;
 /** The grades whose prices are shown before a card gets one. */
 const SHOWN_GRADES = [4, 6, 8, 9, TOP_GRADE];
-/** The most cards on a page, so they stay readable: rows of 7, or of 4 on phones. */
-const PER_PAGE = 21, PER_NARROW_PAGE = 12;
+/** The most cards on a page, so they stay readable: rows of 7. On phones it's as many as fit at about this width. */
+const PER_PAGE = 21, PHONE_CARD = 112;
 /** The most page buttons in a row. */
 const PAGE_MARKS = 7;
 /** How far to swipe or scroll to turn a page, and for how many milliseconds the wheel then has to rest. */
@@ -61,8 +61,6 @@ function createChip(text: string, color: number, onPick: () => void, icon?: (g: 
   icon?.(picture);
   root.addChild(back, picture, name);
   let hovered = false, on = false, enabled = true, width = 0, height = 0;
-  /** Larger where the chips are, which is on phones. */
-  const zoom = () => (height > 50 ? 1.4 : 1);
   function redraw() {
     tile(back.clear(), 0, 0, width, height, height * 0.3, on ? color : null, hovered && enabled);
     name.style.fill = on || (hovered && enabled) ? COLORS.text : COLORS.muted;
@@ -75,16 +73,16 @@ function createChip(text: string, color: number, onPick: () => void, icon?: (g: 
   return {
     root,
     set(selected: boolean, usable = true, text = name.text) { on = selected; enabled = usable; name.text = text; redraw(); },
-    place(x: number, y: number, w: number, h: number) {
+    /** `plain` leaves out the picture where there's no room for it. */
+    place(x: number, y: number, w: number, h: number, plain = false) {
       width = w;
       height = h;
       root.position.set(x, y);
-      const inset = icon ? 28 * zoom() : 0;
+      const inset = icon && !plain ? 28 : 0;
+      picture.visible = !plain;
       name.scale.set(1);
-      const scale = Math.min(zoom(), (w - inset - 16) / name.width);
-      name.scale.set(scale);
-      picture.scale.set(zoom());
-      picture.position.set((w - name.width - inset) / 2 + 10 * zoom(), height / 2);
+      name.scale.set(Math.min(1, (w - inset - 16) / name.width));
+      picture.position.set(name.text ? (w - name.width - inset) / 2 + 10 : w / 2, height / 2);
       name.position.set((w + inset) / 2, height / 2);
       redraw();
     },
@@ -93,11 +91,11 @@ function createChip(text: string, color: number, onPick: () => void, icon?: (g: 
 type Chip = ReturnType<typeof createChip>;
 
 /** Puts chips in a row that is `width` wide, each as wide as its text needs. */
-function placeRow(chips: { chip: Chip; share: number }[], x: number, y: number, width: number, height: number, gap = 8) {
+function placeRow(chips: { chip: Chip; share: number }[], x: number, y: number, width: number, height: number, gap = 8, plain = false) {
   const total = chips.reduce((sum, { share }) => sum + share, 0), room = width - gap * (chips.length - 1);
   for (const { chip, share } of chips) {
     const w = (room * share) / total;
-    chip.place(x, y, w, height);
+    chip.place(x, y, w, height, plain);
     x += w + gap;
   }
 }
@@ -209,7 +207,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     }
     const show = () => { reading = row; read({ key: example.id, card: example, copy: null }); for (const word of words) { word.redraw(); } };
     row.on("pointerover", show);
-    row.on("pointertap", show);
+    row.on("pointertap", () => { show(); openReader(); });
     glossary.addChild(row);
     return {
       row, keyword, show, redraw,
@@ -259,8 +257,8 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   stepper.addChild(new Graphics().roundRect(-62, -20, 124, 40, 13).fill(COLORS.panel).stroke({ width: 2, color: COLORS.lamp }), takeOne, addOne, inDeck);
   takeOne.position.set(-60, -18);
   addOne.position.set(24, -18);
-  const less = new Button("−", 60, 44, "quiet", () => change(-1));
-  const more = new Button("+", 60, 44, "quiet", () => change(1));
+  const less = new Button("−", 64, 54, "quiet", () => change(-1));
+  const more = new Button("+", 64, 54, "quiet", () => change(1));
   const amount = label("", 17, { fontWeight: "800", align: "center" });
   amount.anchor.set(0.5);
   const buy = new Button("", SIDE, 58, "primary", () => {
@@ -321,19 +319,19 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   let selected: Item | null = null;
   /** At a counter, a click holds on to a copy, so passing over others on the way to the buttons doesn't sell or grade the wrong one. */
   let held = false;
-  let size = { width: 1280, height: 720 };
+  let size = { width: 1280, height: 720 }, pixels = 1;
   let cards: { item: Item; node: Container; sprite: CardView; blank: Graphics; glow: Graphics; hovered: boolean; scale: number; count: Text; badge: Graphics }[] = [];
 
   /** Every filter starts again at the first page. */
   function filter(change: () => void) { change(); sheet = 0; held = false; fill(); }
-  const field = createSearchField((text) => filter(() => { typed = text; }));
+  const field = createSearchField((text) => filter(() => { typed = text; }), () => { if (waiting) { layout(waiting.width, waiting.height, pixels); } });
   const views = [...new Set(Object.values(VIEWS).flat())].map((id) => ({
-    id, chip: createChip(VIEW_NAMES[id], id === "mine" || id === "new" ? COLORS.teal : COLORS.lamp, () => { moments = false; open(id); }, viewIcon(id)),
+    id, chip: createChip(VIEW_NAMES[id], id === "mine" || id === "new" ? COLORS.teal : COLORS.lamp, () => open(id), viewIcon(id)),
   }));
-  /** Phones don't have the height for the whole glossary: there the triggers are a page of their own. */
-  let moments = false;
-  const wordsChip = createChip("Keywords", COLORS.lamp, () => { moments = false; open("words"); });
-  const momentsChip = createChip("Triggers", COLORS.lamp, () => { moments = true; open("words"); });
+  /** On phones the planets, the centuries and the switch are behind a button, and lie where the large card is. */
+  let filtering = false;
+  const filterChip = createChip("Filter", COLORS.lamp, () => { filtering = !filtering; layout(size.width, size.height, pixels); });
+  const closeChip = createChip("", COLORS.lamp, () => hide(), (g) => g.moveTo(-7, -7).lineTo(7, 7).moveTo(7, -7).lineTo(-7, 7).stroke({ width: 3.5, color: COLORS.text, cap: "round" }));
   const groups = [null, ...GROUPS].map((id) => ({
     id, share: id === null ? 62 : 54 + groupName(id).length * 8,
     chip: createChip(id === null ? "All" : groupName(id), id === null ? COLORS.lamp : groupColor(id), () => filter(() => { group = id; }), id === null ? undefined : groupIcon(id)),
@@ -357,15 +355,34 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     goTo(sheet + by);
     if (sheet !== before) { audio.play("cardFlip"); }
   }
-  /** Fewer page buttons where the centuries beside them need the room. */
-  const shownMarks = () => pageMarks(sheet, pages, !isNarrow() && area < 760 ? 5 : PAGE_MARKS);
+  /** Fewer page buttons where there isn't the room for all. */
+  const shownMarks = () => pageMarks(sheet, pages, area < (isPhone() ? 560 : 760) ? 5 : PAGE_MARKS);
   const pager = new Container();
   const previous = createChip("‹", COLORS.lamp, () => goTo(sheet - 1), undefined, "cardFlip"), next = createChip("›", COLORS.lamp, () => goTo(sheet + 1), undefined, "cardFlip");
   const marks = Array.from({ length: PAGE_MARKS }, (_, i) => createChip("", COLORS.lamp, () => goTo(shownMarks()[i]), undefined, "cardFlip"));
   pager.addChild(previous.root, ...marks.map(({ root }) => root), next.root);
   page.addChild(back, ...views.map(({ chip }) => chip.root), ...groups.map(({ chip }) => chip.root), onlyChip.root, title, summary, tally, coin, ...centuries.map(({ chip }) => chip.root),
-    wordsChip.root, momentsChip.root, pager, empty, everything, grid, stepper, glossary, big, side);
+    filterChip.root, closeChip.root, pager, empty, everything, grid, stepper, glossary, big, side);
   root.addChild(dim, page);
+
+  // on phones a tap on the large card shows it on the whole screen, with all of its text
+  const reader = new Container({ visible: false, eventMode: "static", cursor: "pointer" });
+  const readerBack = new Graphics();
+  const readerCard = art.view();
+  const readerText = label("", 18, { fontWeight: "600", wordWrap: true, lineHeight: 25, tagStyles: termTags(COLORS.lamp) });
+  const readerHint = label("Tap to close", 16, { fill: COLORS.muted });
+  readerHint.anchor.set(0.5);
+  reader.addChild(readerBack, readerCard, readerText, readerHint);
+  page.addChild(reader);
+  reader.on("pointertap", () => { reader.visible = false; });
+  big.eventMode = "static";
+  big.on("pointertap", () => openReader());
+  function openReader() {
+    if (!isPhone() || !selected) { return; }
+    audio.play("cardFlip");
+    reader.visible = true;
+    placeReader();
+  }
 
   const deck = () => playing ?? draft;
   const energy = () => (playing ? playingEnergy : profile.energy);
@@ -408,6 +425,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
 
   function open(next: View) {
     view = next;
+    filtering = reader.visible = false;
     sheet = 0;
     held = only = false;
     sure = "";
@@ -460,8 +478,9 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   function fill() {
     const found = find();
     listed = contents(found);
-    const most = isNarrow() ? PER_NARROW_PAGE : PER_PAGE;
-    pages = pagesFor(found.length, most);
+    const most = perPage();
+    filled = most;
+    pages = view === "words" && isPhone() ? placeWords() : pagesFor(found.length, most);
     sheet = Math.min(sheet, pages - 1); // the last card of the last page may be gone
     const list = found.slice(sheet * most, (sheet + 1) * most);
     for (const { node } of cards) { node.destroy({ children: true }); }
@@ -481,7 +500,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       const entry = { item, node, sprite, blank, glow, count, badge, hovered: false, scale: 0.8 - i * 0.02 };
       node.on("pointerover", () => { entry.hovered = true; if (!held) { read(item); } });
       node.on("pointerout", () => { entry.hovered = false; });
-      node.on("pointertap", () => { audio.play("cardFlip"); held = mode !== "deck" && !(held && selected?.key === item.key); read(item); });
+      node.on("pointertap", () => { audio.play("cardFlip"); held = mode !== "deck" && !(held && selected?.key === item.key); read(item); if (filtering) { filtering = false; layout(size.width, size.height, pixels); } });
       grid.addChild(node);
       return entry;
     });
@@ -497,7 +516,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     onlyChip.set(only, true, ONLY[view] ?? "");
     if (view === "words") { words[0].show(); } else { read(list.find(({ key }) => key === selected?.key) ?? list[Math.max(0, Math.min(before, list.length - 1))] ?? null); }
     refresh();
-    layout(size.width, size.height);
+    layout(size.width, size.height, pixels);
   }
 
   /** Everything that depends on what you own and what's in the deck. */
@@ -548,8 +567,8 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     const { card, copy } = selected ?? { card: null, copy: null };
     const owned = card ? profile.cards[card.id] ?? 0 : 0;
     const building = active && !!card && mode === "deck";
-    less.visible = more.visible = amount.visible = building && isNarrow();
-    stepper.visible = building && !isNarrow() && (owned > 0 || isLent(card));
+    less.visible = more.visible = amount.visible = building && isPhone();
+    stepper.visible = building && !isPhone() && (owned > 0 || isLent(card));
     buy.visible = active && !!copy && view === "shop";
     sell.visible = active && !!copy && view === "own";
     grade.visible = active && !!copy && mode === "grade";
@@ -600,68 +619,124 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   function read(item: Item | null) {
     if (selected?.key !== item?.key) { refusal.text = ""; sure = ""; }
     selected = item;
-    big.visible = facts.visible = meaning.visible = !!item && !(view === "words" && isNarrow());
+    big.visible = facts.visible = meaning.visible = !!item && !(isPhone() && (view === "words" || filtering));
     if (item) {
       const { card, copy } = item;
       big.show(card.id, copy);
       const rarity = card.rarity === "super" ? "Super rare" : card.rarity[0].toUpperCase() + card.rarity.slice(1);
       facts.text = `${rarity}, ${mode === "deck" || !copy ? CENTURIES.find((c) => c.id === card.century).name : copy.graded ? `Grade ${copy.grade}, ${gradeName(copy.grade)}` : "No grade yet"}`;
-      meaning.text = mode === "grade" && copy ? gradingHelp(item) : explainText(card);
+      about = mode === "grade" && copy ? gradingHelp(item) : explainText(card);
+      if (reader.visible) { placeReader(); }
     }
     refresh();
   }
 
-  const isNarrow = () => size.width / Math.min(1, size.height / 700) < 1000;
+  const shape = (): Shape => shapeOf(size.width, size.height, pixels);
+  const isPhone = () => shape() !== "wide";
 
+  /** What `big` and `side` tell about the selected card, in full. */
+  let about = "";
+  /** How many cards a page had room for when it was last filled. */
+  let filled = 0;
+  /** The size of the window that came while someone was writing. */
+  let waiting: { width: number; height: number } | null = null;
   /** Where things go inside of the page, as `layout` last worked it out. */
-  let area = 0, headingY = 0, sideHeight = 0, badgeScale = 1, bigScale = BIG;
+  let edge = 24, area = 0, headingY = 0, sideHeight = 0, badgeScale = 1, bigScale = BIG;
+  /** Where the text about the card goes: beside a small card and then below it, or all below each other. */
+  let factsAt = { x: 0, y: 0, below: 0 };
+
+  /**
+   * The measures of the phone layouts. They count in units of about 0.7 CSS pixels, so buttons of 50 are large enough
+   * for a finger. Held upright the card you're reading is at the bottom, sideways it's on the right.
+   */
+  function phonePlan() {
+    const flat = shape() === "flat";
+    const unit = flat ? Math.max(0.62, Math.min(1, (size.height * pixels) / 521)) : Math.max(0.64, Math.min(1, (size.width * pixels) / 500));
+    const width = (size.width * pixels) / unit - 8, height = (size.height * pixels) / unit - 8;
+    const bar = 50, detail = flat ? { width: 290, height: height - 86 } : { width: width - 28, height: 270 };
+    const across = flat && view !== "words" ? width - 42 - detail.width : width - 28;
+    const top = (flat || view === "words" ? 12 + bar : 12 + bar + 8 + bar) + 8;
+    let foot = height - 14 - bar - (flat || view === "words" ? 0 : detail.height + 10);
+    // as many rows as there's room for at a good size, and at least two
+    const room = foot - 14 - (top + 44), gap = 12, between = 22, tags = 30;
+    const rows = Math.max(room > 230 ? 2 : 1, Math.floor((room + between) / ((PHONE_CARD / CARD_WIDTH) * (CARD_HEIGHT + tags) + between)));
+    const tallest = (room - (rows - 1) * between) / (rows * CARD_HEIGHT + (rows - 1) * tags);
+    const columns = Math.max(3, Math.round((across + gap) / (Math.min(PHONE_CARD, tallest * CARD_WIDTH) + gap)));
+    if (!flat && view !== "words") {
+      // what the rows leave free goes to the card below
+      const scale = Math.min(0.5, tallest, (across - (columns - 1) * gap) / columns / CARD_WIDTH);
+      const free = room - rows * CARD_HEIGHT * scale - (rows - 1) * (tags * scale + between);
+      foot -= free;
+      detail.height += free;
+    }
+    return { flat, unit, width, height, bar, detail, across, top, foot, columns, rows, gap };
+  }
+  const perPage = () => {
+    if (!isPhone()) { return PER_PAGE; }
+    const { columns, rows } = phonePlan();
+    return columns * rows;
+  };
 
   /** Places everything whose size depends on its text. */
   function arrange() {
+    const phone = isPhone();
     big.scale.set(bigScale * (selected?.copy?.graded ? 0.92 : 1)); // its case takes some room
     const tallyWidth = tally.width + (coin.visible ? 30 : 0);
-    title.scale.set(1);
-    title.position.set(EDGE, headingY);
-    summary.position.set(EDGE + title.width + 14, headingY + 6);
-    // both get smaller together where there's no room for them
-    summary.scale.set(1);
-    const fits = Math.min(1, (area - tallyWidth - 38) / (title.width + summary.width));
-    title.scale.set(fits);
-    summary.scale.set(fits);
-    summary.x = EDGE + title.width + 14;
-    tally.position.set(EDGE + area, headingY + 3);
-    coin.position.set(EDGE + area - tally.width - 16, headingY + 15);
+    title.position.set(edge, headingY);
+    summary.y = headingY + 6;
+    // both get smaller together where there's no room for them, and on phones only the title stays
+    const fitHeading = () => {
+      title.scale.set(1);
+      summary.scale.set(1);
+      const fits = Math.min(1, (area - tallyWidth - 38) / (title.width + (summary.visible ? summary.width : 0)));
+      title.scale.set(fits);
+      summary.scale.set(fits);
+      return fits;
+    };
+    summary.visible = true;
+    if (fitHeading() < 0.85 && phone) { summary.visible = false; fitHeading(); }
+    summary.x = edge + title.width + 14;
+    tally.position.set(edge + area, headingY + 3);
+    coin.position.set(edge + area - tally.width - 16, headingY + 15);
 
-    // from the bottom up: the way out, the main button, and what else there is
+    // from the bottom up: the way out, the main button, and what else there is. Phones have a cross at the top instead
     const counter = mode !== "deck";
-    done.visible = !counter;
-    leave.visible = counter;
+    done.visible = !counter && !phone;
+    leave.visible = counter && !phone;
     done.y = sideHeight - 58;
     leave.y = sideHeight - 44;
-    let y = counter ? leave.y : done.y;
-    for (const button of [buy, sell, grade]) { button.y = leave.y - 72; }
-    if (buy.visible || sell.visible || grade.visible) { y = leave.y - 72; }
+    let y = phone ? sideHeight + 14 : counter ? leave.y : done.y;
+    for (const button of [buy, sell, grade]) { button.y = y - 72; }
+    if (buy.visible || sell.visible || grade.visible) { y -= 72; }
     sellSpares.y = y - 54;
     if (sellSpares.visible) { y -= 54; }
     auto.y = clear.y = y - 58;
     clear.x = SIDE - 96;
     if (auto.visible) { y -= 58; }
-    less.y = more.y = y - 54;
-    more.x = SIDE - 60;
-    amount.position.set(SIDE / 2, y - 32);
-    if (less.visible) { y -= 54; }
+    less.y = more.y = y - 64;
+    more.x = SIDE - 64;
+    amount.position.set(SIDE / 2, y - 37);
+    if (less.visible) { y -= 64; }
     status.position.set(SIDE / 2, y - 26);
     if (status.text) { y -= 44; }
     refusal.position.set(SIDE / 2, y - 8);
     if (refusal.text) { y -= refusal.height + 8; }
 
-    meaning.position.set(0, facts.y + facts.height + 6);
+    facts.position.set(factsAt.x, factsAt.y);
+    facts.style.wordWrapWidth = SIDE - factsAt.x;
+    meaning.position.set(0, Math.max(factsAt.below, facts.y + facts.height + 6));
     if (meaning.visible) {
       const room = y - 8 - meaning.y - (worth.visible ? 58 : 0);
-      for (let s = 1; s > 0.6; s -= 0.08) {
+      meaning.text = about;
+      for (let s = 1; s > (phone ? 0.85 : 0.6); s -= 0.07) {
         meaning.scale.set(s);
         meaning.style.wordWrapWidth = SIDE / s;
         if (meaning.height <= room) { break; }
+      }
+      // too small to read on a phone: the rest is a tap away
+      for (const lines = about.split("\n"); phone && meaning.height > room && lines.length > 0;) {
+        lines.pop();
+        meaning.text = [...lines, term("Tap the card to read it all")].join("\n");
       }
     }
     worth.y = meaning.y + meaning.height + 8;
@@ -679,148 +754,214 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     }
   }
 
-  function layout(w: number, h: number) {
-    const was = isNarrow();
-    size = { width: w, height: h };
-    if (!root.visible) { return; }
-    if (was !== isNarrow()) { return fill(); } // another number of cards per page
-    dim.clear().rect(0, 0, w, h).fill({ color: COLORS.space, alpha: 0.78 });
-    const fit = Math.min(1, h / 700);
-    const narrow = isNarrow();
-    const width = Math.min(w / fit - 24, 1300), height = Math.min(h / fit - 24, narrow ? 1660 : 860);
-    page.scale.set(fit);
-    page.position.set((w - width * fit) / 2, (h - height * fit) / 2);
-    frame(back.clear(), 0, 0, width, height, 24, { alpha: 0.98 });
-    area = narrow ? width - EDGE * 2 : width - SIDE - EDGE * 3;
-    const glossaryOpen = view === "words";
+  /** The buttons that turn pages, `width` wide in all at most. Returns how wide they are. */
+  function placePager(right: number, y: number, width: number, height: number): number {
+    const shown = shownMarks(), step = Math.min(height + (isPhone() ? 22 : 6), (width + 6) / (shown.length + 2)), mark = step - 6;
+    const total = step * (shown.length + 2) - 6;
+    pager.position.set(right - (isPhone() ? (width + total) / 2 : total), y);
+    previous.set(false, sheet > 0);
+    previous.place(0, 0, mark, height);
+    marks.forEach((chip, i) => {
+      chip.root.visible = i < shown.length;
+      if (!chip.root.visible) { return; }
+      chip.set(shown[i] === sheet, shown[i] !== null, shown[i] === null ? "…" : String(shown[i] + 1));
+      chip.place(step * (i + 1), 0, mark, height);
+    });
+    next.set(false, sheet < pages - 1);
+    next.place(step * (shown.length + 1), 0, mark, height);
+    return total;
+  }
 
-    // what to look at, and the search field
-    const tall = narrow ? 54 : 46, chipHeight = narrow ? 54 : 36;
-    const here = VIEWS[mode].map((id: View) => views.find((other) => other.id === id));
-    for (const { chip, id } of views) { chip.root.visible = here.some((other) => other.id === id); }
-    const viewsWidth = narrow ? area : Math.min(150 * here.length, area - 220);
-    placeRow(here.map(({ chip, id }) => ({ chip, share: 60 + VIEW_NAMES[id].length * 8 })), EDGE, 20, viewsWidth, tall);
-    let y = 20 + tall + (narrow ? 12 : 10);
-    onlyChip.root.visible = !glossaryOpen && ONLY[view] !== undefined;
-    const onlyWidth = narrow ? 200 : 118;
-    if (narrow) {
-      searchBox = { x: EDGE, y, width: area - (onlyChip.root.visible ? onlyWidth + 8 : 0), height: chipHeight };
-      onlyChip.place(EDGE + area - onlyWidth, y, onlyWidth, chipHeight);
-      if (!glossaryOpen) { y += chipHeight + 12; }
-    } else {
-      const wide = Math.min(280, area - viewsWidth - 24);
-      searchBox = { x: EDGE + area - wide, y: 20, width: wide, height: tall };
-      onlyChip.place(EDGE + area - onlyWidth, y, onlyWidth, chipHeight);
-    }
-
-    // planets
-    const choices = groups.filter(({ id }) => groupsHere().includes(id));
-    for (const { chip, id } of groups) { chip.root.visible = !glossaryOpen && groupsHere().includes(id); }
-    if (narrow) {
-      const half = Math.ceil(choices.length / 2), rows = choices.length > 4 ? [choices.slice(0, half), choices.slice(half)] : [choices];
-      for (const row of rows) {
-        if (!glossaryOpen) { placeRow(row, EDGE, y, area, chipHeight); y += chipHeight + 8; }
-      }
-    } else {
-      const natural = choices.reduce((sum, { share }) => sum + share + 8, -8);
-      placeRow(choices, EDGE, y, Math.min(natural, area - onlyWidth - 24), chipHeight);
-      if (!glossaryOpen) { y += chipHeight + 8; }
-    }
-    // the two halves of the glossary on phones
-    wordsChip.root.visible = momentsChip.root.visible = narrow && glossaryOpen;
-    wordsChip.set(!moments);
-    momentsChip.set(moments);
-    if (narrow && glossaryOpen) {
-      wordsChip.place(EDGE, y, area / 2 - 4, chipHeight);
-      momentsChip.place(EDGE + area / 2 + 4, y, area / 2 - 4, chipHeight);
-      y += chipHeight + 12;
-    }
-    headingY = y;
-    y += narrow ? 48 : 42;
-
-    // at the bottom the centuries on the left, and the pages on the right. On phones they're above each other
-    const footHeight = narrow ? 52 : 38;
-    const bottomPart = narrow ? Math.max(330, Math.min(480, height * 0.3)) + EDGE : 0;
-    const footBottom = height - EDGE - bottomPart;
-    const paged = pages > 1 && !glossaryOpen;
-    for (const { chip } of centuries) { chip.root.visible = !glossaryOpen; }
-    const foot = glossaryOpen ? 0 : footHeight + 14 + (narrow && paged ? footHeight + 10 : 0);
-    pager.visible = paged;
-    let centuriesWidth = narrow ? area : centuries.reduce((sum, { share }) => sum + share + 6, -6);
-    if (paged) {
-      const shown = shownMarks(), step = narrow ? 64 : 44, mark = step - 6;
-      const total = step * (shown.length + 2) - 6;
-      if (!narrow) { centuriesWidth = Math.min(centuriesWidth, area - total - 16); }
-      pager.position.set(narrow ? EDGE + (area - total) / 2 : EDGE + area - total, footBottom - footHeight - (narrow ? footHeight + 10 : 0));
-      previous.set(false, sheet > 0);
-      previous.place(0, 0, mark, footHeight);
-      marks.forEach((chip, i) => {
-        chip.root.visible = i < shown.length;
-        if (!chip.root.visible) { return; }
-        chip.set(shown[i] === sheet, shown[i] !== null, shown[i] === null ? "…" : String(shown[i] + 1));
-        chip.place(step * (i + 1), 0, mark, footHeight);
-      });
-      next.set(false, sheet < pages - 1);
-      next.place(step * (shown.length + 1), 0, mark, footHeight);
-    }
-    placeRow(centuries, EDGE, footBottom - footHeight, centuriesWidth, footHeight, 6);
-
-    // as large as the cards can be with all of them in view, and the same on every page
-    const bottom = footBottom - foot;
-    const gap = 20, room = bottom - y - 14;
+  /** Puts the cards between `top` and `bottom`, as large as `places` of them can be: the same on every page. */
+  function placeGrid(places: number, top: number, bottom: number, gap: number, most: number, readable: number, fixed?: number) {
     // between the rows there's the count of one card and the grade on top of the next
-    const between = 22, tags = 30;
-    const places = pages > 1 ? (narrow ? PER_NARROW_PAGE : PER_PAGE) : cards.length;
-    let columns = 1, scale = 0;
-    for (let n = 1; n <= places; n++) {
+    const between = 22, tags = 30, room = bottom - top;
+    let columns = fixed ?? 1, scale = 0;
+    for (let n = fixed ?? 1; n <= (fixed ?? places); n++) {
       const rows = Math.ceil(places / n);
-      const s = Math.min(0.62, (area - (n - 1) * gap) / n / CARD_WIDTH, (room - (rows - 1) * between) / (rows * CARD_HEIGHT + (rows - 1) * tags));
+      const s = Math.min(most, (area - (n - 1) * gap) / n / CARD_WIDTH, (room - (rows - 1) * between) / (rows * CARD_HEIGHT + (rows - 1) * tags));
       if (s > scale + 0.001) { scale = s; columns = n; }
     }
     const stepX = CARD_WIDTH * scale + gap, stepY = (CARD_HEIGHT + tags) * scale + between;
     grid.scale.set(scale || 1);
     // at least readable, however small the cards are
-    badgeScale = Math.max(1, (narrow ? 0.56 : 0.42) / (scale || 1));
-    grid.position.set(EDGE + (area - columns * stepX + gap) / 2 + (CARD_WIDTH * scale) / 2, y + (CARD_HEIGHT * scale) / 2);
+    badgeScale = Math.max(1, readable / (scale || 1));
+    grid.position.set(edge + (area - columns * stepX + gap) / 2 + (CARD_WIDTH * scale) / 2, top + (CARD_HEIGHT * scale) / 2);
     cards.forEach(({ node }, i) => node.position.set(((i % columns) * stepX) / scale, (Math.floor(i / columns) * stepY) / scale));
-    empty.position.set(EDGE + area / 2, y + room / 2 - 30);
-    everything.position.set(EDGE + area / 2 - 100, y + room / 2 + 4);
+    empty.scale.set(1);
+    empty.scale.set(Math.min(1, area / empty.width));
+    empty.position.set(edge + area / 2, top + room / 2 - 30);
+    everything.position.set(edge + area / 2 - 100, top + room / 2 + 4);
+  }
+
+  /** On phones the glossary keeps its size and has pages like the cards. Returns how many. */
+  function placeWords(): number {
+    const { flat, width, top, foot } = phonePlan();
+    const across = flat ? 2 : 1, columnWidth = (width - 28 - (across - 1) * 14) / across, high = foot - 12 - (top + 40);
+    let column = 0, y = 0;
+    for (const word of words) {
+      const height = word.place(0, 0, columnWidth);
+      if (y > 0 && y + height > high) { column++; y = 0; }
+      word.row.position.set((column % across) * (columnWidth + 14), y);
+      word.row.visible = Math.floor(column / across) === sheet;
+      y += height + 6;
+    }
+    glossary.scale.set(1);
+    glossary.position.set(14, top + 40);
+    return Math.floor(column / across) + 1;
+  }
+
+  function placeReader() {
+    const { flat, width, height } = phonePlan();
+    readerBack.clear().rect(0, 0, width, height).fill(COLORS.panel);
+    const { card, copy } = selected;
+    readerCard.show(card.id, copy);
+    const scale = Math.min(1.1, flat ? (height - 90) / CARD_HEIGHT : (height * 0.52) / CARD_HEIGHT, (width * (flat ? 0.42 : 0.86)) / CARD_WIDTH);
+    readerCard.scale.set(scale * (copy?.graded ? 0.92 : 1));
+    readerCard.position.set(flat ? 30 + (CARD_WIDTH * scale) / 2 : width / 2, 34 + (CARD_HEIGHT * scale) / 2);
+    const x = flat ? 60 + CARD_WIDTH * scale : 26, y = flat ? 34 : 60 + CARD_HEIGHT * scale;
+    readerText.text = explainText(card);
+    readerText.position.set(x, y);
+    for (let s = 1; s > 0.6; s -= 0.07) {
+      readerText.scale.set(s);
+      readerText.style.wordWrapWidth = (width - x - 26) / s;
+      if (readerText.height <= height - y - 44) { break; }
+    }
+    readerHint.position.set(width / 2, height - 22);
+  }
+
+  function layout(w: number, h: number, scale: number) {
+    const turned = shapeOf(w, h, scale) !== shape();
+    // a phone's keyboard takes half of the window: stay as it was until it's gone
+    if (root.visible && field.writes() && isPhone() && Math.abs(w * scale - size.width * pixels) < 2) { waiting = { width: w, height: h }; pixels = scale; return; }
+    waiting = null;
+    size = { width: w, height: h };
+    pixels = scale;
+    if (!root.visible) { return; }
+    if (turned) { filtering = reader.visible = false; }
+    if (turned || filled !== perPage()) { return fill(); } // another number of cards per page
+    dim.clear().rect(0, 0, w, h).fill({ color: COLORS.space, alpha: 0.78 });
+    const phone = isPhone(), glossaryOpen = view === "words";
+    const here = VIEWS[mode].map((id: View) => views.find((other) => other.id === id));
+    for (const { chip, id } of views) { chip.root.visible = here.some((other) => other.id === id); }
+    const sheetOpen = !glossaryOpen && (!phone || filtering);
+    for (const { chip, id } of groups) { chip.root.visible = sheetOpen && groupsHere().includes(id); }
+    for (const { chip } of centuries) { chip.root.visible = sheetOpen; }
+    onlyChip.root.visible = sheetOpen && ONLY[view] !== undefined;
+    filterChip.root.visible = phone && !glossaryOpen;
+    closeChip.root.visible = phone;
+    pager.visible = pages > 1 && (!glossaryOpen || phone);
+    side.visible = !phone || !(glossaryOpen || filtering);
+    big.visible = !!selected && side.visible;
+    if (phone) { layoutPhone(here); } else { layoutWide(w, h, here); }
+    arrange();
+    if (reader.visible) { placeReader(); }
+  }
+
+  const viewShare = (id: View) => 60 + VIEW_NAMES[id].length * 8;
+
+  function layoutWide(w: number, h: number, here: typeof views) {
+    const fit = Math.min(1, h / 700);
+    const width = Math.min(w / fit - 24, 1300), height = Math.min(h / fit - 24, 860);
+    page.scale.set(fit);
+    page.position.set((w - width * fit) / 2, (h - height * fit) / 2);
+    frame(back.clear(), 0, 0, width, height, 24, { alpha: 0.98 });
+    edge = 24;
+    area = width - SIDE - edge * 3;
+    const glossaryOpen = view === "words";
+
+    // what to look at, and the search field
+    const viewsWidth = Math.min(150 * here.length, area - 220), fieldWidth = Math.min(280, area - viewsWidth - 24);
+    placeRow(here.map(({ chip, id }) => ({ chip, share: viewShare(id) })), edge, 20, viewsWidth, 46);
+    searchBox = { x: edge + area - fieldWidth, y: 20, width: fieldWidth, height: 46 };
+
+    // planets
+    const choices = groups.filter(({ id }) => groupsHere().includes(id)), natural = choices.reduce((sum, { share }) => sum + share + 8, -8);
+    placeRow(choices, edge, 76, Math.min(natural, area - 142), 36);
+    onlyChip.place(edge + area - 118, 76, 118, 36);
+    headingY = glossaryOpen ? 76 : 120;
+    const top = headingY + 42;
+
+    // at the bottom the centuries on the left, and the pages on the right
+    const foot = height - edge - 38;
+    const pagerWidth = pager.visible ? placePager(edge + area, foot, area, 38) + 16 : 0;
+    placeRow(centuries, edge, foot, Math.min(centuries.reduce((sum, { share }) => sum + share + 6, -6), area - pagerWidth), 38, 6);
+    placeGrid(pages > 1 ? PER_PAGE : cards.length, top, foot - 28, 20, 0.62, 0.42);
 
     if (glossaryOpen) {
-      // two columns where they fit, and smaller on phones, which show no card here
-      const high = height - EDGE - (narrow ? 58 * 1.4 + 24 : 0) - y;
+      // two columns where they fit
       const split = area > 720;
-      const shown = words.filter(({ row, keyword }) => (row.visible = !narrow || keyword !== moments));
-      for (let s = narrow ? 1.3 : 1; s > 0.5; s -= 0.05) {
+      for (let s = 1; s > 0.5; s -= 0.05) {
         const columnWidth = split ? (area / s - 16) / 2 : area / s;
         const ends = [0, 0];
-        for (const word of shown) {
+        for (const word of words) {
           const column = split && !word.keyword ? 1 : 0;
+          word.row.visible = true;
           ends[column] += word.place(column * (columnWidth + 16), ends[column], columnWidth) + 6;
         }
         glossary.scale.set(s);
-        glossary.position.set(EDGE, y);
-        if (Math.max(...ends) * s <= high) { break; }
+        glossary.position.set(edge, top);
+        if (Math.max(...ends) * s <= height - edge - top) { break; }
       }
     }
 
-    // the large card, and what's about it
-    const partHeight = bottomPart - EDGE;
-    bigScale = narrow ? Math.min(NARROW_BIG, partHeight / CARD_HEIGHT) : BIG;
-    const top = narrow ? height - EDGE - partHeight : 20;
-    big.position.set(narrow ? EDGE + (CARD_WIDTH * bigScale) / 2 : width - EDGE - SIDE / 2, top + (CARD_HEIGHT * bigScale) / 2);
-    const sideScale = narrow ? Math.min(1.4, (area - CARD_WIDTH * bigScale - EDGE) / SIDE) : 1;
-    const sideTop = narrow ? top : top + CARD_HEIGHT * BIG + 12;
-    side.scale.set(sideScale);
-    side.position.set(width - EDGE - SIDE * sideScale, sideTop);
-    sideHeight = (height - EDGE - sideTop) / sideScale;
-    arrange();
+    // the large card, and what's about it below
+    bigScale = BIG;
+    big.position.set(width - edge - SIDE / 2, 20 + (CARD_HEIGHT * BIG) / 2);
+    factsAt = { x: 0, y: 0, below: 0 };
+    side.scale.set(1);
+    side.position.set(width - edge - SIDE, 32 + CARD_HEIGHT * BIG);
+    sideHeight = height - edge - side.y;
+  }
+
+  function layoutPhone(here: typeof views) {
+    const { flat, unit, width, height, bar, detail, across, top, foot, columns, rows, gap } = phonePlan();
+    page.scale.set(unit / pixels);
+    page.position.set((4 / pixels) * unit, (4 / pixels) * unit);
+    frame(back.clear(), 0, 0, width, height, 18, { alpha: 0.99 });
+    edge = 14;
+    area = across;
+    const right = width - edge;
+
+    // one line sideways, two upright: what to look at with the way out, and the search field with the filters
+    closeChip.place(right - bar, 12, bar, bar);
+    const viewsWidth = flat ? Math.min(410, (width - 100) * 0.5) : right - bar - 8 - edge;
+    placeRow(here.map(({ chip, id }) => ({ chip, share: 24 + VIEW_NAMES[id].length * 8 })), edge, 12, viewsWidth, bar, 8, true);
+    const line = flat ? 12 : 12 + bar + 8, end = flat ? right - bar - 8 : right, start = flat ? edge + viewsWidth + 8 : edge;
+    filterChip.place(end - 100, line, 100, bar);
+    filterChip.set(filtering || group !== null || century !== null || only);
+    searchBox = { x: start, y: line, width: end - 108 - start, height: bar };
+    headingY = top + 2;
+
+    if (pager.visible) { placePager(edge + area, foot, area, bar); }
+    placeGrid(pages > 1 ? columns * rows : cards.length, top + 44, foot - 14, gap, 0.5, 0.46, pages > 1 ? columns : undefined);
+    if (view === "words") { placeWords(); return; }
+
+    // the card you're reading, or the filters in its place
+    const x = right - detail.width, y = height - 12 - detail.height;
+    if (filtering) {
+      const choices = groups.filter(({ id }) => groupsHere().includes(id)), perRow = flat ? 2 : 4, inRow = 4;
+      const lines = [];
+      for (let i = 0; i < choices.length; i += perRow) { lines.push(choices.slice(i, i + perRow)); }
+      for (let i = 0; i < centuries.length; i += inRow) { lines.push(centuries.slice(i, i + inRow)); }
+      if (onlyChip.root.visible) { lines.push([{ chip: onlyChip, share: 1 }]); }
+      const each = Math.min(bar, (detail.height - (lines.length - 1) * 8) / lines.length);
+      lines.forEach((row, i) => placeRow(row, x, y + i * (each + 8), detail.width, each));
+    }
+    bigScale = flat ? 0.44 : Math.min((area * 0.36) / CARD_WIDTH, (detail.height - 12) / CARD_HEIGHT);
+    const wide = CARD_WIDTH * bigScale, high = CARD_HEIGHT * bigScale;
+    big.position.set(x + wide / 2 + 4, y + high / 2 + 8);
+    const beside = flat ? 0 : wide + 18, zoom = Math.min(1.4, (detail.width - beside) / SIDE);
+    side.scale.set(zoom);
+    side.position.set(x + beside, y);
+    factsAt = flat ? { x: (wide + 18) / zoom, y: 8, below: (high + 20) / zoom } : { x: 0, y: 0, below: 0 };
+    sideHeight = detail.height / zoom;
   }
 
   /** Where the search field goes in the page. */
   let searchBox = { x: 0, y: 0, width: 0, height: 0 };
   function placeField(covered: boolean) {
-    field.show(root.visible && !covered && view !== "words");
+    field.show(root.visible && !covered && view !== "words" && !reader.visible);
     if (!root.visible) { return; }
     const { x, y } = page.toGlobal(searchBox), far = page.toGlobal({ x: searchBox.x + searchBox.width, y: searchBox.y + searchBox.height });
     field.place(x, y, far.x - x, far.y - y);
@@ -828,6 +969,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
 
   function hide() {
     if (!root.visible) { return; }
+    reader.visible = false;
     root.visible = false;
     field.leave();
     field.show(false);
@@ -860,7 +1002,6 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       done.set(left === null ? "Done" : "Back to the table");
       status.text = "";
       selected = null;
-      moments = false;
       unfilter();
       open(first);
     },
