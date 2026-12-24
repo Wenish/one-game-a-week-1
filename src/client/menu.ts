@@ -7,7 +7,9 @@ import { PALETTE, mixColor } from "./style.js";
 import { COLORS, label } from "./theme.js";
 import { Button, panel, soundButton, tile as surface, type Tooltip } from "./widgets.js";
 
-const TILE = { width: 172, height: 188, gap: 16 };
+const TILE = { width: 172, height: 208, gap: 16 };
+/** How tall the cashier's panel is. */
+const COUNTER = 382;
 
 const shades = new Map<number, FillGradient>();
 /** A ball lit from the top left, that falls into plum on the other side. */
@@ -43,8 +45,8 @@ export interface MenuActions {
   drop(): void;
   /** Opens the deck browser. */
   browse(): void;
-  /** Opens the cashier's single cards. */
-  trade(): void;
+  /** Opens the cashier's single cards: those for sale, or your own to sell. */
+  trade(view: "shop" | "own"): void;
   /** Takes the free starter deck. */
   starter(planets: PlanetId[]): void;
   /** Buys a booster, or opens a free one. */
@@ -104,12 +106,16 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   const heading = label("", 19, { fill: COLORS.muted });
   heading.anchor.set(0.5);
   heading.position.set(width / 2, 30);
-  picker.addChild(panel(width, 366), heading);
+  picker.addChild(panel(width, COUNTER), heading);
   const order = new Button("Order", 300, 68, "primary", take);
-  order.position.set(width / 2 - 150, 268);
+  order.position.set(width / 2 - 150, 290);
 
-  const browse = new Button("", 180, 46, "quiet", () => { if (profile.starter) { actions.trade(); } else { actions.browse(); } });
-  browse.position.set(width / 2 + 174, 279);
+  const browse = new Button("", 194, 50, "quiet", () => { if (profile.starter) { actions.trade("shop"); } else { actions.browse(); } });
+  browse.position.set(width - 24 - 194, 299);
+  tooltip.attach(browse, () => (profile.starter ? { title: "Buy single cards", text: "Exactly the card you're after, if another player sold it here." } : null));
+  const sell = new Button("Sell my cards", 194, 50, "quiet", () => actions.trade("own"));
+  sell.position.set(24, 299);
+  tooltip.attach(sell, () => ({ title: "Sell my cards", text: "Coins for cards you don't need. What's in your deck stays yours." }));
   const close = new Button("Close", 100, 38, "quiet", () => show(floor));
   close.position.set(width - 112, 9);
   close.hitArea = new Rectangle(-12, -26, 124, 70); // easier to hit on a phone, where it's small
@@ -121,8 +127,9 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     const art = new Graphics();
     const name = label(id === "energy" ? "Energy" : PLANETS[id].name, 22, { fontWeight: "800" });
     const keyword = label("", 16, { fill: COLORS.muted });
-    for (const text of [name, keyword]) { text.anchor.set(0.5); }
-    tile.addChild(back, art, name, keyword);
+    const price = label("", 18, { fontWeight: "900" });
+    for (const text of [name, keyword, price]) { text.anchor.set(0.5); }
+    tile.addChild(back, art, name, keyword, price);
     tooltip.attach(tile, () => {
       if (id === "energy") { return { title: "Energy booster", text: `3 energy cards of any planet for ${ENERGY_BOOSTER_PRICE} coins: 2 commons and 1 uncommon. With luck a common is an uncommon, a rare or even a super rare instead, and the uncommon a rare. They can be graded at the counter on the left too.` }; }
       if (profile.starter) { return { title: `${PLANETS[id].name} booster`, text: "5 cards: 3 commons, 1 uncommon and 1 rare. With luck the rare is a super rare. Cards you have fewer than 2 of come up more often, and you can sell your spares here. Look at their condition: clean ones are worth a grade at the counter on the left." }; }
@@ -136,32 +143,43 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       redraw();
     });
     picker.addChild(tile);
-    return { id, tile, back, art, name, keyword };
+    return { id, tile, back, art, name, keyword, price };
   });
   function take() {
     if (!order.enabled) { return; }
     if (profile.starter) { actions.booster(chosen); } else { actions.starter(picked); }
   }
-  picker.addChild(order, browse, close);
+  picker.addChild(order, browse, sell, close);
 
   function redraw() {
     const shop = profile.starter;
     const count = shop ? tiles.length : PLANET_IDS.length, tileWidth = (width - 48 - TILE.gap * (count - 1)) / count;
-    tiles.forEach(({ id, tile, back, art, name, keyword }, i) => {
+    tiles.forEach(({ id, tile, back, art, name, keyword, price }, i) => {
       tile.visible = i < count;
       const on = shop ? chosen === id : id !== "energy" && picked.includes(id);
       const color = id === "energy" ? COLORS.lamp : PLANETS[id].color;
       tile.position.set(24 + i * (tileWidth + TILE.gap), 56);
-      name.position.set(tileWidth / 2, 134);
-      keyword.position.set(tileWidth / 2, 161);
+      name.position.set(tileWidth / 2, shop ? 134 : 146);
+      keyword.position.set(tileWidth / 2, shop ? 158 : 173);
+      price.position.set(tileWidth / 2 + 11, 185);
+      price.visible = shop;
       art.clear();
-      art.position.set(tileWidth / 2, 66);
-      if (shop) { drawPack(art, id, 0.32); } else if (id !== "energy") { drawPlanet(art, id, 0, 0, 42); }
+      art.position.set(tileWidth / 2, shop ? 64 : 74);
+      if (shop) {
+        const free = isFree(id, profile), short = !canOpen(id);
+        price.text = free ? "Free" : String(boosterPrice(id));
+        price.style.fill = free ? COLORS.teal : short ? COLORS.muted : COLORS.lamp;
+        drawPack(art, id, 0.3);
+        // a coin before the price
+        const x = 11 - price.width / 2 - 14, y = 185 - 64;
+        if (free) { price.x = tileWidth / 2; } else { art.circle(x, y + 1, 9).fill(COLORS.lampDeep).circle(x, y, 8).fill(short ? COLORS.muted : COLORS.lamp).star(x, y, 5, 4.5, 2.2).fill(COLORS.lampDeep); }
+      } else if (id !== "energy") { drawPlanet(art, id, 0, 0, 42); }
       const cards = Object.values(CARDS).filter((card) => (id === "energy" ? isEnergy(card) : card.planet === id));
       keyword.text = shop || id === "energy" ? `${cards.filter((card) => profile.cards[card.id]).length} of ${cards.length} found` : keywordName(PLANETS[id].ability, PLANETS[id].value);
       surface(back.clear(), 0, 0, tileWidth, TILE.height, 16, on ? color : null);
     });
-    browse.set(shop ? "Buy & sell cards" : "Browse cards");
+    browse.set(shop ? "Buy single cards" : "Browse cards");
+    sell.visible = shop;
     heading.text = shop && chosen === "energy" ? "Energy booster: 2 commons and 1 uncommon, or better" : shop ? "Boosters: 3 commons, 1 uncommon and 1 rare" : "Welcome! Pick two planets for your free starter deck";
     if (shop && chosen) {
       const price = boosterPrice(chosen), short = price - profile.coins;
@@ -262,7 +280,7 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       hint.position.set(w / 2, roomy() ? h - 112 : h - 172);
       const fit = Math.min(1, (w - 24) / width);
       picker.scale.set(fit);
-      picker.position.set((w - width * fit) / 2, h - 366 * fit - 24);
+      picker.position.set((w - width * fit) / 2, h - COUNTER * fit - 24);
       waiting.position.set((w - 460) / 2, h - 234);
     },
   };

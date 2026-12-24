@@ -25,13 +25,15 @@ export function createGrading(art: CardArt) {
   title.anchor.set(0.5);
   const detail = label("", 19, { align: "center", lineHeight: 26 });
   detail.anchor.set(0.5, 0);
+  const skip = label("Click to see the grade right away", 16, { fill: COLORS.muted });
+  skip.anchor.set(0.5);
   const rays = new Graphics();
   const view = art.view();
   const beam = new Graphics();
   const lamps = new Graphics();
   const sparks = new Graphics({ eventMode: "none" });
   const done = new Button("Done", 220, 58, "primary", hide);
-  root.addChild(dim, title, rays, view, beam, lamps, detail, sparks, done);
+  root.addChild(dim, title, rays, view, beam, lamps, detail, skip, sparks, done);
 
   let result: Graded = null;
   let time = 0, lit = 0, settled = true, flash = 0;
@@ -63,6 +65,7 @@ export function createGrading(art: CardArt) {
     title.style.fill = gradeColor(grade);
     detail.text = `${grade > from ? `Better than it looked: up from ${from}!` : "Just what it looked like."} It keeps this grade forever\nThe cashier pays ${sellPrice(card, copy)} coins for it`;
     done.visible = true;
+    skip.visible = false;
     flash = 1;
     burst(view.x, view.y, gradeColor(grade), grade === TOP_GRADE ? 200 : grade >= PRIZED ? 90 : 24, grade === TOP_GRADE ? 900 : 460);
   }
@@ -80,6 +83,7 @@ export function createGrading(art: CardArt) {
     view.position.set(width / 2, 108 + (CARD_HEIGHT / 2) * scale);
     detail.position.set(width / 2, lampAt(0).y + 34);
     done.position.set(width / 2 - 110, height - 78);
+    skip.position.set(width / 2, height - 49);
   }
 
   return {
@@ -95,6 +99,7 @@ export function createGrading(art: CardArt) {
       title.style.fill = COLORS.text;
       detail.text = "";
       done.visible = false;
+      skip.visible = true;
       root.visible = true;
       audio.play("gradeScan", { delay: 0.2 });
       layout(size.width, size.height);
