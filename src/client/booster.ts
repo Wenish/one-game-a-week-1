@@ -6,6 +6,7 @@ import { drawPlanet } from "./menu.js";
 import { audio } from "./sound.js";
 import { PALETTE, mixColor } from "./style.js";
 import { COLORS, label } from "./theme.js";
+import { shapeOf, touchZoom } from "./screen.js";
 import { Button } from "./widgets.js";
 
 const PACK = { width: 250, height: 350 };
@@ -93,7 +94,7 @@ export function createBooster(art: CardArt, actions: { again(kind: BoosterKind):
   let time = 0;
   /** Counts down from 1 as the wrapper bursts. */
   let tear = 0;
-  let size = { width: 1280, height: 720 };
+  let size = { width: 1280, height: 720 }, pixels = 1;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function burst(x: number, y: number, color: number, count: number, force: number) {
@@ -130,12 +131,15 @@ export function createBooster(art: CardArt, actions: { again(kind: BoosterKind):
     again.visible = all && more;
     done.visible = all;
     done.set("Done", true, more ? "quiet" : "primary");
+    layout(size.width, size.height);
   }
   function hide() { root.visible = false; }
+  function fitTitle() { title.scale.set(1); title.scale.set(Math.min(1, (size.width - 32) / title.width)); }
   pack.on("pointertap", open);
 
-  function layout(width: number, height: number) {
+  function layout(width: number, height: number, scale = pixels) {
     size = { width, height };
+    pixels = scale;
     if (!root.visible) { return; }
     dim.clear().rect(0, 0, width, height).fill({ color: COLORS.space, alpha: 0.86 });
     title.position.set(width / 2, Math.max(36, height * 0.09));
@@ -144,18 +148,23 @@ export function createBooster(art: CardArt, actions: { again(kind: BoosterKind):
     const top = Math.ceil(slots.length / 2);
     const rows = width > height ? [slots.length] : [top, slots.length - top];
     const room = height * 0.7 - 20;
-    const scale = Math.min(0.72, (width - 40) / rows[0] / (CARD_WIDTH + 26), room / rows.length / (CARD_HEIGHT + 60));
+    const fit = Math.min(0.72, (width - 40) / rows[0] / (CARD_WIDTH + 26), room / rows.length / (CARD_HEIGHT + 60));
     let i = 0;
     rows.forEach((count, row) => {
       for (let n = 0; n < count; n++, i++) {
         const slot = slots[i];
         if (!slot) { continue; }
-        slot.root.scale.set(scale);
-        slot.root.position.set(width / 2 + (n - (count - 1) / 2) * (CARD_WIDTH + 26) * scale, height * 0.46 + (row - (rows.length - 1) / 2) * (CARD_HEIGHT + 60) * scale);
+        slot.root.scale.set(fit);
+        slot.root.position.set(width / 2 + (n - (count - 1) / 2) * (CARD_WIDTH + 26) * fit, height * 0.46 + (row - (rows.length - 1) / 2) * (CARD_HEIGHT + 60) * fit);
       }
     });
-    again.position.set(width / 2 - 130, height - 128);
-    done.position.set(width / 2 - 90, height - 60);
+    const zoom = touchZoom(width, height, scale);
+    for (const button of [again, done]) { button.scale.set(zoom); }
+    // beside each other where there's no height for both
+    const beside = shapeOf(width, height, scale) === "flat" && again.visible;
+    again.position.set(width / 2 - (beside ? 226 : 130) * zoom, height - (beside ? 72 : 128) * zoom);
+    done.position.set(width / 2 + (beside ? 46 : -90) * zoom, height - (beside ? 66 : 60) * zoom);
+    fitTitle();
   }
 
   return {

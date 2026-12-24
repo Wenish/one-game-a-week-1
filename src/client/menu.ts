@@ -2,9 +2,10 @@ import { Container, FillGradient, Graphics, Rectangle } from "pixi.js";
 import { CARDS, PLANETS, PLANET_IDS, keywordName, keywordTerm, type PlanetId } from "../shared/cards.js";
 import { BOOSTER_PRICE, COINS, ENERGY_BOOSTER_PRICE, STAMPS, boosterPrice, freshProfile, isEnergy, isFree, planetsOf, type BoosterKind, type OwnProfile } from "../shared/collection.js";
 import { drawPack } from "./booster.js";
+import { shapeOf, touchZoom } from "./screen.js";
 import { audio } from "./sound.js";
 import { PALETTE, mixColor } from "./style.js";
-import { COLORS, label } from "./theme.js";
+import { COLORS, frame, label } from "./theme.js";
 import { Button, panel, soundButton, tile as surface, type Tooltip } from "./widgets.js";
 
 const TILE = { width: 172, height: 208, gap: 16 };
@@ -102,22 +103,20 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   let chosen: BoosterKind | null = null;
   const canOpen = (kind: BoosterKind) => profile.starter && (isFree(kind, profile) || profile.coins >= boosterPrice(kind));
   const picker = new Container({ visible: false });
-  const width = TILE.width * 4 + TILE.gap * 3 + 48;
+  /** On a phone held upright the boosters are in two rows, and the buttons below each other. */
+  let stacked = false;
+  let width = 0, tall = 0;
+  const counter = new Graphics();
   const heading = label("", 19, { fill: COLORS.muted });
   heading.anchor.set(0.5);
-  heading.position.set(width / 2, 30);
-  picker.addChild(panel(width, COUNTER), heading);
+  picker.addChild(counter, heading);
   const order = new Button("Order", 300, 68, "primary", take);
-  order.position.set(width / 2 - 150, 290);
 
   const browse = new Button("", 194, 50, "quiet", () => { if (profile.starter) { actions.trade("shop"); } else { actions.browse(); } });
-  browse.position.set(width - 24 - 194, 299);
   tooltip.attach(browse, () => (profile.starter ? { title: "Buy single cards", text: "Exactly the card you're after, if another player sold it here." } : null));
   const sell = new Button("Sell my cards", 194, 50, "quiet", () => actions.trade("own"));
-  sell.position.set(24, 299);
   tooltip.attach(sell, () => ({ title: "Sell my cards", text: "Coins for cards you don't need. What's in your deck stays yours." }));
   const close = new Button("Close", 100, 38, "quiet", () => show(floor));
-  close.position.set(width - 112, 9);
   close.hitArea = new Rectangle(-12, -26, 124, 70); // easier to hit on a phone, where it's small
 
   // the energy booster is only there once you have your starter deck, and the others make room for it
@@ -153,12 +152,17 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
 
   function redraw() {
     const shop = profile.starter;
-    const count = shop ? tiles.length : PLANET_IDS.length, tileWidth = (width - 48 - TILE.gap * (count - 1)) / count;
+    const count = shop ? tiles.length : PLANET_IDS.length;
+    width = stacked ? 476 : TILE.width * 4 + TILE.gap * 3 + 48;
+    const edge = stacked ? 16 : 24, gap = stacked ? 10 : TILE.gap, across = stacked ? (shop ? 3 : 2) : count;
+    const tileWidth = (width - edge * 2 - gap * (across - 1)) / across;
+    const below = 56 + Math.ceil(count / across) * (TILE.height + gap) - gap;
     tiles.forEach(({ id, tile, back, art, name, keyword, price }, i) => {
       tile.visible = i < count;
       const on = shop ? chosen === id : id !== "energy" && picked.includes(id);
       const color = id === "energy" ? COLORS.lamp : PLANETS[id].color;
-      tile.position.set(24 + i * (tileWidth + TILE.gap), 56);
+      const row = Math.floor(i / across), inRow = Math.min(across, count - row * across);
+      tile.position.set((width - inRow * (tileWidth + gap) + gap) / 2 + (i % across) * (tileWidth + gap), 56 + row * (TILE.height + gap));
       name.position.set(tileWidth / 2, shop ? 134 : 146);
       keyword.position.set(tileWidth / 2, shop ? 158 : 173);
       price.position.set(tileWidth / 2 + 11, 185);
@@ -180,7 +184,19 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     });
     browse.set(shop ? "Buy single cards" : "Browse cards");
     sell.visible = shop;
+    const half = (width - edge * 2 - gap) / 2;
+    order.resize(stacked ? width - edge * 2 : 300);
+    order.position.set(stacked ? edge : width / 2 - 150, below + (stacked ? 14 : 26));
+    for (const button of [browse, sell]) { button.resize(stacked ? (shop ? half : width - edge * 2) : 194); }
+    sell.position.set(edge, below + (stacked ? 96 : 35));
+    browse.position.set(stacked ? (shop ? edge + half + gap : edge) : width - 24 - 194, sell.y);
+    close.position.set(width - (stacked ? 108 : 112), 9);
+    tall = stacked ? below + 96 + 50 + 16 : COUNTER;
+    frame(counter.clear(), 0, 0, width, tall, 24, { alpha: 0.92 });
     heading.text = shop && chosen === "energy" ? "Energy booster: 2 commons and 1 uncommon, or better" : shop ? "Boosters: 3 commons, 1 uncommon and 1 rare" : "Welcome! Pick two planets for your free starter deck";
+    heading.scale.set(1);
+    heading.scale.set(Math.min(1, (width - (stacked ? 140 : 240)) / heading.width));
+    heading.position.set(stacked ? edge + heading.width / 2 : width / 2, 30);
     if (shop && chosen) {
       const price = boosterPrice(chosen), short = price - profile.coins;
       order.set(isFree(chosen, profile) ? `Open for free${profile.packs > 1 ? ` (${profile.packs})` : ""}` : short > 0 ? `${short} coins short` : `Buy for ${price} coins`, canOpen(chosen));
@@ -210,7 +226,8 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
   cancel.position.set(155, 134);
   waiting.addChild(panel(460, 210), status, detail, cancel);
   root.addChild(floor, picker, waiting, wallet, account, sound);
-  let size = { width: 1280, height: 720 };
+  /** Without the zoom on phones, that `floor` and the rest of what's touched have. */
+  let size = { width: 1280, height: 720 }, zoom = 1;
   const roomy = () => size.width > 860;
 
   function show(screen: Container) {
@@ -237,8 +254,8 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     ordering: () => root.visible && picker.visible,
     /** How far from the bottom the chat goes, if it reaches this far from the left: beside what's in the middle, or above it. */
     chatBottom(right: number) {
-      const [half, top] = picker.visible ? [picker.width / 2, picker.height + 36] : waiting.visible ? [230, 246] : [260, drop.visible ? 256 : 200];
-      return right + 12 > size.width / 2 - half ? top : 24;
+      const [half, top] = picker.visible ? [picker.width / 2, picker.height + 36] : waiting.visible ? [230 * zoom, 246 * zoom] : [260 * zoom, (drop.visible ? 256 : 200) * zoom];
+      return right + 12 > (size.width * zoom) / 2 - half ? top : 24;
     },
     showFloor: () => show(floor),
     showPicker: () => show(picker),
@@ -269,19 +286,28 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
       drop.set(cup.keys ? "Drop (Q)" : "Drop");
       drop.position.set(sip.visible ? left + 154 : left, y);
     },
-    layout(w: number, h: number) {
+    layout(fullWidth: number, fullHeight: number, scale: number) {
+      const shape = shapeOf(fullWidth, fullHeight, scale);
+      // sideways, only as large as everything still has its place at the sides
+      zoom = Math.min(touchZoom(fullWidth, fullHeight, scale), shape === "flat" ? Math.max(1, fullWidth / 870) : (fullWidth - 16) / 476);
+      if (shape === "wide") { zoom = 1; }
+      const w = fullWidth / zoom, h = fullHeight / zoom;
       size = { width: w, height: h };
-      title.position.set(roomy() ? 24 + title.width / 2 : w / 2, 44);
-      wallet.position.set(roomy() ? w - 276 : w / 2 - 208, roomy() ? 20 : 84);
-      account.position.set(roomy() ? w - 438 : w / 2 + 54, roomy() ? 21 : 85);
-      sound.position.set(roomy() ? w - 494 : w / 2 + 214, account.y);
+      const place = (each: Container, x: number, y: number) => { each.scale.set(zoom); each.position.set(x * zoom, y * zoom); };
+      title.position.set(roomy() ? 24 + title.width / 2 : fullWidth / 2, 44);
+      place(wallet, roomy() ? w - 276 : w / 2 - 232, roomy() ? 20 : 84 / zoom);
+      place(account, roomy() ? w - 438 : w / 2 + 30, roomy() ? 21 : 84 / zoom + 1);
+      place(sound, roomy() ? w - 494 : w / 2 + 190, account.y / zoom);
+      if (shape === "flat") { place(account, w - 174, 76); place(sound, w - 230, 76); } // beside the coins they'd cover the cashier
+      place(floor, 0, 0);
       act.position.set(w / 2 - 150, h - 90);
       deck.position.set(roomy() ? w - 270 : w / 2 - 125, roomy() ? h - 72 : h - 148);
-      hint.position.set(w / 2, roomy() ? h - 112 : h - 172);
-      const fit = Math.min(1, (w - 24) / width);
+      place(hint, w / 2, roomy() ? h - 112 : h - 172);
+      if (stacked !== (shape === "tall")) { stacked = shape === "tall"; redraw(); }
+      const fit = shape === "wide" ? Math.min(1, (fullWidth - 24) / width) : Math.min(1 / scale, (fullWidth - 16) / width, (fullHeight - 132) / tall);
       picker.scale.set(fit);
-      picker.position.set((w - width * fit) / 2, h - COUNTER * fit - 24);
-      waiting.position.set((w - 460) / 2, h - 234);
+      picker.position.set((fullWidth - width * fit) / 2, fullHeight - tall * fit - (shape === "wide" ? 24 : 12));
+      place(waiting, (w - 460) / 2, h - 234);
     },
   };
 }
