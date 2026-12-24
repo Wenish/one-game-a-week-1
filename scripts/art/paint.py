@@ -26,7 +26,7 @@ while args:
     else: only.append(a)
 LINES = [line.split() for line in open(f"{WORK}/cards.txt")]; CARDS = {c: r for c, r, *_ in LINES}
 STEP = {c: int(step) for c, _, step, *_ in LINES}
-TURNS = {"vitrix-heron": -0.85, "nocthra-m6": 0.34, "nocthra-t2": 0.12, "vitrix-slip": 0.2}  # who has a best side. Otherwise it's chance
+TURNS = {"vitrix-heron": -0.85, "nocthra-m6": 0.34, "nocthra-t2": 0.12, "vitrix-slip": 0.2, "nocthra-loan": 0.75}  # who has a best side. Otherwise it's chance
 
 def rgb(h, k=1.0):
     c = [((h >> s) & 255) / 255 for s in (16, 8, 0)]; return tuple((x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) * k for x in c)

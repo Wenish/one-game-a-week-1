@@ -1,0 +1,17 @@
+"""Loan Shark: very friendly teeth. Take your time. Not too much of it."""
+from kit.anatomy import *
+
+def build(c):
+    c.slant = 0.4; S = [(0, 0x4A3A8E), (0.5, 0x7A6AC8), (1, 0xB0A4F0)]
+    # it rises out of a heap of coins
+    c.add("body", stone([(0.36, 0.0), (0.38, 0.20), (0.35, 0.50), (0.24, 0.76), (0.08, 0.94)], (0, 0.06, -0.04), (0, 1, 0.12), S, cuts=30, seed=6, wide=(1, 0.88), flats=[((s * 0.17, 0.56, 0.24), (s * 0.4, 0.15, 1)) for s in (-1, 1)]), mat="hide", rough=0)
+    c.add("snout", stone([(0.25, -0.20), (0.235, -0.02), (0.15, 0.16), (0.045, 0.30)], (0, 0.655, 0.24), (0, 0.12, 1), S, cuts=22, seed=8, wide=(1.05, 0.62)), [ball((s * 0.060, 0.70, 0.475), (0.03, 0.02, 0.03), 0x2E2468, n=6) for s in (-1, 1)], mat="hide", rough=0)
+    c.add("belly", stone([(0.24, 0.0), (0.28, 0.12), (0.24, 0.30)], (0, 0.04, 0.12), color=[(0, 0xB8ACD8), (1, 0xF4F0FF)], cuts=16, seed=3, wide=(1, 0.95)), mat="hide", rough=0)
+    c.add("mouth", ball((0, 0.415, 0.300), (0.44, 0.22, 0.12), [(0, 0x9A2A5A), (0.5, 0x3A0E30), (1, 0x2A0A24)], n=12), mat="ceramic", rough=0); c.add("teeth", [crystal((x, 0.415 + d * (0.092 - abs(x) * 0.22), 0.355 - abs(x) * 0.25), (x, 0.415 + d * 0.018, 0.372 - abs(x) * 0.25), 0.027, 0xFFFFFF, sides=4, shoulder=0.1) for x in (-0.15, -0.09, -0.03, 0.03, 0.09, 0.15) for d in (-1, 1)], mat="ceramic", rough=0)
+    c.add("gold tooth", crystal((0.03, 0.500, 0.362), (0.03, 0.425, 0.380), 0.030, 0xFFC840, sides=4, shoulder=0.1), mat="metal", rough=0); eyes(c, (0.215, 0.735, 0.270), 0.090, out=0.65, up=0.15)
+    c.add("fin", plate([(0, 0.56, -0.26), (0, 0.80, -0.48), (0, 0.98, -0.72)], 0.20, 0.06, S, face=(1, 0, 0), outline=[(0, 1), (0.5, 0.75), (1, 0.12)]), [plate([(s * 0.30, 0.42, 0.02), (s * 0.50, 0.36, 0.12), (s * 0.62, 0.24, 0.22)], 0.12, 0.04, S, face=(0, 1, 0.5), outline="petal") for s in (-1, 1)], [block([(s * 0.345, y, 0.10, 0.012), (s * 0.355, y - 0.02, -0.02, 0.012)], 0x2E2468, sides=4) for s in (-1, 1) for y in (0.46, 0.40, 0.34)], mat="hide", rough=0)
+    # a hat, a monocle on a chain, and a bow tie
+    c.add("hat", turned([(0.27, 0.0), (0.28, 0.03), (0.165, 0.05), (0.18, 0.26), (0.15, 0.28)], (0.02, 0.90, 0.02), axis=(0.14, 1, 0.12), color=[(0, 0x1E1238), (1, 0x5A4290)], sides=10), turned([(0.172, 0.055), (0.182, 0.06), (0.184, 0.11), (0.176, 0.115)], (0.02, 0.90, 0.02), axis=(0.14, 1, 0.12), color=0xFF5AB0, sides=10), mat="hide", rough=0)
+    c.add("monocle", ring((0.225, 0.735, 0.290), 0.080, 0.013, 0xFFD070, face=(0.65, 0.15, 1), n=10), block([(0.28, 0.67, 0.25, 0.008), (0.31, 0.46, 0.24, 0.008), (0.28, 0.30, 0.27, 0.008)], 0xFFD070, up=(0, 0, 1), sides=4), mat="metal", rough=0); c.add("tie", [sheet([(0, 0.235, 0.385), (s * 0.13, 0.295, 0.37), (s * 0.13, 0.175, 0.37)], 0xFF5AB0, 0.04) for s in (-1, 1)], ball((0, 0.235, 0.395), 0.06, 0xFF9AD0, n=7), mat="painted", rough=0)
+    r = np.random.default_rng(7); G = [(0, 0xB87028), (0.6, 0xFFC040), (1, 0xFFF0A0)]
+    c.add("coins", [turned([(0.085, 0), (0.095, 0.01), (0.095, 0.03), (0.085, 0.04)], (np.sin(a) * w, y, np.cos(a) * w * 0.8), axis=(r.normal(0, 0.25), 1, r.normal(0, 0.25)), color=G, sides=9) for a, w, y in [(a, 0.46 + 0.08 * (i % 2), 0.01 + 0.045 * (i % 3)) for i, a in enumerate(np.linspace(-1.9, 1.9, 15))]], [turned([(0.085, 0), (0.095, 0.01), (0.095, 0.03), (0.085, 0.04)], (-0.52 + 0.012 * (k % 2), 0.05 + k * 0.045, 0.16), color=G, sides=9) for k in range(6)], mat="metal", rough=0)

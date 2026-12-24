@@ -103,7 +103,7 @@ describe("CafeRoom", () => {
     const { room, clients } = await seatTwo();
     const { match } = room;
     const { turn } = match;
-    const monster = { zone: -1, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0 };
+    const monster = { zone: -1, bonus: 0, grown: 0, surge: 0, shielded: false, armor: 0, dazed: false, fate: 0, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0 };
     match.monsters.push(
       { ...monster, id: 901, owner: turn, card: "cindra-m4", order: 901 },
       { ...monster, id: 902, owner: 1 - turn, card: "nocthra-m1", order: 902, zone: 0, bonus: 2 },
@@ -134,7 +134,7 @@ describe("CafeRoom", () => {
     const { room, clients } = await seatTwo();
     const { match } = room;
     const { turn } = match;
-    const monster = { zone: -1, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0 };
+    const monster = { zone: -1, bonus: 0, grown: 0, surge: 0, shielded: false, armor: 0, dazed: false, fate: 0, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0 };
     match.monsters.push(
       { ...monster, id: 901, owner: turn, card: "cindra-gecko", order: 901, bonus: 3 },
       { ...monster, id: 902, owner: 1 - turn, card: "cindra-wombat", order: 902, zone: 0 },
