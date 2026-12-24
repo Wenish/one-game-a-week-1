@@ -8,7 +8,7 @@ Read from the concept sheet and confirmed on the golden creatures. If a rule and
 
 1. **One idea, readable as a black shape.** A heron whose head is a telescope. A kettle on claws. Say it in one sentence before you start, and check `view=sheet`: the white silhouette has to say it too.
 2. **Big, middle, small.** One big form (about 60% of the area), two to four middle ones, and small ones only near the face or where parts meet.
-3. **Cut, not blown up.** Forms are chiselled into broad flat planes that meet in crisp edges, like stone or a low-poly block-in. Nothing is round except jelly, eyes and lenses. Every plane has its own flat color.
+3. **Cut, not blown up.** The base model is a hard-edged low-poly block-in: few, large, irregular flat faces with straight edges, in separate chunks. It has to look good as bare clay. Nothing is round except eyes, lenses and lamps. Every plane has its own flat color.
 4. **Light lines, ink, dark gaps.** Edges that face the light have a thin cream line, broken here and there. Where one thing lies on another there is a dark plum line.
 5. **One or two lights.** They mark what matters: an eye, a lens, a core. Everything else stays muted.
 
@@ -16,8 +16,8 @@ Read from the concept sheet and confirmed on the golden creatures. If a rule and
 
 | Family | Used for | Built with |
 |---|---|---|
-| Egg and teardrop | Bodies, bells, heads | `loft`, `lathe`, then `fuse(chisel=…)` |
-| Eight- and six-sided vessels | Pots, golems, machines | `lathe(sides=8, flat=1)` |
+| Egg and teardrop | Bodies, bells, heads | `stone`, `block` |
+| Eight- and six-sided vessels | Pots, golems, machines | `stone`, `turned(sides=8)` |
 | Leaves with thickness | Feathers, petals, armor, cloth | `plate`, `tiles` |
 | Ribbons | Tentacles, smoke, trails | `ribbon` |
 | Cut stone | Fists, crystals, rubble | `rock`, `crystal` |

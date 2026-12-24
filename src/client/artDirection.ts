@@ -286,7 +286,7 @@ const creatureBit: ShaderBit = {
         float hand = brushNoise(vPlace * 7.0), line = smoothstep(0.50 + hand * 0.18, 0.58 + hand * 0.18, 1.0 - facing);
         vec3 light = mix(vec3(0.42, 0.18, 0.66), vec3(0.95, 0.62, 0.62), smoothstep(-0.3, 0.6, normal.x));
         light = mix(light, vec3(0.35, 0.75, 1.15), clear);
-        finalColor = mix(finalColor, tint * 0.8 + light * 0.62, line * vFinish.z * mix(0.35, 0.95, vOpen) * (1.0 - glow));
+        finalColor = mix(finalColor, tint * 0.8 + light * 0.62, line * vFinish.z * mix(0.35, 0.95, vOpen) * (1.0 - glow) * clear);
         finalColor = mix(finalColor, vec3(0.012, 0.004, 0.022), vInk);
       }`,
     },

@@ -8,7 +8,7 @@ Eight families, defined once in `scripts/creatures/kit/materials.py`. The painte
 | `ceramic` | Glazed clay, shells | 1.0 | 0.13 | Calm, broad patches |
 | `metal` | Bronze, iron, brass | 1.0 | 0.12 | Harder light and dark, brightest edges |
 | `crystal` | Gems, ice | 1.0 | 0.07 | Sharp planes, bright edges |
-| `jelly` | Clear flesh, water | 0.55 to 0.8 | 0.16 | Deep in the middle, bright at the rim. The only one that stays smooth |
+| `jelly` | Clear flesh, water | 0.55 to 0.8 | 0.16 | Deep in the middle, bright at the rim. |
 | `glow` | Lamps, fire, runes | 0.45 | 0.06 | Gives light. Keep it below 0.6 or it turns white |
 | `painted` | Feathers, leaves, cloth, stone | 1.0 | 0.09 | Dry strokes. Feathers use `cavity=0.35`, stone `crack=1` |
 | `energy` | Trails, smoke, rings of magic | 0.6 | 0.09 | Half clear, soft glow, no ink |
@@ -32,4 +32,4 @@ Eight families, defined once in `scripts/creatures/kit/materials.py`. The painte
 
 ## In the shader
 
-`creatureBit` in `src/client/artDirection.ts`: the painting shines with 86% of itself and takes only 12% from the lamps. That is why creatures look painted on the table, in the review room and in the café alike. On top come clear flesh and a hand-drawn line of light around each form. A second skin, a little bigger and turned inside out, draws the dark outline.
+`creatureBit` in `src/client/artDirection.ts`: the painting shines with 86% of itself and takes only 12% from the lamps. That is why creatures look painted on the table, in the review room and in the café alike. On top come clear flesh with a line of light around it. A second skin, a little bigger and turned inside out, draws the dark outline.

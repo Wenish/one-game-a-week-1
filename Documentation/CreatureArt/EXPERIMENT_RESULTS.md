@@ -60,4 +60,17 @@ The first golden creatures were turned down: too round, not painterly enough, an
 | Pale base colors | Washed out. Darker, purer colors and a varnish came much closer |
 | Small regular feathers | Scales. Broad ones, two or three side by side, read as a wing |
 
-12 new monsters ran at 223 and 222 frames per second, 12 old ones at 209 and 205 (same call, M4). Building all three takes about 20 seconds.
+
+## Third round: low-poly from the start
+
+Wenish found the base still too round and sent a picture of the bare model from the video: a few large, flat, irregular faces with straight edges, in separate chunks. Ours was melted first and cut afterwards, which is the wrong way round.
+
+| Tried | Result |
+|---|---|
+| Uneven chipped bevels along the edges of the cut forms | Tore the meshes apart, 340,000 triangles. Dropped |
+| Building from low-poly blocks that push into each other | Straight edges for free, a third of the triangles, smaller files. Kept |
+| A bell and a body from rings and sides | Reads as a globe with a grid. Dropped |
+| Slicing big bodies from one block with uneven cuts (`stone`) | Irregular faces like on the sheet. Kept |
+| The soft rim light of the shader | Floods whole flat faces. Only on clear flesh now; everything else has painted edges |
+
+A and B above, the voxel remesh and `chisel` are gone from the kit. 12 new monsters ran at 234 and 208 frames per second, 12 old ones at 205 and 184 (same call, M4). Building all three takes about 20 seconds.

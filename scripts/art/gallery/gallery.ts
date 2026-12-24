@@ -7,7 +7,7 @@
  *   ?view=cards     cards at the size `scale` (0.42 is the hand, 1.6 the largest)
  *   ?view=showcase  creatures in rows, `across` in each, as if on a plinth. `turn` in degrees (one, or one for each), `up` how high the camera is
  *   ?view=sheet     everything about one creature: front, three quarters, side and back, then as the match's camera sees it, a close-up,
- *                   its silhouette and its bare form. `light=neutral` for white light, also in the showcase
+ *                   its silhouette and its bare form. `light=neutral` for white light, also in the showcase, and `bare=1` for all of them without paint
  *   ?view=lobby     the café without guests
  * `ids=monsters`, `gear` or `all` stands for all of them. Without `view` it's the table.
  */
@@ -22,6 +22,8 @@ import { createScene } from "../../../src/client/scene.js";
 import { loadFont, sideColor } from "../../../src/client/theme.js";
 
 const query = new URLSearchParams(location.search);
+/** The form itself without paint, every triangle flat: what was sculpted, and nothing else. */
+const clay = () => new Material3D({ baseColor: 0xa39cb4, roughness: 0.8, extraBits: [{ name: "clay", attributes: { aColor1: "float32x4" }, gl: { vertex: { beforeTransform: "if (aColor1.w > 1.5 / 255.0 && aColor1.w < 2.5 / 255.0) { position.xyz = vec3(0.0); }" }, fragment: { material: "normal = normalize(cross(dFdx(vPosition), dFdy(vPosition)));" } } }] });
 const view = query.get("view") ?? "table";
 const all = Object.values(CARDS);
 const kinds: Record<string, () => string[]> = {
@@ -99,9 +101,9 @@ if (view === "cards") {
       model.rotation.y = [0, 0.7, Math.PI / 2, Math.PI, 0.35, 0.5, 0.7, 0.7][i];
       if (i === 4) { stand.rotation.x = 0.95; stand.position.y += 0.3; }
       if (i === 5) { stand.scale.set(1.75); stand.position.y -= 1.05; }
-      const bare = i === 6 ? new FlatMaterial({ color: 0xb9a8d8 }) : i === 7 ? new Material3D({ baseColor: 0x9a94a8, roughness: 0.7 }) : null;
-      if (bare) { void (model as { ready?: Promise<void> }).ready?.then(() => { for (const mesh of model.children) { (mesh as Mesh3D).material = bare; } }); }
     }
+    const bare = sheet && i === 6 ? new FlatMaterial({ color: 0xb9a8d8 }) : (sheet && i === 7) || query.has("bare") ? clay() : null;
+    if (bare) { void (model as { ready?: Promise<void> }).ready?.then(() => { for (const mesh of model.children) { (mesh as Mesh3D).material = bare; } }); }
   });
   const aspect = app.screen.width / app.screen.height, tall = Math.max(rows * high, (Math.min(across, ids.length) * wide) / aspect);
   stage.camera.fov = 20;

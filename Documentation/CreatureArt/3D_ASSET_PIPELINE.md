@@ -1,10 +1,10 @@
 # From an idea to the match table
 
 ```
-scripts/creatures/roster/<id>.py     what the creature is: forms, colors, materials, motion
+scripts/creatures/roster/<id>.py     what the creature is: blocks, colors, materials, motion
         │ sculpt_all.py + kit/        Blender, without a window
         ▼
-full sculpture (90,000 to 200,000 triangles) + light copy (4,900 to 5,800)
+the blocks (1,700 to 2,700 triangles: this is the model in the game) + the same form with many points, to hold paint
         │ texture.py                  finds the planes and their edges, unwraps, paints
         ▼
 color 512² · detail 256² · points     and ply/<id>.ply, painted, for the card
@@ -20,25 +20,39 @@ Work files are in `node_modules/.cache/creatures`. Everything is seeded: the sam
 - Blender 4.5 (`BLENDER` if it isn't in the usual place)
 - A Python with `numpy`, `scipy`, `pillow` and `xatlas` (`PYTHON`)
 
-## A roster file
+## The base model: a hard-edged low-poly block-in
+
+The look starts here, not in the paint. Look at the bare form first (`bare=1`): it has to be good without any color.
+
+![The bare models](images/bare-models.webp)
+
+- **Few, large, flat faces with straight edges.** No smooth curves, no melting, no subdivision. A limb has 5 sides, a pot 8 or 9.
+- **Irregular.** Every corner sits a little off (`rough`), and big bodies are cut from one block with uneven slices (`stone`). A regular grid looks like a computer made it.
+- **Separate chunks that push into each other.** Don't join them: the painter inks where they meet.
+- Only eyes, lenses and lamps are round.
 
 ```python
 from kit.shape import *
-BUDGET = 5000                                    # triangles in the game
 
 def build(c):
-    body = loft([(0, 0.6, -0.3, 0.03), (0, 0.7, 0, 0.13)], 0x2A2756)      # x, y, z, half its width[, half its height]
-    c.fuse("body", body, chisel=0.12, melt=8)                             # overlapping forms become one skin, then flat planes 0.12 wide
-    c.add("hood", lathe([...]), mat="metal")                              # keeps to itself
-    c.add("claw", loft(...), mat="metal", hard=True, bevel=0.007)         # bevels every edge
+    c.add("body", stone([(0.30, 0.45), (0.33, 0.53), (0.21, 0.84)], cuts=26, color=0xC42A3C,
+                        flats=[((0, 0.6, 0.3), (0, 0.1, 1))]), mat="ceramic")       # (radius, height); a flat place for a window
+    c.add("leg", block([(0, 0.5, 0, 0.05), (0.1, 0.3, 0, 0.06), (0.2, 0, 0, 0.005)], sides=5), mat="metal")   # x, y, z, half its width[, height]
+    c.add("lid", turned([(0.19, 0.87), (0.18, 0.90), (0.07, 0.98)], sides=7), mat="metal", rough=0.12)
     c.add("wing", tiles(surface, rows), mat="painted", follow=((0.1, 0.8, 0.1), 0.6, 0.1), phase=0.2)
 ```
 
-y is up, creatures face +z and stand on y = 0. Forms are in `kit/shape.py`, each explained where it's defined.
+y is up, creatures face +z and stand on y = 0.
 
-- **Every form makes its own light version.** `lod=1.5` gives it more points, `few=dict(along=16)` sets them. `c.fuse` shares what is left of `BUDGET`.
-- **`chisel`** is the size of the planes: about 0.17 for a big body, 0.12 for a body, 0.08 for a neck, 0.035 for thin legs. `cut=0` leaves a form smooth: only for jelly. `lean=1.9` lets planes run along thin forms.
-- **`c.mark`** lays one brush stroke by hand: shine on a glaze, light on a lens. Two to five for each main form. Not across planes: there it breaks up.
+| Block | For |
+|---|---|
+| `stone` | The one big form: body, bell, shell. Irregular faces. No hollows |
+| `block` | Limbs, necks, claws, spouts, handles |
+| `turned` | Lids, rings, hoods: what a lathe would make, with flat sides |
+| `plate`, `tiles`, `ribbon` | Feathers, armor, cloth, arms of a jelly, smoke: two halves with a ridge |
+| `rock`, `crystal`, `box`, `ball` | Fists, gems, joints, eyes |
+
+- **`c.mark`** lays one brush stroke by hand: shine on a glaze, light on a lens. Two to five for each main form.
 - **`c.slant = 0`** for creatures that are seen from the side, so that neither side is painted in shadow.
 - **`follow`** is (root, reach, amount): points further from the root trail further behind. `mode="orbit"` turns around the creature, `mode="hover"` floats.
 
@@ -48,7 +62,7 @@ The recipe is that of a Blender painter ([CG Geek: Arcane style rendering in Ble
 
 | In the video | Here |
 |---|---|
-| A low-poly model with sharp edges, no round forms | `chisel` cuts every fused form into flat planes. `planes()` finds them again, with the edges between them |
+| A low-poly model of separate rocks with sharp edges, subdivided only to bake | `block`, `stone` and `turned` make one. `planes()` finds its flat faces and the edges between them |
 | Base color, then strokes at 20% strength that show through each other | `blocks()`: a few flat patches for each plane. `dabs()` and `lay()`: three layers of strokes at 30 to 45%, which never cross an edge |
 | Edge Detect, used faintly to lighten the edges | `along(…, "ridge")`: planes get 13% lighter towards an edge |
 | Cracks, only near edges and broken up by noise | `cracks()`, for materials with `crack` |
@@ -76,8 +90,8 @@ Places on the texture are stored in steps of 1/2048, and points in steps of 1/40
 
 | | Limit | Goal |
 |---|---|---|
-| File | 120 KB | 92 KB on average, so all 109 fit |
-| Points | 6,000 | 4,000 to 5,000 |
+| File | 120 KB | 60 to 90 KB |
+| Points | 6,000 | 1,500 to 3,000 |
 | Height | 1.46 | 1.0 to 1.4 |
 
 `pnpm creatures:check` measures them, and `test/art.test.ts` fails above them. All assets together must stay under 20 MB. Until the old models are gone from `models.bin` both are in there, so remove them batch by batch.
@@ -86,11 +100,10 @@ Places on the texture are stored in steps of 1/2048, and points in steps of 1/40
 
 | You see | Because |
 |---|---|
-| Speckles on hard pieces | Doubled points. `add` and `fuse` weld them: use those |
-| A knit pattern on flat sides | Long thin triangles. Give the high version more even steps |
+| Speckles, or no lines along edges | Loose points or torn seams in the copy that holds the paint. `add` welds it |
 | Plates look black | They shade each other. Each part is painted in its own range: check `cavity` |
-| A plane with ragged borders | The planes are too small for the form. Raise `chisel` or `lean` |
+| It looks like a globe or a net | Too regular. Use `stone`, fewer sides, or more `rough` |
+| An eye sinks into the body | Give it a flat place with `flats` |
 | It looks washed out | Too many light colors. Start one step darker: light is added by the painter |
 | Hollow plates | Something inside pokes through. Lift the surface or shrink the body |
-| Kinks in ribbons | Raise `few` |
 | Lamps are white | Lower `glow` and pick a more saturated color |

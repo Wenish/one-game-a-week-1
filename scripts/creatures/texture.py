@@ -120,7 +120,7 @@ def facing(d, i, soft=None):
 
 def blocks(d, rng):
     """The block-in: every plane broken into a few angular patches, each one flat color."""
-    i = seeds(d, rng, 1.0, 1.0); k = d["piece"][i].astype(int); return dict(at=np.column_stack([d["v"][i], d["plane"][i] * 9.0]), color=tone(d, k, d["color"][i].astype(float) * d["bright"][k][:, None], facing(d, i), d["open"][i], d["v"][i, 1], rng.random((len(i), 5))))
+    i = seeds(d, rng, 1.0, 1.0); k = d["piece"][i].astype(int); luck = rng.random((len(i), 5)); luck[:, 0] = luck[:, 0] * 0.45 + rng.random(d["plane"].max() + 1)[d["plane"][i]] * 0.75 - 0.10; return dict(at=np.column_stack([d["v"][i], d["plane"][i] * 9.0]), color=tone(d, k, d["color"][i].astype(float) * d["bright"][k][:, None], facing(d, i), d["open"][i], d["v"][i, 1], luck))
 
 def dabs(d, rng, scale, share):
     """One layer of brush strokes, each with a place, a direction, a size and one color. They stay within their plane."""
@@ -189,7 +189,7 @@ def inherit(d, P, part, near=4):
 
 def unwrap(v, f, n, size):
     """Lays the light mesh out flat, in few large islands. Returns the source of each point, the triangles and where they are."""
-    a = xatlas.Atlas(); a.add_mesh(v.astype(np.float32), f.astype(np.uint32), n.astype(np.float32)); c = xatlas.ChartOptions(); c.normal_deviation_weight = 0.7; c.roundness_weight = 0.01; c.straightness_weight = 2.0; c.max_cost = 9.0; c.max_iterations = 3; p = xatlas.PackOptions(); p.resolution = size; p.padding = 2; p.bilinear = True; p.bruteForce = True; p.create_image = False
+    a = xatlas.Atlas(); a.add_mesh(v.astype(np.float32), f.astype(np.uint32), n.astype(np.float32)); c = xatlas.ChartOptions(); c.normal_deviation_weight = 0.7; c.normal_seam_weight = 0; c.roundness_weight = 0.01; c.straightness_weight = 2.0; c.max_cost = 9.0; c.max_iterations = 3; p = xatlas.PackOptions(); p.resolution = size; p.padding = 2; p.bilinear = True; p.bruteForce = True; p.create_image = False
     a.generate(c, p); src, tris, uv = a[0]; return src.astype(int), tris.astype(int), uv.astype(float) / uv.max(), a.chart_count
 
 def rasterize(uv, tris, size):
@@ -218,7 +218,7 @@ def finer(d, turns, most=260_000):
     d["n"], d["soft"] = unit(d["n"]), unit(d["soft"]); return d
 
 def ply(path, d, color, glow):
-    k = d["piece"]; n = len(d["v"]); rows = np.column_stack([d["v"], d["n"], color, d["open"], glow * 0.42, d["p_rough"][k], d["p_metal"][k], np.where(d["p_clear"][k] > 0.5, 1.0, d["p_rim"][k] * 0.5)]).astype("<f4"); names = ["x", "y", "z", "nx", "ny", "nz", "r", "g", "b", "open", "glow", "rough", "metal", "rim"]
+    k = d["piece"]; n = len(d["v"]); rows = np.column_stack([d["v"], d["n"], color, d["open"], glow * 0.42, np.maximum(d["p_rough"][k], 0.72), d["p_metal"][k] * 0.3, np.where(d["p_clear"][k] > 0.5, 1.0, d["p_rim"][k] * 0.5)]).astype("<f4"); names = ["x", "y", "z", "nx", "ny", "nz", "r", "g", "b", "open", "glow", "rough", "metal", "rim"]
     head = "ply\nformat binary_little_endian 1.0\nelement vertex %d\n%s\nelement face %d\nproperty list uchar int vertex_indices\nend_header\n" % (n, "\n".join(f"property float {x}" for x in names), len(d["f"])); faces = np.zeros(len(d["f"]), np.dtype([("n", "u1"), ("i", "<i4", 3)])); faces["n"] = 3; faces["i"] = d["f"]; open(path, "wb").write(head.encode() + rows.tobytes() + faces.tobytes())
 
 def main(work, id, size):

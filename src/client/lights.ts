@@ -65,11 +65,12 @@ export function light(root: Container3D, { key, sun, front, neon }: LightPreset)
     face.rotation.set(front.pitch, front.yaw, 0);
     root.addChild(face);
   }
-  root.addChild(...neon.map(({ color, intensity, range, at }) => {
+  const more = neon.map(({ color, intensity, range, at }) => {
     if (range) { return new PointLight({ color, intensity, range, position: at }); }
     const side = new DirectionalLight({ color, intensity });
     side.position.set(at.x, at.y, at.z);
     side.lookAt({ x: 0, y: 0, z: 0 });
     return side;
-  }));
+  });
+  if (more.length) { root.addChild(...more); }
 }
