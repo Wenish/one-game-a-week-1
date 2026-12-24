@@ -8,8 +8,12 @@ export const MonsterState = schema({
   order: t.uint16(),
   bonus: t.int8(),
   grown: t.uint8(),
-  surge: t.uint8(),
+  /** Below 0 after a bad trade in Shell Game. */
+  surge: t.int16(),
   shielded: t.boolean(),
+  armor: t.uint8().default(0),
+  dazed: t.boolean().default(false),
+  fate: t.uint8().default(0),
   gear: t.string().default(""),
   damage: t.uint8(),
   tired: t.boolean(),
@@ -70,6 +74,11 @@ export const SideState = schema({
   energy: t.uint8().default(0),
   score: t.uint8().default(0),
   lost: t.string().default(""),
+  /** The last Trick played, how many there were this turn, and what waits for the next one: see `Side` in the rules. */
+  spent: t.string().default(""),
+  tricks: t.uint8().default(0),
+  brewed: t.uint8().default(0),
+  echo: t.boolean().default(false),
 }, "SideState");
 export type SideState = SchemaType<typeof SideState>;
 

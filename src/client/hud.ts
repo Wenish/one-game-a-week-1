@@ -27,7 +27,7 @@ const HOW_TO = [
   "Drag a ready monster (glowing base) to a moon. End your turn alone there to capture it: +1 point.",
   "A moon you keep gives +1 at the start of each of your turns.",
   "Moving onto a moon with enemies starts a showdown. Drag in more monsters to attack together, then pass.",
-  "In a showdown you both can play Showdown Tricks. When both pass, total Power clashes with total Power and the stronger side stays. Then the turn goes on.",
+  "In a showdown you both can play Showdown Tricks: the ones with a bright bolt in their corner. Tricks with a clock wait for your own turn. When both pass, total Power clashes with total Power and the stronger side stays. Then the turn goes on.",
   "Cards use keywords, like Drift, and say when they work, like \"On Attack\". Hover a card, or hold your finger on it, to read what that means. All of them are listed in Deck, under Keywords.",
   "Many monsters and Gear have an Action: click the monster, then pay for it. Once per turn, and it can wait on the chain in a showdown if the card says so.",
   "At the start of your turn 2 of the 12 cards in your energy deck flip and become planets next to your dock. Each one gives 1 energy every turn, whatever its color: it goes dark when that's spent and glows again on your next turn.",

@@ -2,7 +2,7 @@ export type PlanetId = "cindra" | "vitrix" | "mosshara" | "nocthra";
 /** Keywords a monster has, by itself or from its Gear. */
 export type Ability = "ambush" | "drift" | "grow" | "shell" | "formation" | "shield" | "warp";
 /** With the ones that are done to monsters. */
-export type Keyword = Ability | "boost" | "surge" | "weaken" | "pin" | "ready" | "action" | "exhaust" | "sacrifice";
+export type Keyword = Ability | "boost" | "surge" | "weaken" | "pin" | "ready" | "armor" | "daze" | "encore" | "action" | "exhaust" | "sacrifice";
 /** Energy cards make up a deck of their own, see "collection.ts". They're never in a hand. */
 export type CardType = "monster" | "trick" | "gear" | "energy";
 export type Rarity = "common" | "uncommon" | "rare" | "super";
@@ -16,7 +16,7 @@ export interface Planet {
 }
 
 /** When a card came to the café: the game's editions. A new set of cards gets the next one. */
-export const CENTURIES = [{ id: 1, name: "1st century" }, { id: 2, name: "2nd century" }, { id: 3, name: "3rd century" }, { id: 4, name: "4th century" }, { id: 5, name: "5th century" }] as const;
+export const CENTURIES = [{ id: 1, name: "1st century" }, { id: 2, name: "2nd century" }, { id: 3, name: "3rd century" }, { id: 4, name: "4th century" }, { id: 5, name: "5th century" }, { id: 6, name: "6th century" }] as const;
 export type Century = (typeof CENTURIES)[number]["id"];
 
 /** Energy, and Power by color: what a card costs to play, or an Action to use. */
@@ -89,6 +89,7 @@ export const TRIGGERS = {
   attacking: { name: "On Attack", meaning: "As it moves onto a moon with enemies, before anyone can respond." },
   capturing: { name: "On Capture", meaning: "When it's on a moon as you capture it. Keeping a moon you already hold doesn't count." },
   casting: { name: "On Trick", meaning: "Each time you play a Trick, on either player's turn, before the Trick does anything." },
+  reacting: { name: "On Reaction", meaning: "Each time you play a Trick in a showdown, on either player's turn, before the Trick does anything." },
   recycling: { name: "On Recycle", meaning: "Each time you pay Power for another card or its Action, on either player's turn, before that does anything." },
   killing: { name: "On Kill", meaning: "When it's still standing after a clash that destroyed an enemy, on either player's turn." },
   destroyed: { name: "On Death", meaning: "When it's destroyed or its Power is used up, on either player's turn." },
@@ -116,6 +117,9 @@ export const KEYWORDS: Record<Keyword, { name: string; numbered?: true; meaning:
   weaken: { name: "Weaken", numbered: true, meaning: "-X Power for as long as the monster lives. It adds up, and a monster with no Power left is destroyed." },
   pin: { name: "Pin", meaning: "A pinned monster can't move until its owner's next turn is over." },
   ready: { name: "Ready", meaning: "It can move again this turn, even if it just arrived. Doesn't undo Pin." },
+  armor: { name: "Armor", numbered: true, meaning: "Takes the next X damage in the monster's place, and is used up by it. Armor adds up. Doesn't stop Destroy or Weaken." },
+  daze: { name: "Daze", meaning: "A dazed monster deals no damage in clashes until the end of this turn. It takes damage as always." },
+  encore: { name: "Encore", meaning: "What follows happens if you've played another Trick this turn, before this one or after it on the chain." },
   action: { name: "Action", meaning: "Click the monster, or who wears the Gear, to pay this price and use it. Once per turn, from the turn it's played." },
   exhaust: { name: "Exhaust", meaning: "Part of a price: it can't move any more this turn. Only a monster that can still move can pay it." },
   sacrifice: { name: "Sacrifice", meaning: "Part of a price: the monster is destroyed first. On Death and On Loss work." },
@@ -448,6 +452,67 @@ fifth(undefined, "scout", "uncommon", 3, 0, 2, "Void Scout", { abilities: { drif
 fifth(undefined, "turret", "uncommon", 4, 0, 3, "Tea Turret", { action: { cost: 2, aim: "enemyOnMoon", showdown: true, effect: "Deal 1 damage to 1 enemy there." } });
 fifth(undefined, "wraith", "rare", 6, 0, 4, "Astral Wraith", { abilities: { warp: 1 }, trigger: "attacking", effect: "Give the strongest enemy there {weaken:1}." });
 fifth(undefined, "golem", "rare", 8, 0, 6, "Astro Golem", { abilities: { shell: 2 }, action: { cost: 2, aim: "table", effect: "Give this monster {shield}." } });
+
+/** The 6th century: ten more for each planet and three of the café's. Most are Tricks, and most of those can answer in a showdown. */
+function sixth(planet: PlanetId | undefined, id: string, type: CardType, rarity: Rarity, cost: number, recycle: number, name: string, rest: Partial<Card>) {
+  list.push({
+    id: `${planet ?? "cafe"}-${id}`, name, century: 6, planet, type, cost, ...(recycle ? { recycle: { [planet]: recycle } } : {}), power: 0, rarity,
+    aim: type === "gear" ? "ally" : "table", effect: "", ...(type === "trick" ? { trigger: "played" as const } : {}), ...rest,
+  });
+}
+
+// Red heats up: every Trick makes the next one hurt more
+sixth("cindra", "sauce", "trick", "common", 2, 1, "Hot Sauce", { aim: "enemy", effect: "Deal 2 damage to 1 enemy. {encore}: 4 instead." });
+sixth("cindra", "fry", "trick", "common", 2, 1, "Flash Fry", { aim: "enemy", effect: "Deal 1 damage to 1 enemy. Draw 1 card." });
+sixth("cindra", "fan", "trick", "common", 2, 1, "Fan the Flames", { aim: "ally", showdown: true, effect: "Give 1 of your attackers {surge:3}." });
+sixth("cindra", "spit", "trick", "common", 2, 1, "Hot Oil", { showdown: true, effect: "Deal 1 damage to all enemies in this showdown. {encore}: 2 instead." });
+sixth("cindra", "grease", "trick", "common", 2, 1, "Grease Fire", { aim: "enemyOnMoon", showdown: true, effect: "Deal 3 damage to 1 attacker." });
+sixth("cindra", "call", "trick", "uncommon", 3, 1, "Last Call", { aim: "ally", effect: "{ready} 1 of your monsters. {encore}: Give it {surge:2} too." });
+sixth("cindra", "tank", "trick", "uncommon", 1, 2, "Empty the Tank", { aim: "enemy", showdown: true, effect: "Use up to 5 of the energy you have left. Deal that much damage to 1 enemy." });
+sixth("cindra", "wand", "gear", "uncommon", 2, 1, "Sparkler", { power: 1, trigger: "casting", effect: "Give this monster {surge:1}.", action: { cost: 1, recycle: { cindra: 1 }, aim: "table", showdown: true, effect: "Double this monster's Surges." } });
+sixth("cindra", "popcorn", "monster", "rare", 5, 2, "Popcorn Golem", { power: 4, trigger: "casting", effect: "Deal 1 damage to the weakest enemy.", action: { cost: 1, aim: "table", showdown: true, effect: "Give this monster {surge:1} for each Trick you've played this turn." } });
+sixth("cindra", "finale", "trick", "rare", 3, 2, "Grand Finale", { showdown: true, effect: "Deal 2 damage to the weakest enemy, once for each Trick you've played this turn, up to 5 times." });
+
+// Blue is a step ahead: it prepares its answers, and makes the enemy's go wrong
+sixth("vitrix", "plane", "trick", "common", 2, 1, "Paper Plane", { aim: "ally", effect: "Move 1 of your monsters from its moon to the other one. Draw 1 card." });
+sixth("vitrix", "brew", "trick", "common", 1, 1, "Cold Brew", { effect: "Draw 1 card. Until your next turn, your next Showdown Trick costs 2 energy less, but at least 1." });
+sixth("vitrix", "freeze", "trick", "common", 3, 1, "Brain Freeze", { aim: "enemyOnMoon", showdown: true, effect: "{daze} 1 enemy in this showdown." });
+sixth("vitrix", "order", "trick", "common", 1, 1, "Wrong Order", { showdown: true, effect: "Stop the enemy Trick or {action} it answers, if that costs 3 energy or less." });
+sixth("vitrix", "note", "trick", "common", 1, 1, "Note to Self", { showdown: true, effect: "Draw 1 card. {encore}: Draw 2 instead." });
+sixth("vitrix", "whiteout", "trick", "uncommon", 4, 2, "Whiteout", { showdown: true, effect: "{daze} all enemies in this showdown." });
+sixth("vitrix", "glass", "gear", "uncommon", 2, 1, "Hourglass", { power: 1, trigger: "worn", effect: "Your first Showdown Trick each turn costs 1 energy less, but at least 1.", action: { cost: 2, recycle: { vitrix: 1 }, aim: "enemyOnMoon", showdown: true, effect: "{daze} 1 enemy there." } });
+sixth("vitrix", "crane", "monster", "uncommon", 4, 1, "Origami Crane", { power: 3, trigger: "reacting", effect: "Give all your monsters in that showdown {armor:1}.", action: { cost: 1, aim: "table", showdown: true, effect: "Send this monster from its moon to your dock." } });
+sixth("vitrix", "sender", "trick", "rare", 2, 2, "Return to Sender", { aim: "enemy", showdown: true, effect: "Turn the enemy Trick it answers from 1 of your monsters onto 1 enemy." });
+sixth("vitrix", "echo", "trick", "rare", 2, 2, "Echo Chamber", { effect: "The next other Trick you play this turn happens twice." });
+
+// Green holds together: Armor in time, and nobody left behind
+sixth("mosshara", "walnut", "trick", "common", 1, 1, "Walnut Shell", { aim: "ally", showdown: true, effect: "Give 1 of your monsters {armor:3}." });
+sixth("mosshara", "hug", "trick", "common", 2, 1, "Group Hug", { aim: "moon", friendly: true, showdown: true, effect: "Give your monsters on 1 moon {armor:2}." });
+sixth("mosshara", "compost", "trick", "common", 1, 1, "Compost", { effect: "Flip 1 extra energy card. Draw 1 card." });
+sixth("mosshara", "spurt", "trick", "common", 2, 1, "Growth Spurt", { aim: "ally", effect: "Give 1 of your monsters {boost:1}. {encore}: {boost:3} instead." });
+sixth("mosshara", "popup", "trick", "common", 2, 1, "Surprise Sprout", { aim: "moon", friendly: true, showdown: true, effect: "Put 1 Thornling on 1 moon where you have monsters." });
+sixth("mosshara", "behind", "trick", "uncommon", 2, 1, "Stand Behind Me", { aim: "ally", showdown: true, effect: "Give 1 of your monsters on a moon {armor:3}. It takes damage before your others there." });
+sixth("mosshara", "potluck", "trick", "uncommon", 2, 1, "Potluck", { effect: "Draw 1 card for every 2 of your monsters, up to 3." });
+sixth("mosshara", "cozy", "gear", "uncommon", 2, 1, "Tea Cozy", { power: 1, trigger: "worn", effect: "Has +2 Power while you have 2 energy or more left.", action: { cost: 1, aim: "table", showdown: true, effect: "Give this monster {armor:2}." } });
+sixth("mosshara", "elephant", "monster", "rare", 6, 2, "Watering Elephant", { power: 5, trigger: "casting", effect: "Give your weakest other monster {boost:1}.", action: { cost: 2, aim: "ally", showdown: true, effect: "Give 1 of your monsters {armor:2}." } });
+sixth("mosshara", "net", "trick", "rare", 3, 2, "Safety Net", { aim: "moon", friendly: true, showdown: true, effect: "Your monsters on 1 moon go to your dock and heal instead of being destroyed, once each until the end of this turn." });
+
+// Violet borrows: from its monsters, from its planets, and from what's been played already
+sixth("nocthra", "leftovers", "trick", "common", 1, 1, "Leftovers", { effect: "Return the last other Trick you played to your hand, if it costs 3 energy or less." });
+sixth("nocthra", "borrow", "trick", "common", 1, 1, "Borrowed Time", { aim: "ally", showdown: true, effect: "Give 1 of your monsters {surge:3} and {weaken:2}." });
+sixth("nocthra", "fright", "trick", "common", 2, 1, "Stage Fright", { aim: "enemy", showdown: true, effect: "Give 1 enemy {weaken:1}. {encore}: {weaken:3} instead." });
+sixth("nocthra", "loan", "trick", "common", 1, 1, "Loan Shark", { effect: "Gain 4 energy." });
+sixth("nocthra", "goat", "trick", "common", 1, 1, "Scapegoat", { aim: "ally", showdown: true, effect: "Destroy 1 of your monsters. {daze} the strongest enemy in this showdown." });
+sixth("nocthra", "ticket", "trick", "uncommon", 1, 1, "Return Ticket", { aim: "ally", showdown: true, effect: "If 1 of your monsters is destroyed this turn, return it to your hand." });
+sixth("nocthra", "oil", "trick", "uncommon", 2, 1, "Midnight Oil", { aim: "ally", effect: "Give 1 of your monsters {weaken:1}. Draw 3 cards." });
+sixth("nocthra", "hat", "gear", "uncommon", 3, 1, "Witch Hat", { power: 1, trigger: "reacting", effect: "Give the strongest enemy there {weaken:1}.", action: { cost: 1, exhaust: true, aim: "table", effect: "Flip 1 extra energy card." } });
+sixth("nocthra", "worm", "monster", "rare", 5, 2, "Bookworm", { power: 4, trigger: "casting", effect: "Gain 1 energy.", action: { cost: 1, recycle: { nocthra: 1 }, aim: "table", effect: "Return the last Trick you played to your hand, if it costs 3 energy or less." } });
+sixth("nocthra", "shells", "trick", "rare", 2, 2, "Shell Game", { aim: "ally", showdown: true, effect: "Until the end of this turn, 1 of your monsters and the strongest enemy trade Power in this showdown." });
+
+// The café's: help for any deck, without Power
+sixth(undefined, "tray", "trick", "uncommon", 2, 0, "Serving Tray", { aim: "ally", showdown: true, effect: "Give 1 of your monsters {armor:2}. Draw 1 card." });
+sixth(undefined, "cookie", "trick", "uncommon", 1, 0, "Fortune Cookie", { effect: "Look at your top 2 cards. Keep 1, the other goes to the bottom. {encore}: Draw 1 card too." });
+sixth(undefined, "door", "trick", "rare", 3, 0, "Revolving Door", { aim: "ally", showdown: true, effect: "Move 1 of your monsters from your dock into this showdown, or out of it to your dock." });
 
 /**
  * Energy cards, four per planet: a common, an uncommon, a rare and a super rare. As in Riftbound they all do the same,

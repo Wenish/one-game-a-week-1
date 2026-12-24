@@ -1,6 +1,6 @@
 # How far along we are
 
-**Everything is made.** All 108 creatures on cards, every object on a Trick, Gear or energy card, and all worlds behind them come from `scripts/creatures/`.
+**Everything is made.** All 112 creatures on cards, every object on a Trick, Gear or energy card, and all worlds behind them come from `scripts/creatures/`.
 Every creature was looked at in the review room and passes `pnpm creatures:check`, and every card was repainted and looked at.
 
 The ideas are written at the top of each creature's own file. Card ids never change, because players' collections are saved by them; names may.
@@ -29,6 +29,7 @@ The ideas are written at the top of each creature's own file. Card ids never cha
 | `cindra-mole` | Drill Mole | Magma Mauler |
 | `cindra-newt` | Siege Salamander |  |
 | `cindra-phoenix` | Comet Phoenix |  |
+| `cindra-popcorn` | Popcorn Golem | new in the 6th century |
 | `cindra-rhino` | Solar Rhino |  |
 | `cindra-rooster` | Pepper Rooster |  |
 | `cindra-skull` | Deathskull in Space Wood |  |
@@ -41,6 +42,7 @@ The ideas are written at the top of each creature's own file. Card ids never cha
 
 | Id | Name | Was called |
 |---|---|---|
+| `vitrix-crane` | Origami Crane | new in the 6th century |
 | `vitrix-dolphin` | Sonar Orca |  |
 | `vitrix-drone` | Nebula Drone | new in the 5th century |
 | `vitrix-eel` | Faucet Eel | Undertow Eel |
@@ -74,6 +76,7 @@ The ideas are written at the top of each creature's own file. Card ids never cha
 | `mosshara-bee` | Honeydipper Bee | Pollen Hornet |
 | `mosshara-capybara` | Hot Spring Capybara | Cauldron Druid |
 | `mosshara-cub` | Clover Cub | Clover Wolf |
+| `mosshara-elephant` | Watering Elephant | new in the 6th century |
 | `mosshara-elk` | Lantern Elk |  |
 | `mosshara-goose` | Gardener Goose | Thorn Swan |
 | `mosshara-hive` | Walking Hive | Hivelord |
@@ -123,6 +126,7 @@ The ideas are written at the top of each creature's own file. Card ids never cha
 | `nocthra-slime` | Inkwell Slime | Ink Horror |
 | `nocthra-spider` | Puppet Spider |  |
 | `nocthra-vole` | Count Vole | Velvet Count |
+| `nocthra-worm` | Bookworm | new in the 6th century |
 
 ## Café
 

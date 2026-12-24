@@ -79,7 +79,7 @@ The first version is built. "Later" lists what isn't yet.
 - **Views** at the top: your deck, all cards, the energy deck and **Keywords**, the glossary (see Cards; on phones its triggers are a page of their own). The cashier has Buy and Sell there, the grading counter No grade and Graded. Each view can be narrowed down by planet, by century, with one more switch like "Cards I own", and with the search field, which finds names, types, rarities, planets, keywords and words in the text (`matches` in `src/shared/browse.ts`).
 - Cards are sorted by cost, with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean.
 - **Pages** (asked for by wenish) have up to 21 cards, 12 on phones. Go back and forth with ‹ and ›, straight to a page by its number, or by scrolling, swiping or the Left and Right keys. Cards are the same size on every page.
-- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's sets are the 2nd, 3rd and 4th.
+- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's sets are the 2nd to the 6th.
 - In a match it shows how many cards are left to draw (never which) and whose move it is, with the clock. It closes when you have to pick a card or the match ends.
 - Left and Right turn pages, Up and Down change the planet. Space or Escape close it. In the search field Escape empties it first.
 
@@ -104,10 +104,10 @@ The first version is built. "Later" lists what isn't yet.
 - Whoever has focus plays a Showdown Trick or passes, which hands focus over. Two passes in a row with no Tricks waiting start the clash.
 - A Trick played here waits on the **chain**, and the other player gets **priority** to respond with one of their own. Two passes in a row (playing a Trick counts as its player's first) resolve the newest Trick, then whoever played the next one gets priority. A Trick whose target is gone does nothing. Once the chain is empty, focus goes to the player who didn't have it.
 - If only one side is left on the moon and the chain is empty, the showdown ends without a clash.
-- Showdown Tricks say so on the card, like Flare Shot or Bubble Wrap (`showdown` in `src/shared/cards.ts`). Everything else is for your own turn, outside showdowns.
+- Showdown Tricks say so on the card and have a bright bolt in its corner, like Flare Shot or Bubble Wrap (`showdown` in `src/shared/cards.ts`). Everything else is for your own turn, outside showdowns.
 - The game passes for a player who, from what everyone can see (cards in hand, energy, monsters that could join), can't do anything. It doesn't when they merely hold no such Trick, because that would give their hand away.
 
-**Clash:** Both sides deal their total Power at once, filling enemy monsters in arrival order. Damage equal to Power destroys a monster. Survivors heal at end of turn. Power is both attack and health, so the weaker side is always wiped out and equal sides both are. Only a Shield can leave both sides standing: then the attackers go back to their dock.
+**Clash:** Both sides deal their total Power at once, filling enemy monsters in arrival order. Damage equal to Power destroys a monster. Survivors heal at end of turn. Power is both attack and health, so the weaker side is always wiped out and equal sides both are. A Shield, Armor or Daze can change that: a Shield or Armor takes damage in a monster's place, and a dazed monster deals none. If both sides are left standing, the attackers go back to their dock.
 
 **Capture:** Be alone on a moon at end of turn that you didn't hold when the turn began: 1 point. You hold it while a monster stays there.
 
@@ -164,6 +164,89 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 - **In a showdown** only Showdown Actions work, for both players. They wait on the chain like a Trick and can be answered. If who used it or its target is gone by then, nothing happens.
 - An Action isn't a Trick: On Trick doesn't fire and Null Signal can't stop it. Paying Power for one does fire On Recycle on your other monsters. Using one doesn't exhaust anybody unless its price says so.
 - In code: `action` on a card in `cards.ts`, its effect in `ACTIONS` and what else it needs in `ACTION_NEEDS` in `rules.ts`. `usesOf()` lists every way to use one, for the client, the bot and automatic passes.
+
+**The 6th century** (asked for by wenish as "Set 5, Spell-Heavy Expansion") is about Tricks: 35 of its 43 cards are Tricks, 22 of them Showdown Tricks. 10 per planet (8 Tricks, 1 monster, 1 Gear; 5 commons, 3 uncommons, 2 rares) and 3 Tricks for the café (2 uncommons, 1 rare). They're cheap, so a turn has room for two or three, and energy kept for the enemy's turn is worth something.
+
+![All 43 cards of the 6th century](Documentation/ArtDirection/images/century-6-cards.webp)
+
+*Cindra*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Hot Sauce, common | Trick | 2 | 1 |  | Deal 2 damage to 1 enemy. Encore: 4 instead. |
+| Flash Fry, common | Trick | 2 | 1 |  | Deal 1 damage to 1 enemy. Draw 1 card. |
+| Fan the Flames, common | Showdown Trick | 2 | 1 |  | Give 1 of your attackers Surge 3. |
+| Hot Oil, common | Showdown Trick | 2 | 1 |  | Deal 1 damage to all enemies in this showdown. Encore: 2 instead. |
+| Grease Fire, common | Showdown Trick | 2 | 1 |  | Deal 3 damage to 1 attacker. |
+| Last Call, uncommon | Trick | 3 | 1 |  | Ready 1 of your monsters. Encore: Give it Surge 2 too. |
+| Empty the Tank, uncommon | Showdown Trick | 1 | 2 |  | Use up to 5 of the energy you have left. Deal that much damage to 1 enemy. |
+| Sparkler, uncommon | Gear | 2 | 1 | +1 | On Trick: Give this monster Surge 1. Showdown Action, 1 energy + 1 Cindra Power: Double this monster's Surges. |
+| Popcorn Golem, rare | Monster | 5 | 2 | 4 | On Trick: Deal 1 damage to the weakest enemy. Showdown Action, 1 energy: Give this monster Surge 1 for each Trick you've played this turn. |
+| Grand Finale, rare | Showdown Trick | 3 | 2 |  | Deal 2 damage to the weakest enemy, once for each Trick you've played this turn, up to 5 times. |
+
+*Vitrix*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Paper Plane, common | Trick | 2 | 1 |  | Move 1 of your monsters from its moon to the other one. Draw 1 card. |
+| Cold Brew, common | Trick | 1 | 1 |  | Draw 1 card. Until your next turn, your next Showdown Trick costs 2 energy less, but at least 1. |
+| Brain Freeze, common | Showdown Trick | 3 | 1 |  | Daze 1 enemy in this showdown. |
+| Wrong Order, common | Showdown Trick | 1 | 1 |  | Stop the enemy Trick or Action it answers, if that costs 3 energy or less. |
+| Note to Self, common | Showdown Trick | 1 | 1 |  | Draw 1 card. Encore: Draw 2 instead. |
+| Whiteout, uncommon | Showdown Trick | 4 | 2 |  | Daze all enemies in this showdown. |
+| Hourglass, uncommon | Gear | 2 | 1 | +1 | While Worn: Your first Showdown Trick each turn costs 1 energy less, but at least 1. Showdown Action, 2 energy + 1 Vitrix Power: Daze 1 enemy there. |
+| Origami Crane, uncommon | Monster | 4 | 1 | 3 | On Reaction: Give all your monsters in that showdown Armor 1. Showdown Action, 1 energy: Send this monster from its moon to your dock. |
+| Return to Sender, rare | Showdown Trick | 2 | 2 |  | Turn the enemy Trick it answers from 1 of your monsters onto 1 enemy. |
+| Echo Chamber, rare | Trick | 2 | 2 |  | The next other Trick you play this turn happens twice. |
+
+*Mosshara*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Walnut Shell, common | Showdown Trick | 1 | 1 |  | Give 1 of your monsters Armor 3. |
+| Group Hug, common | Showdown Trick | 2 | 1 |  | Give your monsters on 1 moon Armor 2. |
+| Compost, common | Trick | 1 | 1 |  | Flip 1 extra energy card. Draw 1 card. |
+| Growth Spurt, common | Trick | 2 | 1 |  | Give 1 of your monsters Boost 1. Encore: Boost 3 instead. |
+| Surprise Sprout, common | Showdown Trick | 2 | 1 |  | Put 1 Thornling on 1 moon where you have monsters. |
+| Stand Behind Me, uncommon | Showdown Trick | 2 | 1 |  | Give 1 of your monsters on a moon Armor 3. It takes damage before your others there. |
+| Potluck, uncommon | Trick | 2 | 1 |  | Draw 1 card for every 2 of your monsters, up to 3. |
+| Tea Cozy, uncommon | Gear | 2 | 1 | +1 | While Worn: Has +2 Power while you have 2 energy or more left. Showdown Action, 1 energy: Give this monster Armor 2. |
+| Watering Elephant, rare | Monster | 6 | 2 | 5 | On Trick: Give your weakest other monster Boost 1. Showdown Action, 2 energy: Give 1 of your monsters Armor 2. |
+| Safety Net, rare | Showdown Trick | 3 | 2 |  | Your monsters on 1 moon go to your dock and heal instead of being destroyed, once each until the end of this turn. |
+
+*Nocthra*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Leftovers, common | Trick | 1 | 1 |  | Return the last other Trick you played to your hand, if it costs 3 energy or less. |
+| Borrowed Time, common | Showdown Trick | 1 | 1 |  | Give 1 of your monsters Surge 3 and Weaken 2. |
+| Stage Fright, common | Showdown Trick | 2 | 1 |  | Give 1 enemy Weaken 1. Encore: Weaken 3 instead. |
+| Loan Shark, common | Trick | 1 | 1 |  | Gain 4 energy. |
+| Scapegoat, common | Showdown Trick | 1 | 1 |  | Destroy 1 of your monsters. Daze the strongest enemy in this showdown. |
+| Return Ticket, uncommon | Showdown Trick | 1 | 1 |  | If 1 of your monsters is destroyed this turn, return it to your hand. |
+| Midnight Oil, uncommon | Trick | 2 | 1 |  | Give 1 of your monsters Weaken 1. Draw 3 cards. |
+| Witch Hat, uncommon | Gear | 3 | 1 | +1 | On Reaction: Give the strongest enemy there Weaken 1. Action, 1 energy + exhaust: Flip 1 extra energy card. |
+| Bookworm, rare | Monster | 5 | 2 | 4 | On Trick: Gain 1 energy. Action, 1 energy + 1 Nocthra Power: Return the last Trick you played to your hand, if it costs 3 energy or less. |
+| Shell Game, rare | Showdown Trick | 2 | 2 |  | Until the end of this turn, 1 of your monsters and the strongest enemy trade Power in this showdown. |
+
+*Café*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Serving Tray, uncommon | Showdown Trick | 2 |  |  | Give 1 of your monsters Armor 2. Draw 1 card. |
+| Fortune Cookie, uncommon | Trick | 1 |  |  | Look at your top 2 cards. Keep 1, the other goes to the bottom. Encore: Draw 1 card too. |
+| Revolving Door, rare | Showdown Trick | 3 |  |  | Move 1 of your monsters from your dock into this showdown, or out of it to your dock. |
+
+- **When a Trick can be played:** nothing new was added for it. "Open State" in the request is a Trick, for your own turn outside showdowns; "Reaction Speed" is a Showdown Trick, which works there too, on either player's turn. Every Trick shows which it is in its top right corner: a bright bolt for a Showdown Trick, a quiet clock for the others (`drawTiming` in `theme.ts`). Its explanation says the same in words.
+- **In the hand** cards that can't be played are dim, and pointing at one says why first, in red ("Not enough energy", "You aren't attacking"). A Trick that costs less right now shows that number in green over the printed one (`costOf()` in `rules.ts`; everything that needs a card's price has to ask it).
+- **Colors:** Cindra deals damage and pushes attackers, more of it for each Trick in a turn. Vitrix dazes, stops and redirects, and makes the next Trick cheaper. Mosshara protects with Armor, grows and brings company. Nocthra uses things twice: Tricks from the discard, losses, and Power borrowed from later. The café's three fit any deck and need no Power.
+- **Checked by what they do:** no card changed its color. Close calls: Scapegoat dazes, which is Vitrix's, but pays with a monster of its own, so it's violet. Paper Plane moves without being Ready, which would be red. Potluck draws for having many monsters, so it's green, not blue. Loan Shark's energy is gone by your next turn, while Compost's planet stays: violet and green.
+- **Decks it makes possible:** Cindra with many small Tricks (Sparkler, Popcorn Golem, Grand Finale), Vitrix that keeps its energy for the enemy's turn (Hourglass, Cold Brew, Origami Crane), Mosshara that can't be pushed off a moon (Tea Cozy, Group Hug, Safety Net), Nocthra that plays the same Trick again (Bookworm, Leftovers, Loan Shark).
+- **Together:** Echo Chamber doubles any Trick, also of another color. Cold Brew and Hourglass add up, down to 1 energy. Shell Game is best with your smallest monster there. Return Ticket on whoever Scapegoat takes brings it back. Fan the Flames on a monster with Sparkler, then its Action, is the biggest single attack.
+- **With older cards:** Boba Wisp, Library Kraken and every other On Trick, Star Charts for more Tricks, Dark Roast with Return Ticket. Deny answers all of it, and it's the first set that gives Deny much to do.
+- **What keeps it from running away:** Leftovers can't return a Leftovers, both ways to return a Trick stop at 3 energy and cost Power each time, and Bookworm's works once per turn. Costs never fall below 1. Echo Chamber can't double another Echo Chamber, and a doubled Trick counts as one for Encore, On Trick and Grand Finale, which stops at 5. Safety Net saves each monster once.
+- **Balance**, bot against bot with all six centuries: Cindra 50%, Vitrix 49.5%, Mosshara 50%, Nocthra 50%. One run of `balance.ts … cards` is off by up to 5 points for a single card, so these are averages of six: all 43 are between +2.9 (Grease Fire) and -3.6 (Note to Self, Midnight Oil), within what older cards do (Seed Bomb +3.7, Star Charts -3.8). Two were changed for it: Borrowed Time has Weaken 2 instead of 1, Midnight Oil costs 2 with Weaken 1 instead of 1 with Weaken 2. Bots hardly ever play Return to Sender, Echo Chamber, Last Call, Loan Shark or Gear with an Action, and don't keep energy for the enemy's turn, so their numbers say little: watch those with real players.
+- **Not there yet:** own worlds for the 9 rares, which borrow those of older ones.
 
 **The 5th century** (asked for by wenish) is a small set of travellers, 7 monsters: 3 of the planets and 4 of the café, which fit any deck.
 
@@ -408,6 +491,9 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 | Boost X | +X Power for as long as the monster lives; adds up | Fern Stag, Rich Soil |
 | Surge X | +X Power until the end of the turn; adds up | Matchbox Mimic, Overheat |
 | Weaken X | -X Power for as long as the monster lives; without Power left it's destroyed | Juicebox Bat, Dim the Lights |
+| Armor X | Takes the next X damage in the monster's place and is used up by it; adds up, stays until then; no help against Destroy or Weaken | Walnut Shell, Origami Crane |
+| Daze | Deals no damage in clashes until the end of this turn; still takes it | Brain Freeze, Whiteout |
+| Encore | What follows happens if you've played another Trick this turn, before this one or after it on the chain | Hot Sauce, Note to Self |
 | Pin | Can't move until its owner's next turn is over | Hush |
 | Ready | Can move again this turn; doesn't undo Pin | Second Wind |
 | Action | Click the monster, or who wears the Gear, to pay the price and use it, once per turn | Lighter Gecko, Travel Mug |
@@ -416,7 +502,7 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 
 - Ambush, Drift, Warp, Grow, Shell, Formation and Shield are abilities: a monster has them itself or from its Gear. The same one twice doesn't add up, the higher number counts.
 - A new keyword needs a mechanic that at least two cards share, or will. One card's own effect stays text.
-- From wenish's list, for when a card needs them: Armor X, Guard, Rally, Overrun, Cloak, Anchor, Salvage X. Use those names and meanings.
+- From wenish's list, for when a card needs them: Guard, Rally, Overrun, Cloak, Anchor, Salvage X. Use those names and meanings.
 
 **Triggers** (asked for by wenish): every other effect is written as **when: what**, and the *when* is always one of the names in `TRIGGERS` (`src/shared/cards.ts`). The card prints it in lamp color before the effect, hovering a card explains it, and its name (or the keyword's) floats over a monster when it fires.
 
@@ -428,6 +514,7 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 | On Attack | as it moves onto a moon with enemies, before anyone can respond | Oven Golem: 2 damage to the enemy that arrived first. Croissant Ram: Surge 2 |
 | On Capture | it's on a moon as its owner captures it | Storm Jelly: draw 1 card. Fern Stag: Boost 1 |
 | On Trick | each time its owner plays a Trick, before that does anything | Boba Wisp, Lightbulb Shrimp, Library Kraken |
+| On Reaction | each time its owner plays a Trick in a showdown, on either player's turn, before that does anything | Origami Crane, Witch Hat |
 | On Recycle | each time its owner pays Power for another card or its Action, before that does anything | Drill Mole, Salsa Hyena, Prism Turtle, Scarecrow Keeper, Quill Hedgehog |
 | On Kill | it's still standing after a clash that destroyed an enemy, once per clash, on either turn | Grill Boar, Caldera Bull, Solar Rhino |
 | On Death | it's destroyed or its Power is used up, on either turn | Night Owl: draw 1 card. Thornling, Shadeling, Torte Colossus |
@@ -475,7 +562,7 @@ Asked for by wenish:
 - Every screen has one clear primary action: the filled lamp-colored button (Play or what's next to you in the café, Buy, End turn or Pass, Rematch, Done). Everything else is a quiet outlined button.
 - Rules live in tooltips (hover a planet, the score, energy, End turn or "?"). On screen there's at most one short line saying what to do next.
 - Yours is always teal and at the bottom, theirs always pink and at the top. A lamp-colored base means "you can move this".
-- On cards, the energy cost is top left with a colored planet under it for each Power it costs, and Power top right (on Gear, the Power it adds), so both show in the hand.
+- On cards, the energy cost is top left with a colored planet under it for each Power it costs, and Power top right (on Gear, the Power it adds; on Tricks, a bolt or a clock for when they can be played), so both show in the hand.
 - When something isn't allowed, say why in a few words.
 
 ## Art direction

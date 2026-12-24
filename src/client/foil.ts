@@ -1724,6 +1724,9 @@ for (const [id, like] of [
   ["mosshara-acorn", "mosshara-oak"], ["nocthra-magpie", "nocthra-invite"], ["nocthra-mask", "nocthra-eclipse"], ["cafe-barista", "cafe-t1"],
   // and so do the 5th century's
   ["cafe-wraith", "nocthra-empress"], ["cafe-golem", "nocthra-t3"],
+  // the 6th century's too, each where it feels at home: a bookworm among shelves of books, a safety net in the wood of mushrooms
+  ["cindra-popcorn", "cindra-rhino"], ["cindra-finale", "cindra-chain"], ["vitrix-sender", "vitrix-t3"], ["vitrix-echo", "vitrix-null"], ["mosshara-elephant", "mosshara-t3"],
+  ["mosshara-net", "mosshara-queen"], ["nocthra-worm", "vitrix-kraken"], ["nocthra-shells", "nocthra-empress"], ["cafe-door", "cafe-t1"],
 ]) { WORLDS[id] = WORLDS[like]; }
 
 const programs = new Map<string, GlProgram>();

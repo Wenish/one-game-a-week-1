@@ -357,9 +357,11 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     goTo(sheet + by);
     if (sheet !== before) { audio.play("cardFlip"); }
   }
+  /** Fewer page buttons where the centuries beside them need the room. */
+  const shownMarks = () => pageMarks(sheet, pages, !isNarrow() && area < 760 ? 5 : PAGE_MARKS);
   const pager = new Container();
   const previous = createChip("‹", COLORS.lamp, () => goTo(sheet - 1), undefined, "cardFlip"), next = createChip("›", COLORS.lamp, () => goTo(sheet + 1), undefined, "cardFlip");
-  const marks = Array.from({ length: PAGE_MARKS }, (_, i) => createChip("", COLORS.lamp, () => goTo(pageMarks(sheet, pages, PAGE_MARKS)[i]), undefined, "cardFlip"));
+  const marks = Array.from({ length: PAGE_MARKS }, (_, i) => createChip("", COLORS.lamp, () => goTo(shownMarks()[i]), undefined, "cardFlip"));
   pager.addChild(previous.root, ...marks.map(({ root }) => root), next.root);
   page.addChild(back, ...views.map(({ chip }) => chip.root), ...groups.map(({ chip }) => chip.root), onlyChip.root, title, summary, tally, coin, ...centuries.map(({ chip }) => chip.root),
     wordsChip.root, momentsChip.root, pager, empty, everything, grid, stepper, glossary, big, side);
@@ -743,11 +745,12 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
     const paged = pages > 1 && !glossaryOpen;
     for (const { chip } of centuries) { chip.root.visible = !glossaryOpen; }
     const foot = glossaryOpen ? 0 : footHeight + 14 + (narrow && paged ? footHeight + 10 : 0);
-    placeRow(centuries, EDGE, footBottom - footHeight, narrow ? area : centuries.reduce((sum, { share }) => sum + share + 6, -6), footHeight, 6);
     pager.visible = paged;
+    let centuriesWidth = narrow ? area : centuries.reduce((sum, { share }) => sum + share + 6, -6);
     if (paged) {
-      const shown = pageMarks(sheet, pages, PAGE_MARKS), step = narrow ? 64 : 44, mark = step - 6;
+      const shown = shownMarks(), step = narrow ? 64 : 44, mark = step - 6;
       const total = step * (shown.length + 2) - 6;
+      if (!narrow) { centuriesWidth = Math.min(centuriesWidth, area - total - 16); }
       pager.position.set(narrow ? EDGE + (area - total) / 2 : EDGE + area - total, footBottom - footHeight - (narrow ? footHeight + 10 : 0));
       previous.set(false, sheet > 0);
       previous.place(0, 0, mark, footHeight);
@@ -760,6 +763,7 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
       next.set(false, sheet < pages - 1);
       next.place(step * (shown.length + 1), 0, mark, footHeight);
     }
+    placeRow(centuries, EDGE, footBottom - footHeight, centuriesWidth, footHeight, 6);
 
     // as large as the cards can be with all of them in view, and the same on every page
     const bottom = footBottom - foot;

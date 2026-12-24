@@ -1,0 +1,14 @@
+"""Leftovers: still good. Probably. It has started to look back at you."""
+from kit.anatomy import *
+
+def build(c):
+    c.slant = 0.4; B = [(0, 0x3A2470), (0.5, 0x7A5AC8), (1, 0xC8B0FF)]
+    # a lunch box, its lid pushed up from inside
+    c.add("box", box((0, 0.20, 0), (0.92, 0.36, 0.60), B), [box((x * 0.44, 0.20, z * 0.28), (0.07, 0.38, 0.07), 0xB89AF0) for x in (-1, 1) for z in (-1, 1)], mat="ceramic", rough=0.01); c.add("rim", [box((0, 0.385, z * 0.28), (0.98, 0.05, 0.07), 0xD8C4FF) for z in (-1, 1)], [box((x * 0.455, 0.385, 0), (0.07, 0.05, 0.60), 0xD8C4FF) for x in (-1, 1)], mat="ceramic", rough=0)
+    c.add("lid", box((0, 0.70, -0.20), (1.0, 0.065, 0.66), [(0, 0x6A4AB8), (1, 0xD8C4FF)], turn=(-0.62, 0, 0.05)), box((0, 0.755, -0.23), (0.34, 0.05, 0.10), 0xFF9AD0, turn=(-0.62, 0, 0.05)), mat="ceramic", rough=0); c.add("clasp", box((0, 0.36, 0.315), (0.16, 0.15, 0.04), 0xFF9AD0), mat="ceramic", rough=0)
+    # what looks out: noodles with two eyes, a tentacle of celery, and half a sandwich
+    c.add("dark", box((0, 0.40, 0), (0.86, 0.03, 0.54), 0x1E1038), mat="hide", rough=0); r = np.random.default_rng(3)
+    c.add("noodles", [ring((x, 0.45, z), s, 0.030, [(0, 0xD8A84A), (0.5, 0xFFE088), (1, 0xD8A84A)], face=(r.normal(0, 0.5), 1, r.normal(0, 0.5)), n=8) for x, z, s in ((-0.10, 0.08, 0.15), (0.06, 0.10, 0.14), (0.0, 0.0, 0.18), (0.12, -0.02, 0.13), (-0.13, -0.03, 0.12))], block([(0.10, 0.42, 0.24, 0.026), (0.13, 0.42, 0.34, 0.026), (0.12, 0.26, 0.36, 0.026), (0.16, 0.16, 0.36, 0.022)], 0xFFE088, up=(0, 0, 1), sides=5), mat="hide", rough=0)
+    for s, h in ((-1, 0.64), (1, 0.70)): c.add(f"stalk {s}", block([(s * 0.09, 0.44, 0.08, 0.032), (s * 0.11, h, 0.12, 0.028)], 0xF0C868, up=(0, 0, 1), sides=6), mat="hide", rough=0); c.add(f"ball {s}", ball((s * 0.11, h + 0.05, 0.14), 0.165, [(0, 0xE8D8FF), (1, 0xFFFFFF)], n=11), ball((s * 0.105, h + 0.045, 0.205), (0.075, 0.088, 0.05), INK, n=8), mat="ceramic", rough=0); c.add(f"spark {s}", ball((s * 0.105 + 0.017, h + 0.07, 0.232), 0.024, 0xFFFFFF, n=6), mat="eye", glow=0.6)
+    c.add("sandwich", sheet([(-0.42, 0.36, 0.10), (-0.18, 0.36, 0.14), (-0.33, 0.70, 0.10)], [(0, 0xE8B878), (1, 0xFFF0D0)], 0.07), sheet([(-0.42, 0.36, 0.02), (-0.18, 0.36, 0.06), (-0.33, 0.69, 0.02)], [(0, 0x5AAE58), (1, 0xA8E878)], 0.05), sheet([(-0.42, 0.36, -0.05), (-0.18, 0.36, -0.01), (-0.33, 0.70, -0.05)], [(0, 0xE8B878), (1, 0xFFF0D0)], 0.07), mat="hide", rough=0.01)
+    c.add("tentacle", block([(0.30, 0.38, 0.05, 0.070), (0.37, 0.58, 0.06, 0.058), (0.30, 0.76, 0.10, 0.046), (0.38, 0.88, 0.12, 0.036), (0.47, 0.84, 0.13, 0.020)], [(0, 0x8A2A7A), (0.6, 0xE85AB8), (1, 0xFFB0E0)], up=(0, 0, 1), sides=7), [ball((x, y, z), 0.05, 0xFFD0EC, n=7) for x, y, z in ((0.36, 0.52, 0.125), (0.345, 0.64, 0.13), (0.315, 0.75, 0.155))], mat="hide", rough=0.02)

@@ -62,7 +62,8 @@ export function createChoice(art: CardArt, onPick: (id: number) => void) {
       if (press) { press.time += dt; }
       const { width, height } = size;
       dim.clear().rect(0, 0, width, height).fill({ color: COLORS.space, alpha: 0.6 });
-      const step = CARD_WIDTH * SCALE + GAP;
+      // more than fit side by side overlap
+      const step = Math.min(CARD_WIDTH * SCALE + GAP, (width - 40 - CARD_WIDTH * SCALE) / Math.max(1, cards.length - 1));
       const y = height * 0.45;
       title.position.set(width / 2, y - (CARD_HEIGHT * SCALE) / 2 - 58);
       note.position.set(width / 2, title.y + 30);
