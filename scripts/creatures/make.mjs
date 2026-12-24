@@ -1,10 +1,11 @@
-// Makes creatures from start to end: pnpm creatures [--only sculpt|paint] <id…>, or without ids all of the roster.
+// Makes creatures from start to end: pnpm creatures [--only sculpt|paint|card] <id…>, or without ids all of the roster.
+// "card" makes the fine version `pnpm art:cards` paints pictures of, instead of the game's model. Worlds (sets.py) and things (objects/) only have that one.
 //   sculpt_all.py  the blocks, and a copy with many points for the paint, in Blender
 //   texture.py     paints both
 //   pack.mjs       public/assets/creatures/<id>.glb
 // BLENDER is the program, PYTHON one that has numpy, scipy, pillow and xatlas, ART_WORK the folder for what's in between.
 import { spawn } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 
 const BLENDER = process.env.BLENDER ?? (process.platform === "darwin" ? "/Applications/Blender.app/Contents/MacOS/Blender" : "blender");
 const PYTHON = process.env.PYTHON ?? "python3", WORK = process.env.ART_WORK ?? "node_modules/.cache/creatures";
@@ -23,12 +24,14 @@ const queue = [...ids];
 await Promise.all(Array.from({ length: Math.min(jobs, ids.length) }, async () => {
   for (let id = queue.shift(); id; id = queue.shift()) {
     if (only !== "paint") { await run(BLENDER, ["-b", "--factory-startup", "--python-exit-code", "1", "-P", "scripts/creatures/sculpt_all.py", "--", WORK, id]); }
-    if (id.startsWith("set-")) { await run(PYTHON, ["scripts/creatures/texture.py", WORK, id]); continue; }  // only for cards
-    if (only !== "sculpt") { await run(PYTHON, ["scripts/creatures/texture.py", WORK, "--size", size, id]); await run("node", ["scripts/creatures/pack.mjs", WORK, out, id]); }
+    if (only === "sculpt") { continue; }
+    if (only === "card" || !existsSync(`scripts/creatures/roster/${id}.py`)) { await run(PYTHON, ["scripts/creatures/texture.py", WORK, "--card", id]); }
+    else { await run(PYTHON, ["scripts/creatures/texture.py", WORK, "--size", size, id]); await run("node", ["scripts/creatures/pack.mjs", WORK, out, id]); }
+    if (only !== "paint") { rmSync(`${WORK}/${id}.npz`); }  // 10 to 30 MB each
   }
 }));
 // the game asks this list who is there
-if (out === "public/assets/creatures") {
+if (out === "public/assets/creatures" && !only) {
   const made = readdirSync(out).filter((f) => f.endsWith(".glb")).map((f) => f.slice(0, -4)).sort();
   writeFileSync("src/client/creatureList.ts", `/** Written by \`pnpm creatures\`: whose model is in public/assets/creatures. */\nexport const CREATURES: ReadonlySet<string> = new Set([\n${made.map((id) => `  "${id}",`).join("\n")}\n]);\n`);
 }

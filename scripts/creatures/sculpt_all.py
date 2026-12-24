@@ -10,4 +10,5 @@ for id in args:
     t = time.time()
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
     if id.startswith("set-"): _, planet, step = id.split("-"); c = Creature(id, zlib.crc32(id.encode())); sets.build(c, planet, int(step)); c.finish(f"{work}/{id}.npz"); continue
-    spec = importlib.util.spec_from_file_location("creature", f"{os.path.dirname(os.path.abspath(__file__))}/roster/{id}.py"); made = importlib.util.module_from_spec(spec); spec.loader.exec_module(made); c = Creature(id, zlib.crc32(id.encode())); made.build(c); c.finish(f"{work}/{id}.npz"); print(f"  {time.time() - t:.1f} s", flush=True)
+    here = os.path.dirname(os.path.abspath(__file__)); file = next(f for f in (f"{here}/roster/{id}.py", f"{here}/objects/{id}.py") if os.path.exists(f))
+    spec = importlib.util.spec_from_file_location("creature", file); made = importlib.util.module_from_spec(spec); spec.loader.exec_module(made); c = Creature(id, zlib.crc32(id.encode())); made.build(c); c.finish(f"{work}/{id}.npz"); print(f"  {time.time() - t:.1f} s", flush=True)

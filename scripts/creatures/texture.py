@@ -6,7 +6,7 @@ pillow and xatlas.
   python scripts/creatures/texture.py <work> [--size 512] <id…>
 
 From <work>/<id>.npz it makes <id>-color.webp, <id>-detail.webp (how much it glows), <id>.bin with
-the light mesh for `pack.mjs`, and ply/<id>.ply with every point of the full sculpture painted, for the card painter.
+the light mesh for `pack.mjs`, or with --card ply/<id>.ply: every point of the full sculpture painted, for the card painter.
 """
 import json, os, sys, zlib
 import numpy as np
@@ -221,10 +221,10 @@ def ply(path, d, color, glow):
     k = d["piece"]; n = len(d["v"]); rows = np.column_stack([d["v"], d["n"], color, d["open"], glow * 0.42, np.maximum(d["p_rough"][k], 0.72), d["p_metal"][k] * 0.3, np.where(d["p_clear"][k] > 0.5, 1.0, d["p_rim"][k] * 0.5)]).astype("<f4"); names = ["x", "y", "z", "nx", "ny", "nz", "r", "g", "b", "open", "glow", "rough", "metal", "rim"]
     head = "ply\nformat binary_little_endian 1.0\nelement vertex %d\n%s\nelement face %d\nproperty list uchar int vertex_indices\nend_header\n" % (n, "\n".join(f"property float {x}" for x in names), len(d["f"])); faces = np.zeros(len(d["f"]), np.dtype([("n", "u1"), ("i", "<i4", 3)])); faces["n"] = 3; faces["i"] = d["f"]; open(path, "wb").write(head.encode() + rows.tobytes() + faces.tobytes())
 
-def main(work, id, size):
+def main(work, id, size, card):
     global KEY
     d = dict(np.load(f"{work}/{id}.npz")); KEY = unit(np.array([0.26 * float(d["slant"]), 0.80, 0.50])); d["id"] = id; d = study(d); strokes = cells(d, np.random.default_rng(zlib.crc32(id.encode())))
-    if not id.startswith("set-"): game(work, id, size, d, strokes)
+    if not card: return game(work, id, size, d, strokes)
     # the full sculpture, painted with the same strokes, for the card painter
     d = finer(d, 2, 420_000 if id.startswith("set-") else 260_000); color, glow = paint(d, strokes, {**{x: d[x] for x in FIELDS}, "piece": d["piece"].astype(int), "part": d["part"].astype(int), "plane": d["plane"]}); os.makedirs(f"{work}/ply", exist_ok=True); ply(f"{work}/ply/{id}.ply", d, color, glow); print(f"PAINTED {id}", flush=True)
 
@@ -241,6 +241,7 @@ def game(work, id, size, d, strokes):
     print(f"PAINTED {id}: {len(V)} points, {tris.size // 3} triangles, {charts} islands, {info['covered']:.0%} of the texture used, {(os.path.getsize(f'{work}/{id}-color.webp') + os.path.getsize(f'{work}/{id}-detail.webp')) / 1024:.0f} KB of pictures", flush=True)
 
 if __name__ == "__main__":
-    args = sys.argv[1:]; work = args.pop(0); size = 512
+    args = sys.argv[1:]; work = args.pop(0); size, card = 512, False
     if args[0] == "--size": size = int(args[1]); args = args[2:]
-    for id in args: main(work, id, size)
+    if args[0] == "--card": card = True; args = args[1:]
+    for id in args: main(work, id, size, card)
