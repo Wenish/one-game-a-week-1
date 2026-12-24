@@ -89,3 +89,14 @@ def cup(c, at, r, high, color, sides=9, handle=0, drink=0x5A2C1C, name="cup", fo
 
 def leaf(root, tip, wide, color=0x5AA048, bow=0.03, face=(0, 1, 0.3), thick=0.012, outline="leaf", cup=0.25):
     a, b = vec(root), vec(tip); return plate([a, (a + b) / 2 + unit(face) * bow, b], wide, thick, [(0, dark(color)), (0.55, color), (1, light(color, 0.35))], face=face, outline=outline, cup=cup)
+
+def ring(at, r, wide, color, face=(0, 0, 1), n=10, arc=TAU, start=0.0, sides=5):
+    """A hoop of `n` straight pieces around `at` that looks along `face`: glasses, handles, rims, links. `arc` below TAU leaves it open."""
+    f = unit(face); x = unit(np.cross([0, 1, 0] if abs(f[1]) < 0.9 else [0, 0, -1], f)); y = np.cross(f, x); a = start + np.linspace(0, arc, n + 1); a = np.append(a, a[1]) if arc >= TAU else a; q = vec(at) + (x * np.cos(a)[:, None] + y * np.sin(a)[:, None]) * r
+    return block([(*p, wide) for p in q], color, up=f, sides=sides, cap=(0.1, 0.1))
+
+def sheet(corners, color, thick=0.014):
+    """Paper, card and folded cloth: a flat cut shape with real thickness. `corners` go around it, a ramp runs from the first one to the one farthest from it."""
+    p = vec(corners); m = p.mean(0); n = unit(np.cross(p[1] - p[0], p[2] - p[0])) * thick / 2; k = len(p); v = np.concatenate([p + n, p - n, [m + n, m - n]]); d = np.linalg.norm(np.concatenate([p, p, [m, m]]) - p[0], axis=1); f = []
+    for i in range(k): j = (i + 1) % k; f += [(i, j, 2 * k), (k + j, k + i, 2 * k + 1), (i, k + i, k + j), (i, k + j, j)]
+    return Mesh(v, f, color, d / d.max())

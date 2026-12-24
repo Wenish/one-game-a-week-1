@@ -1,4 +1,4 @@
-import { CARDS, CHEAPEST_RESPONSE, PLANETS, recycled, type Ability, type Aim, type CardAction, type Cost, type PlanetId, type Trigger } from "./cards.js";
+import { CARDS, CHEAPEST_RESPONSE, PLANETS, recycled, type Ability, type Aim, type Card, type CardAction, type Cost, type PlanetId, type Trigger } from "./cards.js";
 import { CHANNEL, HOLD_CAP, LAST_ROUND, LOOK_CARDS, MOONS, MOON_SLOTS, OPENING_HAND, PLANET_PILE, WIN_SCORE } from "./constants.js";
 
 export type Seat = 0 | 1;
@@ -22,6 +22,12 @@ export interface Monster {
   surge: number;
   /** Blocks the next damage. */
   shielded: boolean;
+  /** Takes this much damage before the monster does. */
+  armor: number;
+  /** Deals no damage in clashes until the end of this turn. */
+  dazed: boolean;
+  /** What happens instead of, or after, being destroyed this turn: see `FATES`. */
+  fate: number;
   gear: string;
   damage: number;
   /** Just played or exhausted, so it can't move before its owner's next turn. */
@@ -47,6 +53,15 @@ export interface Side {
   /** The card of the last monster it lost, "" for none. */
   lost: string;
   lostLook?: string;
+  /** The last Trick it played, "" for none or if it's gone since. */
+  spent: string;
+  spentLook?: string;
+  /** Tricks played this turn, for Encore. */
+  tricks: number;
+  /** How much less its next Showdown Trick costs, until its next turn. */
+  brewed: number;
+  /** Its next Trick this turn happens twice. */
+  echo: boolean;
   /** The conditions of the cards still in the deck, by card. Which copy it is shows when it's drawn. */
   looks: Record<string, string[]>;
   /** Its energy deck: a card for each place on the table, sorted by color. */
@@ -77,6 +92,8 @@ export interface ChainItem {
   /** For an Action, the monster that uses it, or that wears the Gear. -1 for Tricks. */
   source: number;
   look?: string;
+  /** Echo Chamber: it happens twice. */
+  twice?: boolean;
 }
 
 /**
@@ -137,6 +154,10 @@ export type GameEvent =
   /** A Trick or an Action (then with its `source`) left the chain. `fizzled` when its target was gone. */
   | { type: "resolve"; seat: number; card: string; look?: string; fizzled: boolean; monster?: number; moon?: number; source: number }
   | { type: "clash"; moon: number }
+  /** A Trick happens for the second time, thanks to Echo Chamber. */
+  | { type: "echo"; seat: number; card: string; monster?: number; moon?: number }
+  /** Safety Net caught a monster: it's in its dock instead of destroyed. */
+  | { type: "saved"; monster: number }
   /** Both sides survived the clash, so the attackers went back to their dock. */
   | { type: "standoff"; moon: number }
   | { type: "capture"; seat: number; moon: number }
@@ -154,6 +175,16 @@ const offDeck = (match: Match, side: Side, card: string): HandCard => ({ id: mat
 function returnLost(match: Match, side: Side) {
   side.hand.push({ id: match.nextId++, card: side.lost, look: side.lostLook });
   side.lost = "";
+}
+
+/** Tricks only come back while they cost this much energy or less, and Leftovers never do: so nothing goes on forever. */
+const LEFT_OVER = 3;
+/** Why the last Trick a side played can't come back to its hand, or null. */
+const whyNotAgain = ({ spent }: Side) => !spent ? "There's no Trick to return" : spent === "nocthra-leftovers" ? "Leftovers can't be returned"
+  : CARDS[spent].cost > LEFT_OVER ? `${CARDS[spent].name} costs more than ${LEFT_OVER} energy` : null;
+function returnSpent(match: Match, side: Side) {
+  side.hand.push({ id: match.nextId++, card: side.spent, look: side.spentLook });
+  side.spent = "";
 }
 
 function draw(match: Match, seat: number): boolean {
@@ -178,7 +209,7 @@ export function createMatch(planets: PlanetId[][], decks: string[][], first: num
   const match: Match = {
     round: 1, turn: first, first, sudden: false, winner: -1, winMoon: -1, nextId, monsters: [], showdown: null, cast: 0,
     sides: decks.map((deck, seat) => ({
-      planets: planets[seat], deck: [...deck], hand: [] as HandCard[], looking: [] as HandCard[], lost: "", looks: looks[seat], energy: 0, score: 0,
+      planets: planets[seat], deck: [...deck], hand: [] as HandCard[], looking: [] as HandCard[], lost: "", spent: "", tricks: 0, brewed: 0, echo: false, looks: looks[seat], energy: 0, score: 0,
       energies: places[seat].map((i) => shuffled[seat][i]),
       pile: shuffled[seat].map((_, i) => places[seat].indexOf(i)).slice(seat === first ? 0 : 1), // going second is worth one more
     })),
@@ -206,6 +237,7 @@ export function powerOf(match: Match, m: Monster): number {
     power += beside.filter((o) => o.card === "mosshara-marshal").length;
     if (m.card === "mosshara-bear") { power += others.length; }
   }
+  if (m.gear === "mosshara-cozy" && match.sides[m.owner].energy >= 2) { power += 2; }
   return Math.max(0, power);
 }
 
@@ -217,8 +249,9 @@ export function movesLeft(m: Monster): number {
 export const at = (match: Match, zone: number, seat: number) =>
   match.monsters.filter((m) => m.zone === zone && m.owner === seat).sort((a, b) => a.order - b.order);
 
+/** What a side deals in a clash: the Power of all its monsters there but dazed ones. */
 export const totalPower = (match: Match, moon: number, seat: number) =>
-  at(match, moon, seat).reduce((sum, m) => sum + powerOf(match, m), 0);
+  at(match, moon, seat).reduce((sum, m) => sum + (m.dazed ? 0 : powerOf(match, m)), 0);
 
 export const isContested = (match: Match, moon: number) =>
   at(match, moon, 0).length > 0 && at(match, moon, 1).length > 0;
@@ -240,6 +273,13 @@ function flip(side: Side, count: number): number {
   return before - side.pile.length;
 }
 
+/** What a card costs its player right now. Only Showdown Tricks get cheaper, and never below 1 energy. */
+export function costOf(match: Match, seat: number, card: Card): number {
+  if (!card.showdown) { return card.cost; }
+  const first = !(match.cast & (1 << seat)) && match.monsters.some((m) => m.owner === seat && m.gear === "vitrix-glass");
+  return Math.max(Math.min(1, card.cost), card.cost - match.sides[seat].brewed - (first ? 1 : 0));
+}
+
 /** Why this side can't pay for a card, or null. Energy and Power are paid apart: the same planet can give both. */
 export function whyNotPay(side: Side, card: Cost): string | null {
   for (const [planet, count] of recycled(card)) {
@@ -259,7 +299,9 @@ export function whyNotCard(match: Match, seat: number, id: string): string | nul
   const card = CARDS[id];
   if (match.showdown && !card.showdown) { return "Only Showdown Tricks can be played now"; }
   if (id === "mosshara-deny" && !(match.cast & (1 << other(seat)))) { return "Your opponent hasn't played a Showdown Trick this turn"; }
-  return whyNotPay(match.sides[seat], card);
+  const cost = costOf(match, seat, card);
+  if (id === "cindra-tank" && match.sides[seat].energy === cost) { return "Keep some energy: that's what deals the damage"; }
+  return whyNotPay(match.sides[seat], { ...card, cost });
 }
 
 /** The Action of a monster, or of its Gear, with the card it's printed on. */
@@ -353,6 +395,7 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
     if (at(match, action.moon, target).length === 0) {
       return target === seat ? "You have no monsters there" : "There are no enemies there";
     }
+    return NEEDS[card.id]?.(match, seat, null, action.moon) ?? null;
   } else if (card.aim !== "table") {
     const m = match.monsters.find((m) => m.id === action.monster);
     const reason = whyNotAim(seat, card.aim, m);
@@ -366,8 +409,15 @@ export function whyNot(match: Match, seat: number, action: Action): string | nul
 const someOnMoons = (match: Match) => match.monsters.some((m) => m.zone !== DOCK) ? null : "There are no monsters on the moons";
 const unflipped = (match: Match, seat: number) => match.sides[seat].pile.length === 0 ? "All your energy cards are on the table" : null;
 
+const deckLeft = (match: Match, seat: number) => match.sides[seat].deck.length > 0 ? null : "Your deck is empty";
+const inShowdown = (match: Match) => match.showdown ? null : "It only works in a showdown";
+/** For Tricks aimed at someone in the showdown. */
+const fighting = (match: Match, target: Monster) => inShowdown(match) ?? (target.zone === match.showdown.moon ? null : "Pick one in this showdown");
+/** The enemy Trick or Action on top of the chain, if there is one to answer. */
+const answered = (match: Match, seat: number) => { const top = match.showdown?.chain.at(-1); return top?.seat === other(seat) ? top : undefined; };
+
 /** What else a Trick needs besides its aim: why it can't be played, or null. Checked again as it leaves the chain. */
-const NEEDS: Record<string, (match: Match, seat: number, target: Monster) => string | null> = {
+const NEEDS: Record<string, (match: Match, seat: number, target: Monster, moon?: number) => string | null> = {
   "nocthra-t2": (_match, _seat, target) => target.pinned ? "It's already pinned" : null,
   "mosshara-t3": unflipped,
   "cafe-lotus": unflipped,
@@ -390,9 +440,46 @@ const NEEDS: Record<string, (match: Match, seat: number, target: Monster) => str
   "nocthra-bargain": (match, seat) => match.monsters.some((m) => m.owner !== seat) ? null : "There are no enemies",
   "nocthra-eclipse": (match) => [0, 1].some((s) => allOf(match, s).length > 1) ? null : "Nobody has more than one monster",
   "nocthra-echo": (match, seat) => match.sides[seat].lost ? null : "You haven't lost a monster yet",
+  "cindra-fan": (match, seat, target) => fighting(match, target) ?? (match.turn === seat ? null : "You aren't attacking"),
+  "cindra-spit": inShowdown,
+  "cindra-grease": (match, seat, target) => fighting(match, target) ?? (match.turn === seat ? "They aren't attacking" : null),
+  "cindra-finale": (match, seat) => match.monsters.some((m) => m.owner !== seat) ? null : "There are no enemies",
+  "vitrix-plane": (match, seat, target) => crossing(match, seat, target),
+  "vitrix-freeze": (match, _seat, target) => fighting(match, target) ?? (target.dazed ? "It's dazed already" : null),
+  "vitrix-order": (match, seat) => {
+    const top = answered(match, seat);
+    if (!top) { return "It has to answer an enemy Trick or Action"; }
+    return (top.source === -1 ? CARDS[top.card] : CARDS[top.card].action).cost <= CHEAP_ORDER ? null : `That costs more than ${CHEAP_ORDER} energy`;
+  },
+  "vitrix-note": deckLeft,
+  "vitrix-whiteout": inShowdown,
+  "vitrix-sender": (match, seat, target) => {
+    const top = answered(match, seat), aim = top?.source === -1 && CARDS[top.card].aim;
+    if ((aim !== "enemy" && aim !== "enemyOnMoon") || match.monsters.find((m) => m.id === top.monster)?.owner !== seat) { return "It has to answer a Trick aimed at one of your monsters"; }
+    return aim === "enemyOnMoon" && target.zone === DOCK ? "Pick an enemy on a moon" : NEEDS[top.card]?.(match, top.seat, target) ? "That Trick can't be turned onto it" : null;
+  },
+  "mosshara-popup": (match, seat, _target, moon) => at(match, moon, seat).length < MOON_SLOTS ? null : "That moon is full",
+  "mosshara-behind": (_match, _seat, target) => target.zone === DOCK ? "Pick one on a moon" : null,
+  "mosshara-potluck": (match, seat) => allOf(match, seat).length < 2 ? "You need 2 monsters" : deckLeft(match, seat),
+  "nocthra-leftovers": (match, seat) => whyNotAgain(match.sides[seat]),
+  "nocthra-goat": inShowdown,
+  "nocthra-ticket": (_match, _seat, target) => target.fate === FATES.hand ? "It has a ticket already" : null,
+  "nocthra-oil": deckLeft,
+  "nocthra-shells": (match, seat, target) => fighting(match, target)
+    ?? (at(match, target.zone, other(seat)).some((m) => powerOf(match, m) > powerOf(match, target)) ? null : "No enemy there has more Power"),
+  "cafe-cookie": deckLeft,
+  "cafe-door": (match, seat, target) => {
+    if (!match.showdown) { return "It only works in a showdown"; }
+    const { moon } = match.showdown;
+    if (target.zone === moon) { return null; }
+    return target.zone !== DOCK ? "Pick one in your dock or in this showdown" : target.pinned ? "It's pinned" : at(match, moon, seat).length >= MOON_SLOTS ? "That moon is full" : null;
+  },
   "nocthra-invite": (match, _seat, target) => powerOf(match, target) - target.damage <= INVITED ? null : `It has more than ${INVITED} Power`,
 };
 type Need = (match: Match, seat: number, self: Monster, target: Monster) => string | null;
+/** Why this monster can't go straight from its moon to the other one. */
+const crossing = (match: Match, seat: number, target: Monster) => target.zone === DOCK ? "Pick one on a moon" : target.pinned ? "It's pinned"
+  : at(match, 1 - target.zone, seat).length >= MOON_SLOTS ? "The other moon is full" : null;
 const enemiesThere: Need = (match, seat, self) => self.zone !== DOCK && at(match, self.zone, other(seat)).length > 0 ? null : "There are no enemies with it on a moon";
 const somethingToDraw: Need = (match, seat) => match.sides[seat].deck.length > 0 ? null : "Your deck is empty";
 const unshielded: Need = (_match, _seat, self, target) => (target ?? self).shielded ? "It already has a Shield" : null;
@@ -401,8 +488,7 @@ const ACTION_NEEDS: Record<string, Need> = {
   "cindra-goat": (_match, _seat, self) => self.pinned ? "It's pinned" : movesLeft(self) > 0 ? "It can move already" : null,
   "cindra-grinder": enemiesThere,
   "cindra-skillet": (_match, _seat, self, target) => target.zone === self.zone ? null : "Pick an enemy on its moon",
-  "vitrix-penguin": (match, seat, _self, target) => target.zone === DOCK ? "Pick one on a moon" : target.pinned ? "It's pinned"
-    : at(match, 1 - target.zone, seat).length >= MOON_SLOTS ? "The other moon is full" : null,
+  "vitrix-penguin": (match, seat, _self, target) => crossing(match, seat, target),
   "vitrix-walrus": unshielded,
   "vitrix-umbrella": unshielded,
   "vitrix-dolphin": somethingToDraw,
@@ -425,7 +511,21 @@ const ACTION_NEEDS: Record<string, Need> = {
   "cafe-mug": somethingToDraw,
   "cafe-turret": (_match, _seat, self, target) => target.zone === self.zone ? null : "Pick an enemy on its moon",
   "cafe-golem": unshielded,
+  "cindra-wand": (_match, _seat, self) => self.surge > 0 ? null : "It has no Surge yet",
+  "cindra-popcorn": (match, seat) => match.sides[seat].tricks > 0 ? null : "You haven't played a Trick this turn",
+  "vitrix-glass": (_match, _seat, self, target) => target.zone !== self.zone ? "Pick an enemy on its moon" : target.dazed ? "It's dazed already" : null,
+  "vitrix-crane": (_match, _seat, self) => self.zone === DOCK ? "It's in your dock already" : null,
+  "nocthra-hat": (match, seat) => unflipped(match, seat),
+  "nocthra-worm": (match, seat) => whyNotAgain(match.sides[seat]),
 };
+/** The most energy a Trick or an Action may cost to be stopped by Wrong Order. */
+const CHEAP_ORDER = 3;
+/** What Empty the Tank can use at most. */
+const TANK = 5;
+/** How often Grand Finale strikes at most. */
+const FINALE = 5;
+/** What a monster's `fate` can be: Safety Net takes it to its dock instead of being destroyed, Return Ticket to its owner's hand afterwards. */
+const FATES = { none: 0, dock: 1, hand: 2 };
 /** The most Power a monster can have to be sent home by Propeller Puffin. */
 const PUFFED = 3;
 /** The most Power a monster can have to be taken by Moonlit Invitation. */
@@ -444,6 +544,10 @@ const pin = (m: Monster) => { m.pinned = true; };
 const ready = (m: Monster) => { m.tired = false; m.used = 0; };
 const surge = (m: Monster, amount: number) => { m.surge += amount; };
 const weaken = (m: Monster, amount: number) => { m.bonus -= amount; };
+const armor = (m: Monster, amount: number) => { m.armor = Math.min(MOST_BOOSTS, m.armor + amount); };
+const daze = (m: Monster) => { m.dazed = true; };
+/** Encore: another Trick was played this turn besides the one that asks. */
+const encore = (match: Match, seat: number) => match.sides[seat].tricks > 1;
 const actAgain = (m: Monster) => { m.acts = m.gearActs = 0; };
 
 const byPower = (match: Match, monsters: Monster[]) => [...monsters].sort((a, b) => powerOf(match, b) - powerOf(match, a) || a.order - b.order);
@@ -453,7 +557,7 @@ const allOf = (match: Match, seat: number) => match.monsters.filter((m) => m.own
 function summon(match: Match, owner: number, card: string, events: GameEvent[], look = ""): Monster {
   const id = match.nextId++;
   const monster: Monster = {
-    id, owner, card, zone: DOCK, order: id, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "",
+    id, owner, card, zone: DOCK, order: id, bonus: 0, grown: 0, surge: 0, shielded: false, armor: 0, dazed: false, fate: FATES.none, gear: "",
     damage: 0, tired: true, used: 0, pinned: false, acts: 0, gearActs: 0, look, gearLook: "",
   };
   match.monsters.push(monster);
@@ -470,13 +574,14 @@ function sprout(match: Match, owner: number, events: GameEvent[], card = "mossha
 
 function look(match: Match, seat: number, count: number): boolean {
   const side = match.sides[seat], { deck, looking } = side;
-  while (looking.length < count && deck.length > 0) { looking.push(offDeck(match, side, deck.pop())); }
+  for (const all = looking.length + count; looking.length < all && deck.length > 0;) { looking.push(offDeck(match, side, deck.pop())); }
   return looking.length > 0;
 }
 
 function take(match: Match, target: Monster, seat: number) {
   target.owner = seat;
   target.tired = true;
+  target.fate = FATES.none;
   sendTo(match, target, DOCK);
 }
 
@@ -714,6 +819,32 @@ const MONSTER_EFFECTS: Record<string, MonsterEffect> = {
     return true;
   },
   "nocthra-empress": (match, self, events) => sprout(match, self.owner, events, "nocthra-m1"),
+
+  "cindra-wand": (_match, self) => { surge(self, 1); return true; },
+  "cindra-popcorn": (match, self, events) => {
+    const target = byPower(match, allOf(match, other(self.owner)).filter((m) => m.damage < powerOf(match, m))).at(-1);
+    if (!target) { return false; }
+    hit(target, 1, events);
+    return true;
+  },
+  "vitrix-crane": (match, self) => {
+    const friends = at(match, match.showdown.moon, self.owner);
+    for (const m of friends) { armor(m, 1); }
+    return friends.length > 0;
+  },
+  "mosshara-elephant": (match, self) => {
+    const target = byPower(match, allOf(match, self.owner).filter((m) => m !== self)).at(-1);
+    if (!target) { return false; }
+    boost(target, 1);
+    return true;
+  },
+  "nocthra-hat": (match, self) => {
+    const [target] = self.zone === DOCK ? [] : byPower(match, at(match, self.zone, other(self.owner)));
+    if (!target) { return false; }
+    weaken(target, 1);
+    return true;
+  },
+  "nocthra-worm": (match, self) => { match.sides[self.owner].energy++; return true; },
 };
 
 /** Abilities that happen at a moment. Drift, Shell and Formation last, so `movesLeft` and `powerOf` handle them. */
@@ -750,13 +881,20 @@ function hit(m: Monster, amount: number, events: GameEvent[]) {
     events.push({ type: "block", monster: m.id });
     return;
   }
+  if (m.armor > 0) {
+    const taken = Math.min(m.armor, amount);
+    m.armor -= taken;
+    amount -= taken;
+    if (amount === 0) { events.push({ type: "block", monster: m.id }); return; }
+  }
   m.damage += amount;
   events.push({ type: "damage", monster: m.id, amount });
 }
 
-/** Takes all the Power a monster has left. Shields don't help. */
+/** Takes all the Power a monster has left. Shields and Armor don't help. */
 function destroy(match: Match, m: Monster, events: GameEvent[]) {
   m.shielded = false;
+  m.armor = 0;
   hit(m, powerOf(match, m) - m.damage, events);
 }
 
@@ -769,6 +907,9 @@ function fire(match: Match, trigger: Trigger, self: Monster, events: GameEvent[]
 function fireOwn(match: Match, trigger: Trigger, self: Monster, events: GameEvent[]) {
   if (CARDS[self.card].trigger === trigger && MONSTER_EFFECTS[self.card]?.(match, self, events)) {
     events.push({ type: "trigger", monster: self.id, seat: self.owner, card: self.card, look: self.look, trigger });
+  }
+  if (self.gear && CARDS[self.gear].trigger === trigger && MONSTER_EFFECTS[self.gear]?.(match, self, events)) {
+    events.push({ type: "trigger", monster: self.id, seat: self.owner, card: self.gear, look: self.gearLook, trigger });
   }
 }
 
@@ -784,10 +925,20 @@ function fireAbilities(trigger: Trigger, self: Monster, events: GameEvent[], fro
 function cleanup(match: Match, events: GameEvent[]) {
   // what one does as it dies can destroy others
   for (let dead: Monster[]; (dead = match.monsters.filter((m) => m.damage >= powerOf(match, m))).length > 0;) {
+    // whoever is caught only counts as dead if there's nothing left of its Power, and is caught once
+    for (const m of dead.filter((m) => m.fate === FATES.dock && powerOf(match, m) > 0)) {
+      dead = dead.filter((o) => o !== m);
+      m.fate = FATES.none;
+      m.damage = 0;
+      sendTo(match, m, DOCK);
+      events.push({ type: "saved", monster: m.id });
+    }
     match.monsters = match.monsters.filter((m) => !dead.includes(m));
     for (const m of dead) {
-      match.sides[m.owner].lost = m.card === "cindra-phoenix" ? "" : m.card; // that one isn't lost
+      const back = m.fate === FATES.hand && m.card !== "cindra-phoenix"; // that one comes back by itself
+      match.sides[m.owner].lost = back || m.card === "cindra-phoenix" ? "" : m.card; // what comes back isn't lost
       match.sides[m.owner].lostLook = m.look;
+      if (back) { match.sides[m.owner].hand.push({ id: match.nextId++, card: m.card, look: m.look }); }
       fire(match, "destroyed", m, events);
       for (const friend of allOf(match, m.owner)) { fire(match, "mourning", friend, events); }
     }
@@ -903,6 +1054,7 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
   "vitrix-tide": (match, seat, _target, moon) => { for (const m of at(match, moon, other(seat))) { sendTo(match, m, DOCK); } },
   "vitrix-null": (match, seat) => {
     const { card, look } = match.showdown.chain.pop();
+    match.sides[other(seat)].spent = "";
     match.sides[seat].hand.push({ id: match.nextId++, card, look });
   },
   "nocthra-bargain": (match, seat, target, _moon, events) => {
@@ -938,7 +1090,112 @@ const TRICKS: Record<string, (match: Match, seat: number, target: Monster, moon:
     const doomed = [0, 1].flatMap((s) => byPower(match, allOf(match, s)).slice(1));
     for (const m of doomed) { destroy(match, m, events); }
   },
+
+  "cindra-sauce": (match, seat, target, _moon, events) => hit(target, encore(match, seat) ? 4 : 2, events),
+  "cindra-fry": (match, seat, target, _moon, events) => {
+    hit(target, 1, events);
+    draw(match, seat);
+  },
+  "cindra-fan": (_match, _seat, target) => surge(target, 3),
+  "cindra-spit": (match, seat, _target, _moon, events) => { for (const m of at(match, match.showdown.moon, other(seat))) { hit(m, encore(match, seat) ? 2 : 1, events); } },
+  "cindra-grease": (_match, _seat, target, _moon, events) => hit(target, 3, events),
+  "cindra-call": (match, seat, target) => {
+    ready(target);
+    if (encore(match, seat)) { surge(target, 2); }
+  },
+  "cindra-tank": (match, seat, target, _moon, events) => {
+    const side = match.sides[seat], amount = Math.min(TANK, side.energy);
+    side.energy -= amount;
+    if (amount > 0) { hit(target, amount, events); }
+  },
+  "cindra-finale": (match, seat, _target, _moon, events) => {
+    for (let i = Math.min(FINALE, match.sides[seat].tricks); i > 0; i--) {
+      const target = byPower(match, allOf(match, other(seat)).filter((m) => m.damage < powerOf(match, m))).at(-1);
+      if (target) { hit(target, 2, events); }
+    }
+  },
+  "vitrix-plane": (match, seat, target, _moon, events) => {
+    draw(match, seat);
+    travel(match, target, 1 - target.zone, events);
+  },
+  "vitrix-brew": (match, seat) => {
+    draw(match, seat);
+    match.sides[seat].brewed += 2;
+  },
+  "vitrix-freeze": (_match, _seat, target) => daze(target),
+  "vitrix-order": (match) => { match.showdown.chain.pop(); },
+  "vitrix-note": (match, seat) => {
+    draw(match, seat);
+    if (encore(match, seat)) { draw(match, seat); }
+  },
+  "vitrix-whiteout": (match, seat) => { for (const m of at(match, match.showdown.moon, other(seat))) { daze(m); } },
+  "vitrix-sender": (match, _seat, target) => { match.showdown.chain.at(-1).monster = target.id; },
+  "vitrix-echo": (match, seat) => { match.sides[seat].echo = true; },
+  "mosshara-walnut": (_match, _seat, target) => armor(target, 3),
+  "mosshara-hug": (match, seat, _target, moon) => { for (const m of at(match, moon, seat)) { armor(m, 2); } },
+  "mosshara-compost": (match, seat) => {
+    flip(match.sides[seat], 1);
+    draw(match, seat);
+  },
+  "mosshara-spurt": (match, seat, target) => boost(target, encore(match, seat) ? 3 : 1),
+  "mosshara-popup": (match, seat, _target, moon, events) => { sprout(match, seat, events, undefined, moon); },
+  "mosshara-behind": (match, seat, target) => {
+    armor(target, 3);
+    // the same places in line, given out again with this one first
+    const line = at(match, target.zone, seat), places = line.map((m) => m.order);
+    [target, ...line.filter((m) => m !== target)].forEach((m, i) => { m.order = places[i]; });
+  },
+  "mosshara-potluck": (match, seat) => { for (let i = Math.min(3, Math.floor(allOf(match, seat).length / 2)); i > 0; i--) { draw(match, seat); } },
+  "mosshara-net": (match, seat, _target, moon) => { for (const m of at(match, moon, seat)) { m.fate = FATES.dock; } },
+  "nocthra-leftovers": (match, seat) => {
+    returnSpent(match, match.sides[seat]);
+    match.sides[seat].spent = "nocthra-leftovers";
+  },
+  "nocthra-borrow": (_match, _seat, target) => {
+    surge(target, 3);
+    weaken(target, 2);
+  },
+  "nocthra-fright": (match, seat, target) => weaken(target, encore(match, seat) ? 3 : 1),
+  "nocthra-loan": (match, seat) => { match.sides[seat].energy += 4; },
+  "nocthra-goat": (match, seat, target, _moon, events) => {
+    const [enemy] = byPower(match, at(match, match.showdown.moon, other(seat)).filter((m) => !m.dazed));
+    destroy(match, target, events);
+    if (enemy) { daze(enemy); }
+  },
+  "nocthra-ticket": (_match, _seat, target) => { target.fate = FATES.hand; },
+  "nocthra-oil": (match, seat, target) => {
+    weaken(target, 1);
+    for (let i = 0; i < 3; i++) { draw(match, seat); }
+  },
+  "nocthra-shells": (match, seat, target) => {
+    const [enemy] = byPower(match, at(match, match.showdown.moon, other(seat)));
+    if (!enemy) { return; }
+    const more = powerOf(match, enemy) - powerOf(match, target);
+    surge(target, more);
+    surge(enemy, -more);
+  },
+  "cafe-tray": (match, seat, target) => {
+    armor(target, 2);
+    draw(match, seat);
+  },
+  "cafe-cookie": (match, seat) => {
+    look(match, seat, 2);
+    if (encore(match, seat)) { draw(match, seat); }
+  },
+  "cafe-door": (match, _seat, target) => sendTo(match, target, target.zone === DOCK ? match.showdown.moon : DOCK),
 };
+
+/** A Trick happens, or happens twice. The second time only if it still could be played like that. */
+function perform(match: Match, seat: number, id: string, target: Monster | undefined, moon: number, twice: boolean, events: GameEvent[]) {
+  const { showdown } = match;
+  TRICKS[id](match, seat, target, moon, events);
+  if (!twice) { return; }
+  cleanup(match, events);
+  const { aim } = CARDS[id];
+  if (match.showdown !== showdown || (target && (!match.monsters.includes(target) || whyNotAim(seat, aim, target))) || NEEDS[id]?.(match, seat, target, moon)) { return; }
+  events.push({ type: "echo", seat, card: id, monster: target?.id, moon });
+  TRICKS[id](match, seat, target, moon, events);
+}
 
 /**
  * What Actions do once they're paid for. `self` is the monster that uses it, or wears the Gear, gone if it was
@@ -1008,6 +1265,15 @@ const ACTIONS: Record<string, (match: Match, self: Monster, target: Monster, eve
     ready(target);
     actAgain(target);
   },
+
+  "cindra-wand": (_match, self) => surge(self, self.surge),
+  "cindra-popcorn": (match, self) => surge(self, match.sides[self.owner].tricks),
+  "vitrix-glass": (_match, _self, target) => daze(target),
+  "vitrix-crane": (match, self) => sendTo(match, self, DOCK),
+  "mosshara-cozy": (_match, self) => armor(self, 2),
+  "mosshara-elephant": (_match, _self, target) => armor(target, 2),
+  "nocthra-hat": (match, self) => { flip(match.sides[self.owner], 1); },
+  "nocthra-worm": (match, self) => returnSpent(match, match.sides[self.owner]),
 };
 
 /** Pays for an Action and uses it, or puts it on the chain of a showdown. The price is gone even if it then does nothing. */
@@ -1063,7 +1329,7 @@ export function mayRespond(match: Match): boolean {
 }
 
 function resolveTop(match: Match, events: GameEvent[]) {
-  const { seat, card, look, monster, moon, source } = match.showdown.chain.pop();
+  const { seat, card, look, monster, moon, source, twice = false } = match.showdown.chain.pop();
   const target = match.monsters.find((m) => m.id === monster);
   if (source !== -1) {
     const { action } = CARDS[card];
@@ -1077,9 +1343,9 @@ function resolveTop(match: Match, events: GameEvent[]) {
   }
   const { aim } = CARDS[card];
   const gone = aim !== "moon" && aim !== "table" && (!target || (aim === "enemyOnMoon" && target.zone === DOCK));
-  const fizzled = gone || !!NEEDS[card]?.(match, seat, target);
+  const fizzled = gone || !!NEEDS[card]?.(match, seat, target, moon);
   events.push({ type: "resolve", seat, card, look, fizzled, monster, moon, source });
-  if (!fizzled) { TRICKS[card](match, seat, target, moon, events); }
+  if (!fizzled) { perform(match, seat, card, target, moon, twice, events); }
 }
 
 function pass(match: Match, events: GameEvent[]) {
@@ -1124,7 +1390,7 @@ export function act(match: Match, seat: number, action: Action): GameEvent[] {
     const index = side.hand.findIndex((c) => c.id === action.card);
     const [{ card: id, look }] = side.hand.splice(index, 1);
     const card = CARDS[id];
-    pay(side, card);
+    pay(side, { ...card, cost: costOf(match, seat, card) });
     const fires: GameEvent[] = [];
     if (card.recycle) { for (const m of allOf(match, seat)) { fire(match, "recycling", m, fires); } }
     if (card.type === "monster") {
@@ -1139,14 +1405,25 @@ export function act(match: Match, seat: number, action: Action): GameEvent[] {
         target.gearLook = look;
         fireAbilities("played", target, events, id);
       } else {
-        if (card.showdown) { match.cast |= 1 << seat; }
+        if (card.showdown) {
+          match.cast |= 1 << seat;
+          side.brewed = 0;
+        }
+        side.tricks++;
+        if (id !== "nocthra-leftovers") {
+          side.spent = id;
+          side.spentLook = look;
+        }
+        const twice = side.echo;
+        side.echo = false;
         for (const m of allOf(match, seat)) { fire(match, "casting", m, events); }
         const { showdown } = match;
+        if (showdown) { for (const m of allOf(match, seat)) { fire(match, "reacting", m, events); } }
         if (showdown) {
-          showdown.chain.push({ id: action.card, seat, card: id, monster: target?.id, moon: card.aim === "moon" ? action.moon : undefined, source: -1, look });
+          showdown.chain.push({ id: action.card, seat, card: id, monster: target?.id, moon: card.aim === "moon" ? action.moon : undefined, source: -1, look, twice });
           respond(match, seat);
         } else {
-          TRICKS[id](match, seat, target, action.moon, events);
+          perform(match, seat, id, target, action.moon, twice && id !== "vitrix-echo", events);
         }
       }
     }
@@ -1165,7 +1442,7 @@ function settle(match: Match, events: GameEvent[]) {
 function takeHits(match: Match, monsters: Monster[], total: number, events: GameEvent[]) {
   for (const m of monsters) {
     if (total <= 0) { break; }
-    const amount = Math.min(total, powerOf(match, m) - m.damage);
+    const amount = Math.min(total, powerOf(match, m) - m.damage + m.armor);
     hit(m, amount, events);
     total -= amount;
   }
@@ -1173,8 +1450,8 @@ function takeHits(match: Match, monsters: Monster[], total: number, events: Game
 
 /**
  * Ends the showdown on this moon. Power is both the damage a monster deals and what it takes to destroy it,
- * so the side with less in total is always wiped out, and equal sides both are. Only a Shield can leave both
- * standing: then the attackers go back to their dock.
+ * so the side with less in total is always wiped out, and equal sides both are. Only Shield, Armor and Daze can leave
+ * both standing: then the attackers go back to their dock.
  */
 export function clash(match: Match, moon: number): GameEvent[] {
   const events: GameEvent[] = [];
@@ -1225,6 +1502,8 @@ export function finishTurn(match: Match): GameEvent[] {
   for (const m of match.monsters) {
     m.damage = 0;
     m.surge = 0;
+    m.dazed = false;
+    m.fate = FATES.none;
     if (m.owner === seat) { m.pinned = false; }
   }
   cleanup(match, events); // a Surge may have been all that kept a weakened monster going
@@ -1246,6 +1525,11 @@ export function startTurn(match: Match): GameEvent[] {
   const seat = match.turn;
   const side = match.sides[seat];
   match.cast = 0;
+  for (const s of match.sides) {
+    s.tricks = 0;
+    s.echo = false;
+  }
+  side.brewed = 0;
   match.moons.forEach((moon, i) => {
     moon.heldAtStart = moon.holder;
     moon.shadow &= ~(1 << seat);

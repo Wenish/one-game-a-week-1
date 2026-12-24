@@ -17,7 +17,7 @@ function table(): Match {
 function put(match: Match, owner: number, card: string, zone: number, extra = {}) {
   const id = match.nextId++;
   match.monsters.push({
-    id, owner, card, zone, order: id, bonus: 0, grown: 0, surge: 0, shielded: false, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0, look: "", gearLook: "", ...extra,
+    id, owner, card, zone, order: id, bonus: 0, grown: 0, surge: 0, shielded: false, armor: 0, dazed: false, fate: 0, gear: "", damage: 0, tired: false, used: 0, pinned: false, acts: 0, gearActs: 0, look: "", gearLook: "", ...extra,
   });
   return id;
 }
@@ -79,9 +79,9 @@ describe("rules", () => {
   });
 
   it("has 5 commons, 3 uncommons and 2 rares per planet from the 2nd century on", () => {
-    for (const century of [2, 3, 4]) {
+    for (const century of [2, 3, 4, 6]) {
       const fresh = Object.values(CARDS).filter((card) => card.century === century && card.type !== "energy" && !(card.planet && card.rarity === "super"));
-      assert.deepStrictEqual(fresh.filter((card) => !card.planet).map(({ rarity }) => rarity), century === 4 ? ["uncommon", "rare", "super"] : []);
+      assert.deepStrictEqual(fresh.filter((card) => !card.planet).map(({ rarity }) => rarity), century === 4 ? ["uncommon", "rare", "super"] : century === 6 ? ["uncommon", "uncommon", "rare"] : []);
       assert.strictEqual(fresh.filter((card) => card.planet).length, 40);
       for (const planet of PLANET_IDS) {
         const count = (rarity: string) => fresh.filter((card) => card.planet === planet && card.rarity === rarity).length;
@@ -884,9 +884,9 @@ describe("rules", () => {
   };
   const cannot = (match: Match, monster: number, target?: number, gear = false) => whyNot(match, activeSeat(match), { type: "activate", monster, target, gear });
 
-  it("gives every 4th century monster and Gear an Action with a price, that does something", () => {
+  it("gives every 4th and 6th century monster and Gear an Action with a price, that does something", () => {
     for (const card of Object.values(CARDS)) {
-      if (card.century === 4 && ["monster", "gear"].includes(card.type)) { assert.ok(card.action, card.name); }
+      if ([4, 6].includes(card.century) && ["monster", "gear"].includes(card.type)) { assert.ok(card.action, card.name); }
       if (!card.action) { continue; }
       const { cost, recycle, exhaust, sacrifice, aim, showdown } = card.action;
       assert.ok(cost || recycle || exhaust || sacrifice, `${card.name} is free`);
@@ -895,11 +895,12 @@ describe("rules", () => {
       // somewhere on a table like this it can be used
       const match = rich(card.planet ?? "cindra");
       const tired = card.id === "cindra-goat" || card.id === "vitrix-octopus";
-      const self = put(match, 0, card.type === "gear" ? "cindra-m2" : card.id, 0, { gear: card.type === "gear" ? card.id : "", bonus: 1, tired: card.id === "cindra-goat" });
+      const self = put(match, 0, card.type === "gear" ? "cindra-m2" : card.id, 0, { gear: card.type === "gear" ? card.id : "", bonus: 1, surge: 1, tired: card.id === "cindra-goat" });
       put(match, 0, "cindra-m1", 0, { tired });
       put(match, 1, "nocthra-m1", showdown ? 0 : 1);
       match.sides[0].deck = ["cindra-m1", "cindra-m1"];
-      match.sides[0].lost = "cindra-m1";
+      Object.assign(match.sides[0], { lost: "cindra-m1", spent: "nocthra-goat", tricks: 1 });
+      if (card.id === "nocthra-hat") { flipTo(match.sides[0], PLANET_PILE - 1); } // it flips the last one
       if (showdown) { match.showdown = { moon: 0, focus: 0, priority: 0, passes: 0, opening: true, done: false, chain: card.id === "vitrix-narwhal" ? [{ id: 0, seat: 1, card: "nocthra-dim", monster: self, source: -1 }] : [] }; }
       const uses = usesOf(match, 0, find(match, self), card.type === "gear");
       assert.ok(uses.length > 0, `${card.name} can't be used`);

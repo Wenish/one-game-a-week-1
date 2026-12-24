@@ -15,6 +15,7 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
 
 ## Rules
 - The server decides. Clients send inputs, never results.
+- What a card costs right now is `costOf()` in `rules.ts`, not `card.cost`: some cards make Tricks cheaper.
 - `src/shared/` runs on both sides. Keep it pure: no clocks, no randomness, no DOM.
 - Read `.claude/skills/colyseus` before writing room, schema or SDK code: the APIs changed in 0.18.
 - Asset URLs must be relative (`assets/x.glb`, not `/assets/x.glb`), or they 404 on itch.io.

@@ -6,7 +6,7 @@ import type { LobbyState } from "../rooms/schema/LobbyState.js";
 import { CARDS, KEYWORDS, actionPrice, effectText, PLANETS, PLANET_IDS, TRIGGERS, abilitiesOf, keywordTerm, type PlanetId } from "../shared/cards.js";
 import { MOONS } from "../shared/constants.js";
 import {
-  DOCK, at, movesLeft, powerOf, totalPower, activeSeat, actionOf, usesOf, whyNot, whyNotCard, whyNotUse,
+  DOCK, at, movesLeft, powerOf, totalPower, activeSeat, actionOf, usesOf, whyNot, whyNotCard, whyNotUse, costOf,
   type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
 } from "../shared/rules.js";
 import { STAMPS, isCard, type BoosterKind, type OwnProfile, type Reward } from "../shared/collection.js";
@@ -43,6 +43,8 @@ audio.allow();
 const TOKEN = "moonhold-seat";
 /** Hand cards on screen, before the window's own scale. */
 const CARD_SCALE = 0.42;
+/** A cost that's lower than printed. */
+const CHEAPER = 0xa8f0a0;
 /** The largest a card gets under a held finger. */
 const TOUCH_SCALE = 1.6;
 /** What a finger hides around its tip, in screen pixels. */
@@ -78,7 +80,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: Ha
       deck: Array.from({ length: side.deck }, () => ""),
       hand: i === seat ? hand : [],
       looking: i === seat ? looking : [],
-      energies: [...side.energies], pile: [...side.pile], energy: side.energy, score: side.score, lost: side.lost, looks: {},
+      energies: [...side.energies], pile: [...side.pile], energy: side.energy, score: side.score, lost: side.lost, spent: side.spent, tricks: side.tricks, brewed: side.brewed, echo: side.echo, looks: {},
     })),
     moons: [...state.moons].map(({ holder, heldAtStart, shadow }) => ({ holder, heldAtStart, shadow })),
     monsters: [...state.monsters.values()].map((m) => m.toJSON() as Monster),
@@ -86,7 +88,7 @@ function readMatch(state: CafeState, seat: number, hand: HandCard[], looking: Ha
   };
 }
 
-interface HandSprite { id: number; card: string; look?: string; sprite: CardView; x: number; y: number; scale: number; }
+interface HandSprite { id: number; card: string; look?: string; sprite: CardView; x: number; y: number; scale: number; price: { cost: number; node: Container } | null; }
 type PlayAction = Extract<Action, { type: "play" }>;
 /** `side` is how fast it flies sideways. Damage numbers do, and land with a pop. */
 interface Floater { text: Text; life: number; side: number; pop: number; }
@@ -181,7 +183,7 @@ async function main() {
   const pendingMoves = new Map<number, { to: number; from: number; until: number }>();
   const floaters: Floater[] = [];
   /** `jolt` is 1 just after taking damage: the number jumps. */
-  const powers = new Map<number, { root: Container; text: Text; note: Text; bolt: Graphics; jolt: number }>();
+  const powers = new Map<number, { root: Container; text: Text; note: Text; bolt: Graphics; armor: Container; jolt: number }>();
   /** Monsters a swarm is on its way to: their numbers don't change before it lands. */
   const struck = new Set<number>();
   const moonLabels = Array.from({ length: MOONS }, () => {
@@ -815,7 +817,7 @@ async function main() {
     if (acting?.aiming) { return "Pick a target for the Action"; }
     if (match.showdown) {
       if (moves) { return "Drag in more monsters, or pass"; }
-      if (uses) { return "Click a monster for its Action, or pass"; }
+      if (uses) { return cards ? "Play a Showdown Trick, use an Action, or pass" : "Click a monster for its Action, or pass"; }
       return cards ? "Play a Showdown Trick, or pass" : "No Trick to play. Pass";
     }
     if (moves) { return "Drag a glowing monster to a moon"; }
@@ -834,6 +836,19 @@ async function main() {
     return all.filter((action) => whyNot(match, seat, action) === null);
   }
   const playable = (card: HandCard) => canAct() && targets(card).length > 0;
+
+  /** Why a card can't be played right now, or null when it can. If it has nothing to be aimed at, it says so unless every try fails the same way. */
+  function problemWith(card: HandCard): string | null {
+    if (!canAct()) { return !match.showdown && CARDS[card.card].showdown ? "Wait for your turn, or for a showdown" : waitReason(); }
+    const reason = whyNotCard(match, seat, card.card);
+    if (reason || targets(card).length > 0) { return reason; }
+    const play = { type: "play" as const, card: card.id };
+    const { aim } = CARDS[card.card];
+    if (aim === "table") { return whyNot(match, seat, play); }
+    const tries = aim === "moon" ? match.moons.map((_, moon) => whyNot(match, seat, { ...play, moon }))
+      : match.monsters.filter((m) => (m.owner === seat) === (aim === "ally")).map((m) => whyNot(match, seat, { ...play, monster: m.id }));
+    return new Set(tries).size === 1 ? tries[0] : "There's no target for it right now";
+  }
 
   /** Says why something can't be done. */
   function refuse(reason: string) { hud.refuse(reason); audio.play("error"); }
@@ -941,15 +956,17 @@ async function main() {
   /** Says who won the clash, and lets the winners cheer. The match still shows both sides as they went in. */
   function showClashResult(events: GameEvent[]) {
     if (clashing === -1 || !match || !events.some((e) => e.type === "damage" || e.type === "block")) { return; }
-    const standoff = events.some((e) => e.type === "standoff");
-    const mine = totalPower(match, clashing, seat), theirs = totalPower(match, clashing, 1 - seat);
-    if (standoff) {
-      verdict = { text: "A Shield held! Attackers go home", color: COLORS.lamp, wait: 0.5 };
-    } else if (mine === theirs) {
+    // by who is left standing: Shields, Armor and Daze can turn it against the higher total
+    const left = (who: number) => at(match, clashing, who).filter((m) => m.damage < powerOf(match, m)
+      - events.reduce((sum, e) => sum + (e.type === "damage" && e.monster === m.id ? e.amount : 0), 0)).length > 0;
+    const mine = left(seat), theirs = left(1 - seat);
+    if (mine && theirs) {
+      verdict = { text: "Both sides held! Attackers go home", color: COLORS.lamp, wait: 0.5 };
+    } else if (!mine && !theirs) {
       verdict = { text: "Everyone's down!", color: COLORS.lamp, wait: 0.5 };
     } else {
-      verdict = { text: watching ? `${nameOf(mine > theirs ? seat : 1 - seat)} wins the clash!` : mine > theirs ? "Clash won!" : "Clash lost", color: sideColor(mine > theirs), wait: 0.5 };
-      for (const m of at(match, clashing, mine > theirs ? seat : 1 - seat)) { scene.cheer(m.id); }
+      verdict = { text: watching ? `${nameOf(mine ? seat : 1 - seat)} wins the clash!` : mine ? "Clash won!" : "Clash lost", color: sideColor(mine), wait: 0.5 };
+      for (const m of at(match, clashing, mine ? seat : 1 - seat)) { scene.cheer(m.id); }
     }
     clashing = -1;
   }
@@ -978,6 +995,10 @@ async function main() {
     } else if (event.type === "block") {
       scene.block(event.monster);
       float("Blocked", scene.pieceOnScreen(event.monster, 0.8), COLORS.shield, 28);
+    } else if (event.type === "echo") {
+      float(`${CARDS[event.card].name} again`, event.monster !== undefined ? scene.pieceOnScreen(event.monster, 1.6) : scene.moonOnScreen(event.moon ?? match.showdown?.moon ?? 0), sideColor(event.seat === seat), 24);
+    } else if (event.type === "saved") {
+      float("Saved", scene.pieceOnScreen(event.monster, 1.2), COLORS.shield, 26);
     } else if (event.type === "capture") {
       scene.celebrate(event.moon, sideColor(event.seat === seat));
       float("Captured +1", scene.moonOnScreen(event.moon), sideColor(event.seat === seat));
@@ -1037,9 +1058,23 @@ async function main() {
       const sprite = art.view(card, readLook(look));
       sprite.position.set(size.width + 120, size.height);
       handLayer.addChild(sprite);
-      handSprites.push({ id, card, look, sprite, x: 0, y: 0, scale: CARD_SCALE });
+      handSprites.push({ id, card, look, sprite, x: 0, y: 0, scale: CARD_SCALE, price: null });
     }
-    for (const h of handSprites) { h.sprite.tint = playable(h) ? 0xffffff : 0x8a8098; }
+    for (const h of handSprites) {
+      h.sprite.tint = playable(h) ? 0xffffff : 0x8a8098;
+      // a Trick that's cheaper right now shows that over its printed cost
+      const card = CARDS[h.card], cost = watching ? card.cost : costOf(match, seat, card);
+      if ((h.price?.cost ?? card.cost) === cost) { continue; }
+      h.price?.node.destroy({ children: true });
+      h.price = null;
+      if (cost === card.cost) { continue; }
+      const node = new Container({ x: 42 - CARD_WIDTH / 2, y: 42 - CARD_HEIGHT / 2 });
+      const text = label(String(cost), 38, { fontWeight: "900", fill: COLORS.ink });
+      text.anchor.set(0.5);
+      node.addChild(new Graphics().circle(0, 0, 32).fill(COLORS.panel).circle(0, 0, 28).fill(CHEAPER), text);
+      h.sprite.addChild(node);
+      h.price = { cost, node };
+    }
   }
 
   function syncLabels() {
@@ -1057,9 +1092,13 @@ async function main() {
         note.anchor.set(0.5);
         note.position.y = -24;
         const bolt = new Graphics({ x: 30, y: -6 });
-        root.addChild(text, note, bolt);
+        const armor = new Container({ x: -32, y: -2 });
+        const plates = label("", 17, { fontWeight: "900", fill: COLORS.ink });
+        plates.anchor.set(0.5);
+        armor.addChild(new Graphics().poly([-14, -13, 0, -17, 14, -13, 13, 4, 0, 17, -13, 4]).fill(COLORS.shield).stroke({ width: 3, color: COLORS.space }), plates);
+        root.addChild(text, note, bolt, armor);
         labels.addChild(root);
-        entry = { root, text, note, bolt, jolt: 0 };
+        entry = { root, text, note, bolt, armor, jolt: 0 };
         powers.set(m.id, entry);
       }
       if (struck.has(m.id)) { continue; }
@@ -1073,7 +1112,9 @@ async function main() {
         entry.bolt.clear().circle(0, 0, 12).fill(lit ? COLORS.lamp : COLORS.panel).stroke({ width: 2, color: lit ? COLORS.text : COLORS.line })
           .poly([2, -9, -6, 2, -1, 2, -2, 9, 6, -2, 1, -2]).fill(lit ? COLORS.ink : COLORS.muted);
       }
-      entry.note.text = m.pinned ? "pinned" : m.tired ? "zzz" : "";
+      entry.note.text = m.dazed ? "dazed" : m.pinned ? "pinned" : m.tired ? "zzz" : "";
+      entry.armor.visible = m.armor > 0;
+      if (entry.armor.visible) { (entry.armor.children[1] as Text).text = String(m.armor); }
     }
     match.moons.forEach((moon, i) => {
       const { root, back, text } = moonLabels[i];
@@ -1091,12 +1132,15 @@ async function main() {
   }
 
   function describe(m: Monster): string {
-    const notes: string[] = [];
+    const notes: string[] = m.owner === seat && stateNote(m.card) ? [stateNote(m.card)] : [];
     if (m.gear) { notes.push(`Wears ${CARDS[m.gear].name}: +${CARDS[m.gear].power} Power`); }
     if (actionOf(m, true)) { const { action } = actionOf(m, true); notes.push(`Its Action (${actionPrice(action)}): ${effectText(action.effect)}`); }
     if (m.grown) { notes.push(`Grow: +${m.grown} so far`); }
     if (m.bonus) { notes.push(m.bonus > 0 ? `Boost: +${m.bonus}` : `Weaken: ${m.bonus}`); }
-    if (m.surge) { notes.push(`Surge: +${m.surge} this turn`); }
+    if (m.surge) { notes.push(`${m.surge > 0 ? "Surge: +" : ""}${m.surge} ${m.surge > 0 ? "" : "Power "}this turn`); }
+    if (m.armor) { notes.push(`Armor: takes the next ${m.armor} damage`); }
+    if (m.dazed) { notes.push("Dazed: deals no clash damage this turn"); }
+    if (m.fate) { notes.push(m.fate === 1 ? "Safety Net: goes to its dock instead of being destroyed" : "Return Ticket: goes back to its owner's hand if it's destroyed"); }
     if (m.shielded) { notes.push("Shield: blocks the next damage"); }
     if (m.zone !== DOCK && match.moons[m.zone].shadow & (1 << m.owner)) { notes.push("Long Shadow +2"); }
     for (const [ability, value] of m.gear ? abilitiesOf(CARDS[m.gear]) : []) {
@@ -1223,8 +1267,7 @@ async function main() {
     if (action) { return send(action); }
     if (ui.toLocal(pointer).y < size.height - 190) {
       const { aim } = CARDS[dropped.card.card];
-      refuse(targets(dropped.card).length === 0 ? "There's no target for it right now"
-        : aim === "moon" ? "Drop it on a moon" : aim === "ally" ? "Drop it on one of your monsters" : aim === "enemyOnMoon" ? "Drop it on an enemy on a moon" : "Drop it on an enemy");
+      refuse(problemWith(dropped.card) ?? (aim === "moon" ? "Drop it on a moon" : aim === "ally" ? "Drop it on one of your monsters" : aim === "enemyOnMoon" ? "Drop it on an enemy on a moon" : "Drop it on an enemy"));
     }
   };
   const release = (e: { isPrimary: boolean }) => {
@@ -1457,11 +1500,20 @@ async function main() {
     terms.y = y;
   }
 
-  /** For cards that bring back the last monster you lost: which one that is. */
-  function lostNote(id: string): string {
-    if (id !== "nocthra-echo" && id !== "nocthra-ferry") { return ""; }
-    const { lost } = match.sides[seat];
-    return `The last one you lost: ${lost ? CARDS[lost].name : "none yet"}`;
+  /** What a card on the table or in your hand depends on right now: the last monster you lost, or the last Trick you played. */
+  function stateNote(id: string): string {
+    const { lost, spent, tricks } = match.sides[seat];
+    if (id === "nocthra-echo" || id === "nocthra-ferry") { return `The last one you lost: ${lost ? CARDS[lost].name : "none yet"}`; }
+    if (id === "nocthra-leftovers" || id === "nocthra-worm") { return `Your last Trick: ${spent ? CARDS[spent].name : "none yet"}`; }
+    if (CARDS[id].type === "trick" && CARDS[id].effect.includes("{encore}")) { return tricks > 0 ? "Encore is on" : ""; }
+    if (id === "cindra-finale" || id === "cindra-popcorn") { return `Tricks you've played this turn: ${tricks}`; }
+    return "";
+  }
+
+  /** The same for a card in your hand, after why it can't be played. */
+  function handNote(card: HandCard): string {
+    const problem = watching ? null : problemWith(card);
+    return [problem && `<no>${problem}</no>`, stateNote(card.card)].filter(Boolean).join("\n");
   }
 
   function placePreview() {
@@ -1470,7 +1522,7 @@ async function main() {
     if (touch) {
       const m = match?.monsters.find((m) => m.id === hovered.monster);
       const id = hovered.card?.card ?? m?.card;
-      if (press && id) { return placeTouchPreview(id, hovered.card ? hovered.card.look : m.look, m ? describe(m) : lostNote(id), press); }
+      if (press && id) { return placeTouchPreview(id, hovered.card ? hovered.card.look : m.look, m ? describe(m) : hovered.card ? handNote(hovered.card) : "", press); }
       preview.visible = terms.visible = false;
       return;
     }
@@ -1479,7 +1531,7 @@ async function main() {
     preview.visible = !!m;
     if (!m) {
       const half = (CARD_WIDTH * 0.84) / 2 + (card ? caseEdge(card.look, 0.84) : 0);
-      return placeTerms(card ? card.card : null, card ? card.x - half : 0, card ? card.x + half : 0, size.height - 24, card ? lostNote(card.card) : "");
+      return placeTerms(card ? card.card : null, card ? card.x - half : 0, card ? card.x + half : 0, size.height - 24, card ? handNote(card) : "");
     }
     showPreview(m.card, m.look, 0.76);
     const rim = caseEdge(m.look, 0.76);

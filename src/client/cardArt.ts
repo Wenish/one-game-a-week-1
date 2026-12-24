@@ -3,7 +3,7 @@ import { CARDS, PLANETS, TRIGGERS, abilitiesOf, effectText, keywordName, recycle
 import { TOP_GRADE, WEAR_LOOKS, type Copy } from "../shared/grading.js";
 import { createFoil, foilGeometry, hasFoil } from "./foil.js";
 import { PALETTE, mixColor as mix } from "./style.js";
-import { COLORS, label, term, termTags } from "./theme.js";
+import { drawTiming, COLORS, label, term, termTags } from "./theme.js";
 import { drawCase, drawWear } from "./wear.js";
 
 /** Card pictures are drawn once at this size, then shown at any scale. */
@@ -236,6 +236,10 @@ export function createCardArt(app: Application) {
     if (card.type !== "trick") {
       root.addChild(new Graphics().roundRect(227, 11, 62, 62, 18).fill(COLORS.panel).roundRect(231, 15, 54, 54, 15).fill(color));
       add(card.type === "gear" ? `+${card.power}` : String(card.power), card.type === "gear" ? 30 : 36, 258, 42, { fill: 0xffffff, fontWeight: "900", stroke: { color: 0x1a1326, width: 5 } });
+    } else {
+      const badge = drawTiming(new Graphics(), card.showdown);
+      badge.position.set(258, 42);
+      root.addChild(badge);
     }
     return root;
   }
