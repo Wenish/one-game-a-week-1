@@ -7,7 +7,8 @@ by the shared tools and looked at, but not redesigned one by one; *kept* didn't 
 |---|---|---|---|
 | Golden assets | Storm Jelly, Rocket Kettle, Telescope Heron | done | redesigned part by part |
 | Deathskull in Space Wood | monster, entrance, card | done | redrawn after the artist's painting |
-| Other monsters | 97 | systemic | original designs, melted into smooth sculptures with new eyes, finishes, light and occlusion |
+| The small and cute monsters, and all that shared a body | 60 | done | designed again from nothing, with new bodies, faces, cards and mostly new names |
+| Other monsters | 37 | systemic | original designs, melted into smooth sculptures with new eyes, finishes, light and occlusion |
 | Gear as models | Rocket Kettle in 3D; the other 15 are only seen on cards | done | |
 | Moons, mugs, decks, energy planets, tokens | all | done | sculpted, or with their own shader |
 | Arena | 1 | done | modeled and baked in Blender |
@@ -47,7 +48,7 @@ by the shared tools and looked at, but not redesigned one by one; *kept* didn't 
 |---|---|---|
 | `cover.png` still shows the old look | the project's rules say it's only remade when asked for. `scripts/cover/` already uses the new models and font | ask for it, then `node scripts/cover/shoot.mjs` |
 | `ITCH.md` has the tag "low-poly" | the same rule | take it out when the page is next changed |
-| 97 monsters keep their old designs | their shapes are now smooth and painted, but simple: several of the 4th century are the same `beast()` or `bird()` body with a different hat | redesign the most played ones as the golden assets were, one at a time |
+| 37 monsters keep their old designs, with round eyes | they have a silhouette of their own, but look friendlier than the 60 new ones beside them | `glare()` instead of `eyes()` is the first step, then `pnpm art:cards <id>` |
 
 ## Known limits
 

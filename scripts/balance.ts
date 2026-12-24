@@ -1,5 +1,5 @@
 // Bot against bot, every planet pair against every other: pnpm exec tsx scripts/balance.ts [games per pairing]
-// One card against a Teapot Pup in its place: pnpm exec tsx scripts/balance.ts <games> <card id> [cost to try]
+// One card against a Kettle Hound in its place: pnpm exec tsx scripts/balance.ts <games> <card id> [cost to try]
 // Every card at once, by how much more often a random deck wins with it in: pnpm exec tsx scripts/balance.ts <games> cards
 // The same again and again, making strong cards dearer and weak ones cheaper by 1 energy: pnpm exec tsx scripts/balance.ts <games> tune [rounds]
 import { CARDS, PLANET_IDS, totalCost, type Card, type PlanetId } from "../src/shared/cards.js";
@@ -51,7 +51,7 @@ function testCard(id: string) {
     return won / games;
   };
   const without = rate("cafe-m3"), rated = rate(id);
-  console.log(`${CARDS[id].name}, cost ${CARDS[id].cost}: wins ${pct(rated, 1)} with two, ${pct(without, 1)} with Teapot Pups instead. Played in ${pct(held, games)} of ${games} games, wins ${pct(heldWins, held)} of those`);
+  console.log(`${CARDS[id].name}, cost ${CARDS[id].cost}: wins ${pct(rated, 1)} with two, ${pct(without, 1)} with Kettle Hounds instead. Played in ${pct(held, games)} of ${games} games, wins ${pct(heldWins, held)} of those`);
 }
 
 const wins: Record<string, number> = {};

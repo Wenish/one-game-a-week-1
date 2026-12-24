@@ -353,7 +353,11 @@ export function sculpt(id: string, source: Part[], cells: number, fine: number):
   return out;
 }
 /** Those with thin limbs or a leading role are meshed finer than the rest. */
-const FINER: Record<string, number> = { "vitrix-m4": 58, "vitrix-heron": 60, "cindra-g": 50, "cindra-skull": 44, "vitrix-penguin": 52, "cafe-m5": 50 };
+const FINER: Record<string, number> = {
+  "vitrix-m4": 58, "vitrix-heron": 60, "cindra-g": 50, "cindra-skull": 44,
+  ...Object.fromEntries(["cindra-stoat", "cindra-m2", "cindra-match", "vitrix-penguin", "vitrix-hermit", "vitrix-octopus", "mosshara-capybara", "mosshara-yak", "mosshara-sloth", "mosshara-cub", "mosshara-squirrel", "mosshara-newt", "mosshara-keeper", "nocthra-vole", "nocthra-rat", "nocthra-possum", "nocthra-magpie", "cafe-m2", "cafe-barista"].map((id) => [id, 54])),
+  "mosshara-rabbit": 64, "vitrix-minnow": 60,
+};
 /** Cells along the longest side of everyone else. `check.ts` says who needs more (its `facets`). */
 const CELLS = 42;
 export const MONSTERS = Object.values(CARDS).filter((card) => card.type === "monster").map((card) => card.id);

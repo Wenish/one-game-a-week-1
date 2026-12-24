@@ -421,7 +421,7 @@ const ACTION_NEEDS: Record<string, Need> = {
   "nocthra-mask": enemiesThere,
   "cafe-mug": somethingToDraw,
 };
-/** The most Power a monster can have to be sent home by Puff Puffin. */
+/** The most Power a monster can have to be sent home by Gale Raptor. */
 const PUFFED = 3;
 /** The most Power a monster can have to be taken by Moonlit Invitation. */
 const INVITED = 4;
@@ -456,7 +456,7 @@ function summon(match: Match, owner: number, card: string, events: GameEvent[], 
   return monster;
 }
 
-/** Puts a new monster on the table, a Sproutling if nothing else, where there's room. */
+/** Puts a new monster on the table, a Thornling if nothing else, where there's room. */
 function sprout(match: Match, owner: number, events: GameEvent[], card = "mosshara-m1", zone = DOCK): boolean {
   if (at(match, zone, owner).length >= (zone === DOCK ? DOCK_CROWD : MOON_SLOTS)) { return false; }
   summon(match, owner, card, events).zone = zone;

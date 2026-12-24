@@ -328,7 +328,7 @@ vec3 foil(vec2 p) {
 vec3 front() { return vec3(1.0, 0.45, 0.15) * (motes(at(-0.5), 2.3, vec2(0.05, -0.5), 0.1) + motes(at(0.2) + 7.0, 4.0, vec2(-0.1, -0.6), 0.12)); }
 `,
 
-  // Tempest Whale: a storm at sea, wave behind wave
+  // Tempest Leviathan: a storm at sea, wave behind wave
   "vitrix-m6": `
 const vec3 TRIM = vec3(0.6, 0.84, 1.0);
 vec3 scene() {
