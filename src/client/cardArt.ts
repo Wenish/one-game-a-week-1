@@ -86,13 +86,12 @@ export function createCardArt(app: Application) {
     } else if (hasFoil(card.id)) {
       root.addChild(new Graphics().roundRect(9, 236, CARD_WIDTH - 18, CARD_HEIGHT - 245, 17).fill({ color: COLORS.panel, alpha: 0.84 }));
     } else {
-      // a dark frame with a line of light: the planet's for commons, silver for uncommons
-      const line = card.rarity === "common" ? gradient([mix(color, PALETTE.void, 0.12), mix(color, PALETTE.plum, 0.62), mix(color, PALETTE.void, 0.35)])
-        : gradient([0xf4f0ff, 0x8f86b8, 0xe6deff, 0x6e6596, 0xd8d0f8], true);
-      root.addChild(new Graphics().roundRect(0, 0, CARD_WIDTH, CARD_HEIGHT, 24).fill(mix(color, PALETTE.void, 0.86))
-        .roundRect(2, 2, CARD_WIDTH - 4, CARD_HEIGHT - 4, 22).stroke({ width: card.rarity === "common" ? 3 : 4.5, fill: line })
-        .roundRect(10, 10, CARD_WIDTH - 20, CARD_HEIGHT - 20, 16).fill(COLORS.panel), ...drawPicture(color, painting));
-      root.addChild(new Graphics().roundRect(10, 10, CARD_WIDTH - 20, CARD_HEIGHT - 20, 16).stroke({ width: 1.5, color: mix(color, PALETTE.plum, 0.45), alpha: 0.8 }));
+      const common = card.rarity === "common", inside = new Graphics().roundRect(10, 10, CARD_WIDTH - 20, CARD_HEIGHT - 20, 16).fill(COLORS.panel);
+      const outside = new Graphics().roundRect(0, 0, CARD_WIDTH, CARD_HEIGHT, 24).fill(common ? 0x050409 : mix(color, PALETTE.void, 0.86));
+      // commons are plain printed cards with a black border. Uncommons have a line of silver, and their planet's color around the picture
+      if (!common) { outside.roundRect(2, 2, CARD_WIDTH - 4, CARD_HEIGHT - 4, 22).stroke({ width: 4.5, fill: gradient([0xf4f0ff, 0x8f86b8, 0xe6deff, 0x6e6596, 0xd8d0f8], true) }); }
+      root.addChild(outside, inside, ...drawPicture(color, painting));
+      if (!common) { root.addChild(new Graphics().roundRect(10, 10, CARD_WIDTH - 20, CARD_HEIGHT - 20, 16).stroke({ width: 1.5, color: mix(color, PALETTE.plum, 0.45), alpha: 0.8 })); }
     }
 
     const add = (text: string, size: number, x: number, y: number, options = {}) => {

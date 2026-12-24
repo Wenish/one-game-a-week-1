@@ -25,11 +25,11 @@ A card has to read at a glance. So the world behind the figure has three steps, 
 
 ![Common, uncommon and rare on each planet](images/card-worlds.webp)
 
-| Step | Cards | Ground | Sky | Foil |
-|---|---|---|---|---|
-| 1 | common | a floor and two low stones | calm, one pale moon | none |
-| 2 | uncommon | four things that belong to the planet | clouds and stars | none |
-| 3 | rare, super rare | ten things, crystals that glow, embers | a big world with rings behind the figure | faint around the figure, stronger towards the frame |
+| Step | Cards | Border | Ground | Sky | Foil |
+|---|---|---|---|---|---|
+| 1 | common | plain black | a floor and two low stones | calm, one pale moon | none |
+| 2 | uncommon | a silver line, and the planet's color around the picture | four things that belong to the planet | clouds and stars | none |
+| 3 | rare, super rare | rainbow metal; fine gold lines for super rares | ten things, crystals that glow, embers | a big world with rings behind the figure | faint around the figure, stronger towards the frame |
 
 | Cindra | Vitrix | Mosshara | Nocthra | Café |
 |---|---|---|---|---|
