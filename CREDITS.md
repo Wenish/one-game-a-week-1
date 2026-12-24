@@ -13,3 +13,4 @@ All sounds were cut, softened and mixed by `scripts/audio/bake.py`, which says w
 | Tearing: "Various Paper Sound Effects" | Luckius | https://opengameart.org/content/various-paper-sound-effects | CC0 |
 | Buttons, timer, a blow, paper, dishes, dropped cups: "100 CC0 SFX" | rubberduck | https://opengameart.org/content/100-cc0-sfx | CC0 |
 | Coffee pouring, blows, wood, switches: "100 CC0 SFX #2" | rubberduck | https://opengameart.org/content/100-cc0-sfx-2 | CC0 |
+| Font: Alegreya Sans, cut to the letters needed and with lining figures as its default (`scripts/art/font.py`) | The Alegreya Sans Project Authors | https://github.com/huertatipografica/Alegreya-Sans | SIL OFL 1.1, in `public/assets/font/OFL.txt` |

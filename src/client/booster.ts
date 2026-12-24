@@ -1,25 +1,44 @@
-import { Container, Graphics } from "pixi.js";
+import { Container, FillGradient, Graphics } from "pixi.js";
 import { CARDS, PLANETS, PLANET_IDS, colorOf } from "../shared/cards.js";
 import type { BoosterKind, Pull } from "../shared/collection.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
 import { drawPlanet } from "./menu.js";
 import { audio } from "./sound.js";
+import { PALETTE, mixColor } from "./style.js";
 import { COLORS, label } from "./theme.js";
 import { Button } from "./widgets.js";
 
 const PACK = { width: 250, height: 350 };
 const FLIP_SECONDS = 0.38;
 /** The glow around a super rare. */
-const VOID = 0xb56bff;
+const VOID = COLORS.violet;
 
 const packColor = (kind: BoosterKind) => (kind === "energy" ? COLORS.lamp : PLANETS[kind].color);
+
+const nights = new Map<number, FillGradient>();
+/** Deep space that glows in one color towards the horizon. */
+function night(color: number): FillGradient {
+  if (!nights.has(color)) {
+    nights.set(color, new FillGradient({
+      type: "linear", start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: "local",
+      colorStops: [[0, PALETTE.void], [0.45, mixColor(PALETTE.space, color, 0.22)], [0.78, mixColor(PALETTE.plum, color, 0.55)], [1, mixColor(PALETTE.void, color, 0.2)]].map(([offset, tone]) => ({ offset, color: tone })),
+    }));
+  }
+  return nights.get(color);
+}
 
 /** A booster's wrapper, around its middle. */
 export function drawPack(g: Graphics, kind: BoosterKind, scale = 1) {
   const color = packColor(kind);
   const w = PACK.width * scale, h = PACK.height * scale, crimp = 22 * scale;
-  g.roundRect(-w / 2, -h / 2, w, h, 10 * scale).fill(0x2a2040).stroke({ width: 5 * scale, color });
-  g.rect(-w / 2, -h / 2 + crimp, w, h - crimp * 2).fill({ color, alpha: 0.32 });
+  g.roundRect(-w / 2, -h / 2, w, h, 10 * scale).fill(COLORS.inset);
+  g.rect(-w / 2, -h / 2 + crimp, w, h - crimp * 2).fill(night(color));
+  // rocks at the bottom, lit from behind
+  g.poly([-125, 153, -125, 92, -104, 70, -82, 96, -58, 84, -34, 112, 4, 122, 40, 104, 62, 78, 88, 98, 108, 64, 125, 86, 125, 153].map((v) => v * scale)).fill({ color: PALETTE.void, alpha: 0.82 });
+  g.moveTo(-125 * scale, 92 * scale);
+  for (const [x, y] of [[-104, 70], [-82, 96], [-58, 84], [-34, 112], [4, 122], [40, 104], [62, 78], [88, 98], [108, 64], [125, 86]]) { g.lineTo(x * scale, y * scale); }
+  g.stroke({ width: 2 * scale, color, alpha: 0.7 });
+  g.roundRect(-w / 2, -h / 2, w, h, 10 * scale).stroke({ width: 4 * scale, color });
   for (const y of [-h / 2 + crimp / 2, h / 2 - crimp / 2]) {
     for (let x = -w / 2 + 10 * scale; x < w / 2 - 4 * scale; x += 11 * scale) { g.rect(x, y - crimp * 0.32, 4 * scale, crimp * 0.64).fill({ color, alpha: 0.8 }); }
   }
@@ -35,12 +54,16 @@ export function drawPack(g: Graphics, kind: BoosterKind, scale = 1) {
   g.poly([-w / 2 + 26 * scale, -h / 2 + crimp, -w / 2 + 66 * scale, -h / 2 + crimp, w / 2 - 80 * scale, h / 2 - crimp, w / 2 - 120 * scale, h / 2 - crimp]).fill({ color: 0xffffff, alpha: 0.09 });
 }
 
+/** Where the two circles of the crescent on a card back meet, and the angles they meet at. */
+const MOON = { x: 48.06, y: 56.27, out: 0.864, in: 1.326 };
 function cardBack(kind: BoosterKind, glow: number | null) {
   const g = new Graphics();
   if (glow !== null) { for (let i = 3; i > 0; i--) { g.roundRect(-CARD_WIDTH / 2 - i * 9, -CARD_HEIGHT / 2 - i * 9, CARD_WIDTH + i * 18, CARD_HEIGHT + i * 18, 24 + i * 9).fill({ color: glow, alpha: 0.2 }); } }
-  g.roundRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 24).fill(COLORS.panel).stroke({ width: 10, color: packColor(kind), alignment: 1 });
+  g.roundRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 24).fill(night(COLORS.violet)).stroke({ width: 7, color: packColor(kind), alignment: 1 });
+  for (const [x, y, r] of [[-92, -140, 4], [84, -118, 6], [104, 62, 4], [-100, 88, 6], [-42, 146, 4], [66, 132, 5]]) { g.star(x, y, 4, r * 2, r * 0.6).fill({ color: COLORS.text, alpha: 0.7 }); }
   g.roundRect(-CARD_WIDTH / 2 + 24, -CARD_HEIGHT / 2 + 24, CARD_WIDTH - 48, CARD_HEIGHT - 48, 14).stroke({ width: 3, color: COLORS.line });
-  g.circle(0, 0, 74).fill(COLORS.lamp).circle(30, -20, 64).fill(COLORS.panel).star(38, -24, 5, 22, 10).fill(COLORS.lamp);
+  for (const [r, alpha] of [[116, 0.05], [98, 0.08], [84, 0.12]]) { g.circle(0, 0, r).fill({ color: COLORS.lamp, alpha }); }
+  g.moveTo(MOON.x, -MOON.y).arc(0, 0, 74, -MOON.out, MOON.out, true).arc(34, 0, 58, MOON.in, -MOON.in).fill(COLORS.lamp).star(40, 0, 5, 20, 9).fill(COLORS.lamp);
   return g;
 }
 

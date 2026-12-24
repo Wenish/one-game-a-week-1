@@ -1,6 +1,6 @@
 import { Container, Graphics, type Text } from "pixi.js";
 import { audio } from "./sound.js";
-import { COLORS, label } from "./theme.js";
+import { COLORS, frame, label } from "./theme.js";
 
 export interface Tip { title: string; text: string; }
 
@@ -28,7 +28,7 @@ export function createTooltip(layer: Container, bounds: () => { width: number; h
         body.text = content.text;
         const width = Math.max(title.width, body.width) + 32;
         const height = body.height + 54;
-        back.clear().roundRect(0, 0, width, height, 14).fill({ color: COLORS.panel, alpha: 0.97 }).stroke({ width: 2, color: COLORS.line });
+        frame(back.clear(), 0, 0, width, height, 14, { alpha: 0.97 });
         const box = target.getBounds();
         const topLeft = layer.toLocal({ x: box.x, y: box.y });
         const bottomRight = layer.toLocal({ x: box.x + box.width, y: box.y + box.height });
@@ -99,14 +99,17 @@ export class Button extends Container {
     const { back, w, h, enabled, hovered } = this;
     const primary = this.kind === "primary" && enabled;
     this.cursor = enabled ? "pointer" : "default";
-    this.text.style.fill = primary ? 0x2a1a20 : enabled ? COLORS.text : COLORS.muted;
+    this.text.style.fill = primary ? COLORS.ink : enabled ? COLORS.text : COLORS.muted;
     back.clear();
+    const r = h * 0.28;
     if (primary) {
-      back.roundRect(0, 4, w, h, h * 0.36).fill(0x9a6230);
-      back.roundRect(0, hovered ? 1 : 0, w, h, h * 0.36).fill(hovered ? 0xffcb8c : COLORS.lamp);
+      // a lamp that's on: a soft glow around it, a deep edge below, and light along the top
+      for (const [out, alpha] of [[9, 0.05], [5, 0.09], [2, 0.16]]) { back.roundRect(-out, -out + 2, w + out * 2, h + out * 2, r + out).fill({ color: COLORS.lamp, alpha: hovered ? alpha * 1.8 : alpha }); }
+      back.roundRect(0, 3, w, h, r).fill(COLORS.lampDeep);
+      back.roundRect(0, hovered ? 1 : 0, w, h, r).fill(hovered ? COLORS.lampLight : COLORS.lamp);
+      back.roundRect(2, hovered ? 3 : 2, w - 4, h * 0.42, r - 2).fill({ color: 0xffffff, alpha: 0.16 });
     } else {
-      back.roundRect(0, 0, w, h, h * 0.36).fill({ color: hovered && enabled ? 0x3a2c50 : COLORS.panel, alpha: 0.88 })
-        .stroke({ width: 2, color: COLORS.line });
+      frame(back, 0, 0, w, h, r, { alpha: 0.88, fill: hovered && enabled ? COLORS.hover : COLORS.panel, line: hovered && enabled ? COLORS.violet : COLORS.line });
     }
   }
 }
@@ -120,6 +123,13 @@ export function soundButton(size: number, onPress: () => void): Button {
   return button;
 }
 
+/** Something to pick, on a panel: dark, or lit in its own color (`on`) once it's picked. */
+export function tile(g: Graphics, x: number, y: number, width: number, height: number, radius: number, on: number | null, hovered = false): Graphics {
+  if (on === null) { return frame(g, x, y, width, height, radius, { fill: hovered ? COLORS.hover : COLORS.inset, alpha: 0.92 }); }
+  for (const [out, alpha] of [[7, 0.07], [3, 0.14]]) { g.roundRect(x - out, y - out, width + out * 2, height + out * 2, radius + out).fill({ color: on, alpha }); }
+  return frame(g, x, y, width, height, radius, { fill: COLORS.inset, line: on, width: 2.5, alpha: 1 }).roundRect(x, y, width, height, radius).fill({ color: on, alpha: 0.2 });
+}
+
 export function panel(width: number, height: number): Graphics {
-  return new Graphics().roundRect(0, 0, width, height, 24).fill({ color: COLORS.panel, alpha: 0.92 }).stroke({ width: 2, color: COLORS.line });
+  return frame(new Graphics(), 0, 0, width, height, 24, { alpha: 0.92 });
 }

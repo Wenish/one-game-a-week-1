@@ -128,7 +128,7 @@ export function createGrading(art: CardArt) {
         const { x, y } = lampAt(i), on = i < lit, color = gradeColor(i + 1);
         if (on) { lamps.circle(x, y, 19).fill({ color, alpha: 0.25 }); }
         if (i === TOP_GRADE - 1) { lamps.star(x, y, 5, 17, 8); } else { lamps.circle(x, y, 11); }
-        lamps.fill(on ? color : 0x2a2040).stroke({ width: 2, color: on ? COLORS.text : COLORS.line });
+        lamps.fill(on ? color : COLORS.inset).stroke({ width: 2, color: on ? COLORS.text : COLORS.line });
       }
       rays.clear();
       if (settled && result.grade >= PRIZED) {

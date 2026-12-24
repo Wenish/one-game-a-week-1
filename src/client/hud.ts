@@ -2,7 +2,7 @@ import { Container, Graphics } from "pixi.js";
 import { PLANETS } from "../shared/cards.js";
 import { HOLD_CAP, LAST_ROUND, PLANET_PILE, SHOWDOWN_SECONDS, TURN_SECONDS, WIN_SCORE } from "../shared/constants.js";
 import { activeSeat, flippedOf, glowing, planetAt, type Match, type Side } from "../shared/rules.js";
-import { ALARM_SECONDS, COLORS, label, sideColor } from "./theme.js";
+import { ALARM_SECONDS, COLORS, frame, label, sideColor } from "./theme.js";
 import { Button, panel, soundButton, type Tooltip } from "./widgets.js";
 
 export interface Seating {
@@ -67,7 +67,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   const endTurn = new Button("End turn", 184, 62, "primary", actions.endTurn);
   // around its middle, so it grows evenly when it pulsates
   const timer = new Container({ x: 92, y: 119 });
-  const timerBack = new Graphics().roundRect(-92, -43, 184, 86, 24).fill({ color: COLORS.panel, alpha: 0.92 }).stroke({ width: 2, color: COLORS.line });
+  const timerBack = frame(new Graphics(), -92, -43, 184, 86, 24, { alpha: 0.92 });
   const alarm = new Graphics().roundRect(-92, -43, 184, 86, 24).fill(COLORS.alarm);
   const timeLeft = new Graphics();
   const clock = label("", 54, { fontWeight: "900" });
@@ -98,7 +98,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
     title: "Energy",
     text: "Each of your planets gives 1 energy per turn, whatever its color, and 2 more flip from your energy deck each turn. Some cards cost Power too, the colored planets under their cost: that recycles as many of your planets of that color, dark or glowing, and you keep the energy they gave this turn. What you don't spend can pay for Showdown Tricks on their turn.",
   }));
-  const deck = label("", 15, { fill: COLORS.muted, lineHeight: 20 });
+  const deck = label("", 15, { fill: COLORS.muted, lineHeight: 20, stroke: { color: COLORS.space, width: 5 } });
   deck.anchor.set(0, 1);
 
   // --- corner buttons ---
@@ -112,7 +112,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
   const leave = new Button("Leave", 92, 44, "quiet", () => {
     if (leaveArmed > 0) { leaveArmed = 0; leave.set("Leave"); actions.leave(); } else { leaveArmed = 3; leave.set("Sure?"); }
   });
-  const theirs = label("", 15, { fill: COLORS.muted, lineHeight: 21 });
+  const theirs = label("", 15, { fill: COLORS.muted, lineHeight: 21, stroke: { color: COLORS.space, width: 5 } });
   const theirPips = new Graphics();
   /** A dot per planet: bright with a halo while it glows, an empty ring once it's spent. */
   function drawPips(g: Graphics, side: Side, x: number, y: number, step: number, r: number) {
@@ -121,8 +121,8 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
     for (let n = 0; n < PLANET_PILE; n++) {
       const { color } = PLANETS[planetAt(side, n)], at = x + n * step;
       if (bright.includes(n)) { g.circle(at, y, r * 1.4).fill({ color, alpha: 0.35 }).circle(at, y, r).fill(color).circle(at - r * 0.3, y - r * 0.3, r * 0.3).fill({ color: 0xffffff, alpha: 0.75 }); }
-      else if (up.includes(n)) { g.circle(at, y, r * 0.85).fill(0x2a2040).stroke({ width: 1.5, color, alpha: 0.6 }); }
-      else { g.circle(at, y, r * 0.4).fill(0x40324f); }
+      else if (up.includes(n)) { g.circle(at, y, r * 0.85).fill(COLORS.inset).stroke({ width: 1.5, color, alpha: 0.6 }); }
+      else { g.circle(at, y, r * 0.4).fill(COLORS.off); }
     }
   }
 
@@ -195,7 +195,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
           const x = i === 0 ? 198 - n * 22 : 342 + n * 22;
           const last = n === WIN_SCORE - 1;
           if (last) { pips.star(x, 47, 5, 10, 5); } else { pips.circle(x, 47, 7); }
-          pips.fill(n < side.score ? sideColor(i === 0) : 0x40324f);
+          pips.fill(n < side.score ? sideColor(i === 0) : COLORS.off);
           if (last && n >= side.score) { pips.stroke({ width: 1.5, color: COLORS.lamp }); }
         }
       });
@@ -214,7 +214,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
       timer.alpha = running ? 1 : 0.5;
       clock.text = String(info.seconds);
       clock.style.fill = timeColor;
-      timeLeft.clear().roundRect(-76, 22, 152, 10, 5).fill(urgent ? 0x6d1420 : 0x40324f);
+      timeLeft.clear().roundRect(-76, 22, 152, 10, 5).fill(urgent ? 0x6a1428 : COLORS.off);
       if (info.seconds > 0) {
         timeLeft.roundRect(-76, 22, Math.max(10, 152 * Math.min(1, info.seconds / (showdown ? SHOWDOWN_SECONDS : TURN_SECONDS))), 10, 5).fill(timeColor);
       }

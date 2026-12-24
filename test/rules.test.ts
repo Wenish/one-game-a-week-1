@@ -1015,7 +1015,7 @@ describe("rules", () => {
     const match = table();
     const tortoise = put(match, 1, "nocthra-m6", DOCK), crab = put(match, 1, "nocthra-m2", 0);
     play(match, "cindra-m1");
-    assert.deepStrictEqual([tortoise, crab].map((id) => find(match, id).damage), [1, 0], "Sparkbean hits the strongest");
+    assert.deepStrictEqual([tortoise, crab].map((id) => find(match, id).damage), [1, 0], "Cinderling hits the strongest");
 
     play(match, "vitrix-m1");
     const dewdrop = match.monsters.at(-1).id;
@@ -1028,27 +1028,27 @@ describe("rules", () => {
 
     const inkling = put(match, 0, "nocthra-m1", DOCK);
     play(match, "nocthra-roast", { monster: inkling });
-    assert.deepStrictEqual([tortoise, crab].map((id) => find(match, id).pinned), [true, false], "Inkling pins in the dock");
+    assert.deepStrictEqual([tortoise, crab].map((id) => find(match, id).pinned), [true, false], "Shadeling pins in the dock");
 
     const cub = put(match, 0, "mosshara-cub", DOCK);
     play(match, "nocthra-roast", { monster: match.monsters.find((m) => m.card === "mosshara-m1").id });
-    assert.strictEqual(power(match, cub), 2, "a Sproutling feeds the weakest");
+    assert.strictEqual(power(match, cub), 2, "a Thornling feeds the weakest");
   });
 
   it("lets the café's own monsters help the others", () => {
     const match = table();
     const cub = put(match, 0, "mosshara-cub", DOCK), golem = put(match, 0, "cindra-m4", DOCK);
     play(match, "cafe-m2");
-    assert.deepStrictEqual([power(match, cub), power(match, golem)], [1, 7], "Sugar Mouse surges the strongest");
+    assert.deepStrictEqual([power(match, cub), power(match, golem)], [1, 7], "Sugarglass Stalker surges the strongest");
     play(match, "cafe-m3");
-    assert.deepStrictEqual([power(match, cub), power(match, golem)], [2, 7], "Teapot Pup boosts the weakest");
+    assert.deepStrictEqual([power(match, cub), power(match, golem)], [2, 7], "Kettle Hound boosts the weakest");
     const ram = put(match, 0, "cafe-m5", DOCK), cake = put(match, 0, "cafe-m6", DOCK);
     put(match, 1, "nocthra-m6", 0);
     act(match, 0, { type: "move", monster: ram, to: 0 });
     assert.strictEqual(power(match, ram), 8);
     passThrough(match);
     play(match, "nocthra-roast", { monster: cake });
-    assert.deepStrictEqual([power(match, cub), power(match, golem)], [3, 8], "a slice of Cake Colossus for everyone");
+    assert.deepStrictEqual([power(match, cub), power(match, golem)], [3, 8], "a slice of Torte Colossus for everyone");
   });
 
   it("lets a weakened monster go when its Surge or Shell ends", () => {

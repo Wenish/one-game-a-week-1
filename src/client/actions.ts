@@ -1,6 +1,6 @@
 import { Container, Graphics } from "pixi.js";
 import { CARDS, actionPrice, effectText } from "../shared/cards.js";
-import { COLORS, label, term, termTags } from "./theme.js";
+import { COLORS, frame, label, term, termTags } from "./theme.js";
 import { Button } from "./widgets.js";
 
 /** An Action to show: of the monster or its Gear, with the card it's on and why it can't be used now. */
@@ -44,7 +44,7 @@ export function createActionPanel(onUse: (gear: boolean) => void) {
         }
       }
       height = y + 6;
-      back.roundRect(0, 0, WIDTH, height, 18).fill({ color: COLORS.panel, alpha: 0.97 }).stroke({ width: 3, color: COLORS.lamp });
+      frame(back, 0, 0, WIDTH, height, 18, { alpha: 0.97, line: COLORS.lamp });
     },
     /** Beside a point, inside the screen. */
     place(at: { x: number; y: number }, size: { width: number; height: number }) {

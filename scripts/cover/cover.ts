@@ -2,11 +2,12 @@
 import { Container3D, DirectionalLight, PointLight, View3D } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
 import { Application, Graphics } from "pixi.js";
-import { build, buildModel, type Part } from "../../src/client/models.js";
-import { COLORS, label } from "../../src/client/theme.js";
+import { build, buildModel, loadModels, type Part } from "../../src/client/models.js";
+import { COLORS, label, loadFont } from "../../src/client/theme.js";
 
 const WIDTH = 630, HEIGHT = 500;
 const app = new Application();
+await Promise.all([loadModels("/assets/models.bin"), loadFont()]);
 await app.init({ width: WIDTH, height: HEIGHT, resolution: 2, autoDensity: true, antialias: true, background: COLORS.space, preserveDrawingBuffer: true });
 document.getElementById("game")!.appendChild(app.canvas);
 
