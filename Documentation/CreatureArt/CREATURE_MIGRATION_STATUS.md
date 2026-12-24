@@ -145,4 +145,3 @@ The ideas are written at the top of each creature's own file. Card ids never cha
 | The cards of Deathskull in Space Wood, Dose of Insanity and Deny | they're drawn after pictures from the community, so people recognize them |
 | Deathskull's entrance and its swarm | the same design in motion, for 3 seconds |
 | The café, its furniture and the ships | built from parts; only the painted planes of the arena and the props on the table follow the new style |
-| `cover.png` | only made again when asked for. `scripts/cover/cover.ts` loads the new models |

@@ -26,7 +26,7 @@ by the shared tools and looked at, but not redesigned one by one; *kept* didn't 
 | Effects: hit, block, capture, defeat, starlight, swarm, deny, finisher, shield, markers | all | done | new sparks, waves and film; same timing |
 | Interface: match, menus, café, collection, boosters, grading, account, chat, sound, loading | all | done | colors, font, frames. Positions and behavior unchanged |
 | Sounds | all | kept | not part of this |
-| `cover.png` and `ITCH.md` | 2 | open | see below |
+| `cover.png` | 1 | done | staged from the new models: Kiln Drake, Espresso Cat and Night Owl on a moon |
 
 ## Checked
 
@@ -41,13 +41,6 @@ by the shared tools and looked at, but not redesigned one by one; *kept* didn't 
 | ![](images/before-table.webp) | ![](images/after-table.webp) |
 | ![](images/before-cards.webp) | ![](images/after-cards.webp) |
 | ![](images/before-lobby.webp) | ![](images/after-lobby.webp) |
-
-## Open
-
-| What | Why | What to do |
-|---|---|---|
-| `cover.png` still shows the old look | the project's rules say it's only remade when asked for. `scripts/cover/` already uses the new models and font | ask for it, then `node scripts/cover/shoot.mjs` |
-| `ITCH.md` has the tag "low-poly" | the same rule | take it out when the page is next changed |
 
 ## Known limits
 
