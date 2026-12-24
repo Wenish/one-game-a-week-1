@@ -64,7 +64,7 @@ export const SIP_SECONDS: Record<Drink, number> = { espresso: 2, cappuccino: 0.9
 export const BIN = { x: -3.3, z: FLOOR.back };
 export const atBin = ({ x, z }: Spot) => Math.abs(x - BIN.x) < 0.45 && z < FLOOR.back + 0.7;
 /** How long a cup lies on the floor before the cleaning robot comes for it. */
-export const LITTER_SECONDS = 300;
+export const LITTER_SECONDS = 10;
 /** With more cups than this on the floor the robot doesn't wait, and with `full` nobody can drop another. */
 export const LITTER = { crowded: 30, full: 50 };
 /** Where the cleaning robot waits, how close it has to be to eat a cup, how long it chews, and its speed next to a guest's. */
