@@ -22,4 +22,4 @@ Built in one week by the [Colyseus](https://colyseus.io) community, one Discord 
 Card Game
 
 ## Tags
-multiplayer, card-game, low-poly, sci-fi, cozy, browser
+multiplayer, card-game, deck-building, turn-based, pvp, low-poly, cute, sci-fi, space, cozy
