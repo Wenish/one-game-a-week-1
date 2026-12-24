@@ -45,6 +45,9 @@ export const CASHIER = { x: 0, z: FLOOR.back };
 export const GRADER = { x: -5.25, z: FLOOR.back };
 /** Whether someone stands at the grading counter. The table in front of it is close, so its reach is short. */
 export const atGrader = ({ x, z }: Spot) => Math.abs(x - GRADER.x) < 1.5 && z < FLOOR.back + 0.5;
+/** The tutorial table, in front of the bench on the right, where Barista Bot teaches the game. */
+export const LESSON = { x: 5.4, z: -2.95 };
+export const atLesson = ({ x, z }: Spot) => Math.abs(x - LESSON.x) < 1.3 && z < FLOOR.back + 0.5;
 /** The coffee machine, left of the cashier, and its two spouts from its middle. */
 export const COFFEE = { x: -1.8, z: FLOOR.back };
 export const SPOUTS = [-0.28, 0.28];

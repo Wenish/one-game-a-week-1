@@ -41,7 +41,10 @@ function oldCopy(player: string, card: string, i: number): Copy {
 }
 
 export function loadProfile(player: string): OwnProfile {
-  const profile: Profile = { ...freshProfile(), ...loadPlayer<Partial<Profile>>(player) };
+  const saved = loadPlayer<Partial<Profile>>(player);
+  const profile: Profile = { ...freshProfile(), ...saved };
+  // regulars from before there was a list of first steps know their way around
+  if (saved?.starter && !saved.guide) { profile.guide = { done: ["starter"], hidden: true }; }
   for (const [card, count] of Object.entries(profile.cards)) {
     const copies = profile.copies[card] ?? [];
     if (copies.length !== count) { profile.copies[card] = Array.from({ length: count }, (_, i) => copies[i] ?? oldCopy(player, card, i)); }

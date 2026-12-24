@@ -100,5 +100,7 @@ export const CafeState = schema({
   showdown: ShowdownState,
   /** Bit per seat that played a Showdown Trick this turn. */
   cast: t.uint8().default(0),
+  /** The lesson at the tutorial table: no clock, and the bot explains. */
+  lesson: t.boolean().default(false),
 }, "CafeState");
 export type CafeState = SchemaType<typeof CafeState>;

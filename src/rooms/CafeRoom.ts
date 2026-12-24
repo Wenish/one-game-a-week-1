@@ -3,7 +3,7 @@ import { CafeState, ChainState, MonsterState, MoonState, SideState, type Phase }
 import { nextAction } from "../shared/bot.js";
 import { discordName, loadProfile, updateProfile } from "../profiles.js";
 import { CARDS, PLANET_IDS, type PlanetId } from "../shared/cards.js";
-import { MIN_ACTIONS, autoEnergy, buildDeck, deckLooks, payMatch, planetsOf, starterDeck, whyNotDeck } from "../shared/collection.js";
+import { MIN_ACTIONS, autoEnergy, buildDeck, deckLooks, finishStep, payMatch, planetsOf, starterDeck, whyNotDeck } from "../shared/collection.js";
 import { BOT_WAIT_SECONDS, FINISHER_SECONDS, MOONS, RECONNECT_SECONDS, SHOWDOWN_SECONDS, SPECTATORS, TURN_SECONDS } from "../shared/constants.js";
 import { BOT_NAME, GUEST_NAMES, isNameOf, uniqueName } from "../shared/lobby.js";
 import {
@@ -69,8 +69,8 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   /** Session id per seat, "" for a free seat or a bot. */
   private seats = ["", ""];
   /** Whose profile each seat plays with and earns for. "" for a bot. Never in the state: it works like a password. */
-  private players = ["", ""];
-  private decks: string[][] = [[], []];
+  protected players = ["", ""];
+  protected decks: string[][] = [[], []];
   /** The energy deck that goes with each. */
   private energies: string[][] = [[], []];
   /** The conditions of the cards in each deck. Borrowed and bots' cards have none, so they look new. */
@@ -168,11 +168,14 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   /** Where a player sits in this match, or -1. */
   seatOf(player: string) { return this.players.indexOf(player); }
 
+  /** Whether turns and showdowns run out of time, and the game passes for who has nothing to respond with. */
+  protected timed = true;
+
   private canAct(seat: number) {
     return this.match !== null && seat !== -1 && this.state.phase === "playing" && activeSeat(this.match) === seat;
   }
 
-  private seatBot(seat: number) {
+  protected seatBot(seat: number) {
     const side = this.state.sides[seat];
     side.name = BOT_NAME;
     side.bot = true;
@@ -188,19 +191,35 @@ export class CafeRoom extends Room<{ state: CafeState }> {
         this.seatBot(this.seats.indexOf(""));
         this.startMatch();
       }
-    } else if (state.phase === "playing") {
+    } else if (state.phase === "playing" && this.timed) {
       if (state.seconds > 0) { state.seconds--; }
       if (state.seconds > 0) { return; }
       if (this.match.showdown) { this.perform(activeSeat(this.match), { type: "pass" }); } else { this.resolveTurn(); }
     }
   }
 
-  private startMatch() {
+  protected startMatch() {
     this.lock();
     this.maxClients = 2 + SPECTATORS;
+    for (const side of this.state.sides) { side.rematch = false; }
+    this.againstBot = this.state.sides.some((side) => side.bot);
+    this.actions = [0, 0];
+    this.match = this.deal();
+    this.match.sides.forEach(({ planets, energies }, seat) => {
+      const side = this.state.sides[seat];
+      side.planets.clear();
+      side.planets.push(...planets);
+      side.energies.clear();
+      side.energies.push(...energies);
+    });
+    for (const client of this.clients) { this.sendDeck(client); }
+    this.beginTurn();
+  }
+
+  /** A new match with both players' decks. */
+  protected deal(): Match {
     this.seats.forEach((_, seat) => { [this.decks[seat], this.energies[seat], this.looks[seat]] = this.personalDecks(seat); });
     this.state.sides.forEach((side, seat) => {
-      side.rematch = false;
       if (side.bot) {
         // a new player's starter deck meets another one, a real collection meets the best cards
         const strong = this.decks[1 - seat].filter((id) => ["rare", "super"].includes(CARDS[id].rarity)).length > 2;
@@ -208,22 +227,14 @@ export class CafeRoom extends Room<{ state: CafeState }> {
         this.decks[seat] = strong ? buildDeck(planets, Math.random) : starterDeck(planets);
         this.energies[seat] = autoEnergy(this.decks[seat], {});
       }
-      const planets = planetsOf(this.decks[seat]);
-      side.planets.clear();
-      side.planets.push(planets[0], planets[1] ?? planets[0]);
     });
-    this.againstBot = this.state.sides.some((side) => side.bot);
-    this.actions = [0, 0];
-    const planets = this.state.sides.map((side) => [...side.planets] as PlanetId[]);
-    this.match = createMatch(planets, this.decks.map((deck) => shuffle([...deck])), this.first, this.energies.map((cards) => shuffle([...cards])),
+    const planets = this.decks.map((deck) => { const [one, two = one] = planetsOf(deck); return [one, two]; });
+    return createMatch(planets, this.decks.map((deck) => shuffle([...deck])), this.first, this.energies.map((cards) => shuffle([...cards])),
       this.looks.map((looks) => Object.fromEntries(Object.entries(looks).map(([card, copies]) => [card, shuffle([...copies])]))), this.match?.nextId);
-    this.match.sides.forEach(({ energies }, seat) => {
-      this.state.sides[seat].energies.clear();
-      this.state.sides[seat].energies.push(...energies);
-    });
-    for (const client of this.clients) { this.sendDeck(client); }
-    this.beginTurn();
   }
+
+  /** What a bot does next, or null to end its turn. */
+  protected think(seat: number): Action | null { return nextAction(this.match, seat); }
 
   /** The deck a player made, its energy deck and how its cards look, or borrowed ones when they have none. */
   private personalDecks(seat: number): [deck: string[], energy: string[], looks: Record<string, string[]>] {
@@ -236,13 +247,13 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   }
 
   /** Coins and a stamp for who stayed until the end and took part. */
-  private pay() {
+  protected pay() {
     // two windows of the same player
     if (this.players[0] === this.players[1]) { return; }
     this.players.forEach((player, seat) => {
       if (!player || this.actions[seat] < MIN_ACTIONS) { return; }
       const today = new Date().toISOString().slice(0, 10);
-      const reward = updateProfile(player, (profile) => payMatch(profile, this.match.winner === seat, this.againstBot, today));
+      const reward = updateProfile(player, (profile) => { finishStep(profile, "match"); return payMatch(profile, this.match.winner === seat, this.againstBot, today); });
       this.clients.getById(this.seats[seat])?.send("reward", { reward, profile: loadProfile(player) });
     });
   }
@@ -285,10 +296,10 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     const seat = activeSeat(match);
     if (state.sides[seat].bot) {
       this.nextStep = this.wait(1300, () => {
-        const action = nextAction(match, seat);
+        const action = this.think(seat);
         if (action) { this.perform(seat, action); } else { this.resolveTurn(); }
       });
-    } else if (match.showdown && !mayRespond(match)) {
+    } else if (this.timed && match.showdown && !mayRespond(match)) {
       this.nextStep = this.wait(1000, () => this.perform(seat, { type: "pass" }));
     }
   }

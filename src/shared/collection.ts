@@ -22,6 +22,14 @@ export interface Profile {
   unopened: Booster | null;
   /** The day, in UTC, of the last win that paid the daily bonus. */
   lastWin: string;
+  /** The café's "First steps": which are done, and whether the list was put away. */
+  guide: { done: Step[]; hidden: boolean };
+}
+/** What there is to do in the café, in the order a new guest is shown it. */
+export const STEPS = ["lesson", "starter", "match", "booster", "deck", "grade", "coffee"] as const;
+export type Step = typeof STEPS[number];
+export function finishStep(profile: Pick<Profile, "guide">, step: Step) {
+  if (!profile.guide.done.includes(step)) { profile.guide.done.push(step); }
 }
 /** What the owner is told: `account` is the name they log in with, `discord` their name there. A guest has neither. */
 export type OwnProfile = Profile & { account: string | null; discord: string | null };
@@ -66,7 +74,7 @@ export const ENERGY_UPGRADES: { common: [Rarity, number][]; uncommon: [Rarity, n
 
 export const NAME_LENGTH = { min: 3, max: 20 }, PASSWORD_LENGTH = { min: 8, max: 100 };
 
-export const freshProfile = (): Profile => ({ coins: START_COINS, starter: false, cards: {}, copies: {}, deck: [], energy: [], stamps: 0, packs: 0, unopened: null, lastWin: "" });
+export const freshProfile = (): Profile => ({ coins: START_COINS, starter: false, cards: {}, copies: {}, deck: [], energy: [], stamps: 0, packs: 0, unopened: null, lastWin: "", guide: { done: [], hidden: false } });
 
 const all = Object.values(CARDS);
 export const isCard = (id: unknown): id is string => typeof id === "string" && Object.hasOwn(CARDS, id);

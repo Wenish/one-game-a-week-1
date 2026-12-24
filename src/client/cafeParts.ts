@@ -141,6 +141,16 @@ const TABLE: Part[] = [
   // stools
   ...[-1, 1].flatMap((s): Part[] => [["ball", 0x7a2f5a, [s * 0.78, 0.23, 0], [0.39, 0.13, 0.39], undefined, undefined, "cloth"], ["ring", 0xc08a4a, [s * 0.78, 0.205, 0], [0.36, 0.36, 0.36], undefined, undefined, "metal"], ["tube", IRON, [s * 0.78, 0.1, 0], [0.07, 0.2, 0.07], undefined, undefined, "metal"], ["cone", IRON, [s * 0.78, 0.03, 0], [0.26, 0.06, 0.26], undefined, undefined, "metal"]]),
 ];
+/** The sign behind the tutorial table: a question mark in neon, on a board with a foot. */
+const LESSON_SIGN: Part[] = [
+  ["tube", IRON, [0, 0.4, 0], [0.06, 0.8, 0.06], undefined, undefined, "metal"], ["cone", IRON, [0, 0.05, 0], [0.4, 0.1, 0.4], undefined, undefined, "metal"],
+  ["box", 0x241a38, [0, 1.12, 0], [0.6, 0.76, 0.06]],
+  ...pair((s) => ["box", COLORS.teal, [s * 0.31, 1.12, 0.02], [0.03, 0.8, 0.06], undefined, 1.6]), ...pair((s) => ["box", COLORS.teal, [0, 1.12 + s * 0.39, 0.02], [0.65, 0.03, 0.06], undefined, 1.6]),
+  // over the top and down to the middle, then the dot
+  ...Array.from({ length: 13 }, (_, i): Part => { const a = Math.PI - (i / 12) * Math.PI * 1.35; return ["ball", 0xffd166, [Math.cos(a) * 0.13, 1.23 + Math.sin(a) * 0.13, 0.05], [0.07, 0.07, 0.05], undefined, 1.5]; }),
+  ...[[0.03, 1.09], [0.005, 1.055], [0, 1.01]].map(([x, y]): Part => ["ball", 0xffd166, [x, y, 0.05], [0.07, 0.07, 0.05], undefined, 1.5]),
+  ["ball", 0xffd166, [0, 0.88, 0.05], [0.09, 0.09, 0.05], undefined, 1.5],
+];
 /** A plant from Mosshara: long leaves out of a glazed pot, with lights at their tips. */
 const plant = (x: number, z: number): Part[] => [
   ["cone", 0x7a2f5a, [x, 0.2, z], [0.5, 0.62, 0.5], [Math.PI, 0, 0], undefined, "ceramic"], ["ring", 0xc08a4a, [x, 0.38, z], [0.42, 0.5, 0.42], undefined, undefined, "metal"], ["ball", 0x2a1a24, [x, 0.38, z], [0.4, 0.08, 0.4]],
@@ -251,7 +261,7 @@ const SKULL = deathskull(0.001);
 
 /** By the name of their sculpture. Those in `ROOM_SOFT` are creatures: their parts melt together. */
 export const ROOM_PROPS: Record<string, Part[]> = {
-  "room-barista": BARISTA, "room-expert": EXPERT, "room-grading": GRADING, "room-machine": MACHINE, "room-trash": TRASH, "room-robot": ROBOT_BODY, "room-lid": ROBOT_LID, "room-mat": ROBOT_MAT, "room-table": TABLE, "room": ROOM,
+  "room-barista": BARISTA, "room-expert": EXPERT, "room-grading": GRADING, "room-machine": MACHINE, "room-trash": TRASH, "room-robot": ROBOT_BODY, "room-lid": ROBOT_LID, "room-mat": ROBOT_MAT, "room-lesson": LESSON_SIGN, "room-table": TABLE, "room": ROOM,
   ...Object.fromEntries(SHIPS.map(({ hull }, i) => [`ship-${i}`, hull])),
   // what Deathskull in Space Wood brings along
   "swarm-head": SKULL.head, "swarm-jaw": SKULL.jaw, "swarm-skullet": skullet(), "swarm-tree-0": bareTree(-1), "swarm-tree-1": bareTree(1),

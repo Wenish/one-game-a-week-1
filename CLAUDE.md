@@ -30,6 +30,7 @@ Each request is a fresh session: what isn't written down here, in `GAME.md` or i
     a message to others or a log. Accounts are a name and a password, hashed. Never ask for an email or other personal data.
   - Each copy of a card has a condition (`profile.copies`, rules in `src/shared/grading.ts`). `profile.cards` is how many there are: change both with `addCopy()` and `takeCopy()`.
   - The cashier's stock of single cards is in `src/shop.ts`, counted by card and condition (`wareKey`). `src/client/lobby.ts` puts it on the shelf.
+  - What a new guest is shown in the café is `STEPS` in `src/shared/collection.ts`. A new feature there can be one more step: call `finishStep()` where it happens, and name it in `src/client/guide.ts`.
   - New fields go in `freshProfile()` in `src/shared/collection.ts`: older profiles get its default.
 - Don't commit secrets, and don't make the server call other services or run what players send it.
 - Discord is allowed for the game itself, only to sign players in: `discordTicket()` in `src/client/discord.ts` gets a
@@ -46,6 +47,7 @@ The client draws with **PixiJS 3D** (`@pixi/3d`), and `pixi.js` for the HUD and 
   `scene.ts` the 3D match table and the camera, `swarm.ts` Deathskull in Space Wood's entrance, `denial.ts` what Deny looks like as it resolves, `parts.ts` what things on the table are made of (`cafeParts.ts` for the café), `models.ts` shows them and the creatures, which `creatures.ts` loads, `style.ts` the palette and finishes, `artDirection.ts` the shaders of surfaces and light, `lights.ts` the light presets, `cardArt.ts` puts cards together, `foil.ts` the shaders of rare cards, `hud.ts`,
   `menu.ts` (with the cashier's boosters), `played.ts` (the enemy's cards behind what just happened), `choice.ts` (pick a card), `deckView.ts` (deck and collection, the cashier's single cards, and picking one to grade), `searchField.ts` its search field (a page element over the canvas), `screen.ts` tells phones from larger screens (`layoutPhone()` and `layoutWide()` in `deckView.ts`), `grading.ts` (the moment it gets its grade) and `booster.ts` (opening one) the screens, `wear.ts` what a card's condition looks like, `account.ts` the login form, `chat.ts` the chat's log and text field (page elements over the canvas), `sound.ts` plays the sounds (`audio.play("click")`), `soundConfig.ts` lists them all with their files and volumes, `ambience.ts` decides when the background sounds play, `ships.ts` the spaceships outside the window, `soundPanel.ts` the volumes players set, `loading.ts` the loading screen (drawn in `index.html`; it goes once `arrived()` in `index.ts` is true), and `index.ts` connects them to the room and handles dragging.
 - Use another renderer only if the design in `GAME.md` says so. A 2D game can use `pixi.js` alone.
+- The tutorial table: `src/shared/lesson.ts` has its cards, its bot and what it says, `src/rooms/LessonRoom.ts` its room, `src/client/coach.ts` the panel. `src/client/guide.ts` is the list of first steps in the café.
 
 ## Art
 The community chose the art direction on day 1. It's in `GAME.md` under "Art direction", and it wins over
