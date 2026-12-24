@@ -1,19 +1,22 @@
-import { CHANNELS, FADE, LOOPS, SOUNDS, type Channel, type Scene, type Sound, type SoundId } from "./soundConfig.js";
+import { AMBIENT_IN_MATCH, CHANNELS, FADE, LOOPS, SOUNDS, type Channel, type Scene, type Sound, type SoundId } from "./soundConfig.js";
 
 /** Plays what's listed in `soundConfig.ts`: sounds and loops go through their channel, then through "master". */
 const SETTINGS = "moonhold-sound";
 const channels = Object.keys(CHANNELS) as Channel[];
 
-interface Settings { volumes: Record<Channel, number>; muted: boolean; }
+/** `mix` 2 is since the café became quieter. */
+interface Settings { volumes: Record<Channel, number>; muted: boolean; mix?: number; }
 /** Storage can be blocked where the game is embedded; then it starts with the usual volumes. */
 function loadSettings(): Settings {
   let saved: Partial<Settings> | null = null;
   try { saved = JSON.parse(localStorage.getItem(SETTINGS)); } catch { /* blocked */ }
+  // all volumes are saved together, so the old, louder café was saved by whoever moved any slider
+  if (saved?.volumes?.ambience === 0.13 && !saved.mix) { delete saved.volumes.ambience; }
   const volumes = Object.fromEntries(channels.map((id) => {
     const volume = saved?.volumes?.[id];
     return [id, typeof volume === "number" ? Math.max(0, Math.min(1, volume)) : CHANNELS[id].volume];
   })) as Record<Channel, number>;
-  return { volumes, muted: saved?.muted === true };
+  return { volumes, muted: saved?.muted === true, mix: 2 };
 }
 
 function createAudioManager() {
@@ -105,8 +108,11 @@ function createAudioManager() {
       document.addEventListener("visibilitychange", () => applyVolumes(0.6));
     },
 
-    /** `volume` is on top of the sound's own, `delay` in seconds. */
-    play(id: SoundId, { volume = 1, delay = 0 } = {}) {
+    /** How long a sound can take, 0 before it's loaded. */
+    seconds: (id: SoundId) => Math.max(...SOUNDS[id].files.map((file) => buffers.get(file)?.duration ?? 0)),
+
+    /** `volume` is on top of the sound's own, `delay` in seconds. `pan` is where it starts and ends, -1 left to 1 right. */
+    play(id: SoundId, { volume = 1, delay = 0, pan }: { volume?: number; delay?: number; pan?: [number, number] } = {}) {
       if (context?.state !== "running" || volume <= 0 || loudness("master") === 0) { return; }
       const sound: Sound = SOUNDS[id];
       const at = context.currentTime + delay, before = last.get(id);
@@ -116,8 +122,14 @@ function createAudioManager() {
       if (!file) { return; }
       last.set(id, { at, file });
       const source = new AudioBufferSourceNode(context, { buffer: buffers.get(file), playbackRate: 1 + (Math.random() * 2 - 1) * (sound.vary ?? 0) });
-      const gain = new GainNode(context, { gain: sound.volume * volume });
-      source.connect(gain).connect(gains[sound.channel]);
+      const gain = new GainNode(context, { gain: sound.volume * volume * (sound.every && scene === "match" ? AMBIENT_IN_MATCH : 1) });
+      source.connect(gain);
+      if (pan) {
+        const panner = new StereoPannerNode(context, { pan: pan[0] });
+        panner.pan.setValueAtTime(pan[0], at);
+        panner.pan.linearRampToValueAtTime(pan[1], at + source.buffer.duration);
+        gain.connect(panner).connect(gains[sound.channel]);
+      } else { gain.connect(gains[sound.channel]); }
       source.start(at);
       if (sound.duck) { duck(sound.duck); }
     },

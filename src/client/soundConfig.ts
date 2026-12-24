@@ -8,7 +8,7 @@
 export const CHANNELS = {
   master: { name: "Everything", volume: 1 },
   music: { name: "Music", volume: 0.18 },
-  ambience: { name: "Café", volume: 0.13 },
+  ambience: { name: "Café", volume: 0.08 },
   sfx: { name: "Sounds", volume: 0.3 },
   ui: { name: "Buttons", volume: 0.18 },
 };
@@ -17,7 +17,8 @@ export type Channel = keyof typeof CHANNELS;
 /** What plays all the time, and how loud in the café and in a match. `seconds` is how long one round is, see `loop()` in `bake.py`. */
 export const LOOPS = {
   music: { file: "music", channel: "music", seconds: 97.2161, cafe: 1, match: 0.8 },
-  cafe: { file: "cafe", channel: "ambience", seconds: 56, cafe: 1, match: 0.45 },
+  /** The empty room, almost silent. What happens in it is under "background" below. */
+  room: { file: "room", channel: "ambience", seconds: 24, cafe: 0.35, match: 0.2 },
 } satisfies Record<string, { file: string; channel: Channel; seconds: number; cafe: number; match: number }>;
 export type Scene = "cafe" | "match";
 /** Seconds to fade in at the start, and between the café and a match. */
@@ -35,9 +36,23 @@ export interface Sound {
   gap?: number;
   /** Lowers the music to this for so many seconds. */
   duck?: { to: number; seconds: number };
+  /** Plays by itself in the background: the fewest and the most seconds from one to the next, a new number each time. */
+  every?: [min: number, max: number];
 }
 
 export const SOUNDS = {
+  // ---- background ----
+  // `volume` is how loud, `every` how often. Only one plays at a time, with `AMBIENT_QUIET` after it, so one can come later than it says.
+  /** A few muffled words from across the room. */
+  chatter: { files: ["chatter-1", "chatter-2", "chatter-3", "chatter-4", "chatter-5"], channel: "ambience", volume: 0.5, vary: 0.05, every: [45, 100] },
+  /** Cups and plates. */
+  dishes: { files: ["dishes-1", "dishes-2", "dishes-3", "dishes-4"], channel: "ambience", volume: 0.38, vary: 0.06, every: [30, 75] },
+  /** Milk being steamed. */
+  frother: { files: ["frother"], channel: "ambience", volume: 0.35, vary: 0.05, every: [120, 240] },
+  robot: { files: ["robot-1", "robot-2", "robot-3", "robot-4"], channel: "ambience", volume: 0.35, vary: 0.03, every: [50, 120] },
+  /** A ship passing the window. `every` is how often one is seen, too; the sound is as long as the flight, see `FLYBY` in `ships.ts`. */
+  spaceship: { files: ["spaceship"], channel: "ambience", volume: 0.5, vary: 0.03, every: [12, 18] },
+
   // ---- the café ----
   step: { files: ["step-1", "step-2", "step-3", "step-4", "step-5"], channel: "sfx", volume: 0.3, vary: 0.08 },
   coffeeMachine: { files: ["coffee-machine"], channel: "sfx", volume: 0.5, vary: 0.02 },
@@ -84,6 +99,10 @@ export const SOUNDS = {
   error: { files: ["error"], channel: "ui", volume: 0.8, gap: 0.3 },
 } satisfies Record<string, Sound>;
 export type SoundId = keyof typeof SOUNDS;
+
+/** Seconds of quiet after every background sound, and how loud they are in a match next to the café. */
+export const AMBIENT_QUIET = 2;
+export const AMBIENT_IN_MATCH = 0.6;
 
 export const TIMER_SECONDS = 5;
 /** On the other player's time the clock and the bell are this much quieter. */

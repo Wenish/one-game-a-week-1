@@ -6,8 +6,10 @@ import { Application, Point } from "pixi.js";
 import { CARDS, PLANETS, colorOf, totalCost, type Card, type Rarity } from "../shared/cards.js";
 import { MOONS, PLANET_PILE } from "../shared/constants.js";
 import { DOCK, at, flippedOf, glowing, other, planetAt, type Match, type Monster } from "../shared/rules.js";
+import { createAmbience } from "./ambience.js";
 import { createLobby } from "./lobby.js";
 import { build, buildModel, paint, type Part } from "./models.js";
+import { createShips } from "./ships.js";
 import { audio } from "./sound.js";
 import { COLORS, sideColor } from "./theme.js";
 
@@ -109,6 +111,10 @@ export async function createScene() {
 
   const mugs = buildRoom(world);
   const planet = buildSky(view.root);
+  const ships = createShips(view);
+  const ambience = createAmbience(audio.seconds);
+  /** Seconds until the camera has come to rest, after going to a table or back. */
+  let settling = 0;
 
   // --- table pieces that change ---
   const moons = MOON_X.map((x) => {
@@ -313,6 +319,7 @@ export async function createScene() {
         look.set(0, 0.6, -2);
       }
       if (next === "lobby") { cut = true; }
+      if ((mode === "lobby") !== (next === "lobby")) { ships.clear(); settling = 2; }
       mode = next;
       world.visible = next === "match";
       lobby.root.visible = lobby.labels.visible = next === "lobby";
@@ -590,6 +597,17 @@ export async function createScene() {
         mug.position.y = Math.abs(Math.sin(time * 26 + i)) * rattle ** 2 * 0.05 * MOTION;
         mug.rotation.z = Math.sin(time * 41 + i) * rattle ** 2 * 0.1 * MOTION;
       });
+      settling -= dt;
+      const next = mode === "finisher" || entrance > 0 || settling > 0 ? null : ambience.tick(dt);
+      if (next === "spaceship") {
+        const { width, height } = app.screen;
+        const side = mode === "lobby" ? ships.launch({ x: 0, y: 0.72, z: -4.4 }, -9, width, height, { x: 0, y: 2.45, z: -4.1 }) : ships.launch({ x: 0, y: -0.88, z: -2.7 }, -4.2, width, height);
+        audio.play(next, { pan: [-side * 0.6, side * 0.6] });
+      } else if (next) {
+        const place = Math.random() * 1.2 - 0.6;
+        audio.play(next, { pan: [place, place] });
+      }
+      ships.update(dt, app.screen.width, app.screen.height);
       planet.rotation.y = time * 0.03;
       if (mode === "lobby") { planet.position.set(-4.5, -1, -14); lobby.update(dt); } else { planet.position.set(-1.9, -1.0, -8); }
 
