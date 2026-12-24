@@ -1,0 +1,57 @@
+# Style guide: Neon Cosmic Fantasy in 3D
+
+Read from the concept sheet and confirmed on the golden creatures. If a rule and the sheet disagree, the sheet is right.
+
+![Sheet and game](images/golden-next-to-sheet.webp)
+
+## The five things that make it look right
+
+1. **One idea, readable as a black shape.** A heron whose head is a telescope. A kettle on claws. Say it in one sentence before you start, and check `view=sheet`: the white silhouette has to say it too.
+2. **Big, middle, small.** One big form (about 60% of the area), two to four middle ones, and small ones only near the face or where parts meet.
+3. **Broad planes, soft borders.** You see flat areas as if cut with a wide knife, but never the triangles of the mesh.
+4. **Light lines, dark gaps.** Edges catch light. Where a plate lies on another there is darkness.
+5. **One or two lights.** They mark what matters: an eye, a lens, a core. Everything else stays muted.
+
+## Forms
+
+| Family | Used for | Built with |
+|---|---|---|
+| Egg and teardrop | Bodies, bells, heads | `loft`, `lathe`, `fuse` |
+| Eight- and six-sided vessels | Pots, golems, machines | `lathe(sides=8, flat=0.95)` |
+| Leaves with thickness | Feathers, petals, armor, cloth | `plate`, `tiles` |
+| Ribbons | Tentacles, smoke, trails | `ribbon` |
+| Cut stone | Fists, crystals, rubble | `rock`, `crystal` |
+
+- About 1 tall, never above 1.45. The camera of the match looks down steeply: heads and backs matter more than bellies and legs. Make the head 10 to 20% bigger than feels right.
+- Thin parts are fine if they are long and few (heron legs). Many thin things turn into noise on the table.
+- Overlapping rows: show about half of each plate. Three or four plates side by side and three or four rows are enough for a wing.
+
+## Faces
+
+- **Fierce, not cute.** The players asked for it. No round eyes with pupils, no smiles, no blush.
+- Eyes are narrow or half covered: by a fold of skin (jelly), an iron hood (kettle), a socket (heron). Dark with one spark, or a small lamp.
+- Eyes, nose and mouth are set *into* the form. Use `dents` for sockets.
+
+## Color
+
+| Share | What | Examples |
+|---|---|---|
+| About 60% | The body's muted main color | Lavender `B0A4C8`, wine red `C02C3C`, periwinkle `5C80E8` |
+| About 30% | A dark partner | Night blue `2A2756`, plum iron `3A2A52` |
+| About 10% | Metal, bone, accents | Bronze `8A4226`, brass `B8622E` |
+| Below 5% of the surface | Light | Amber, cyan, pink. Creatures of light, such as jellies, may go to 30% |
+
+- Shadows go towards plum, light towards pink or cream. Never towards gray or black and white.
+- Every long form changes color along the way: dark at the root, pale at the tip.
+- The planet decides the family: Cindra red, wine and ember. Vitrix indigo, ice and cyan. Mosshara moss, bark and lime. Nocthra violet and night. Café bronze, cream and coffee.
+
+## Motion
+
+Something always moves by itself, slowly: arms trail, feathers lift, rings turn, stones hover. Bodies and faces stay still, so the attack and hit animations of the game stay readable.
+
+## Not like this
+
+- Balls melted together, tubes as limbs, eyes stuck on.
+- Noise or speckles on the surface to look "detailed".
+- Glow on more than two things, or a glow that turns white.
+- Copying the sheet's stone bases: in the game a ring marks the place.

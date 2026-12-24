@@ -24,7 +24,9 @@ while args:
     if a == "--part": PART, PARTS = map(int, args.pop(0).split("/"))
     elif a == "--samples": SAMPLES = int(args.pop(0))
     else: only.append(a)
-CARDS = {c: r for c, r in (line.split() for line in open(f"{WORK}/cards.txt"))}
+LINES = [line.split() for line in open(f"{WORK}/cards.txt")]; CARDS = {c: r for c, r, *_ in LINES}
+PAINTED = {c for c, _, *more in LINES if more}  # made by scripts/creatures, with light and wear already in their color
+TURNS = {"vitrix-heron": -0.85}  # who has a best side. Otherwise it's chance
 
 def rgb(h, k=1.0):
     c = [((h >> s) & 255) / 255 for s in (16, 8, 0)]; return tuple((x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) * k for x in c)
@@ -59,6 +61,13 @@ def blend(tree, k, a, b, mode="MIX"):
     return n.outputs[2]
 def new_material(name):
     m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); return m, t
+
+def painted_skin():
+    """For creatures of scripts/creatures: their paint is finished, so it only gets lamps, a little light of its own, and depth where it's clear."""
+    m, t = new_material("skin"); attr = lambda n: node(t, "ShaderNodeAttribute", attribute_name=n); col, finish = node(t, "ShaderNodeGamma", {"Color": attr("tint").outputs["Color"], "Gamma": 1.22}), attr("finish"); f = node(t, "ShaderNodeSeparateColor", {0: finish.outputs["Color"]}); glow, rough, metal, rim = f.outputs[0], f.outputs[1], f.outputs[2], finish.outputs["Alpha"]; clear = maths(t, "MULTIPLY", maths(t, "SUBTRACT", rim, 0.6), 2.5, clamp=True); facing = node(t, "ShaderNodeLayerWeight", {"Blend": 0.35}).outputs[1]
+    own = maths(t, "ADD", maths(t, "MULTIPLY", glow, 4.2), 0.30); light = blend(t, 1.0, col.outputs["Color"], node(t, "ShaderNodeCombineColor", {0: own, 1: own, 2: own}).outputs[0], "MULTIPLY"); light = blend(t, maths(t, "MULTIPLY", clear, maths(t, "POWER", facing, 2.0)), light, (0.35, 0.75, 1.0, 1))
+    p = node(t, "ShaderNodeBsdfPrincipled", {"Base Color": col.outputs["Color"], "Roughness": rough, "Metallic": maths(t, "MULTIPLY", metal, 0.6), "Emission Color": light, "Emission Strength": 1.0, "Coat Weight": maths(t, "MULTIPLY", clear, 0.6), "Coat Roughness": 0.08}); thin = node(t, "ShaderNodeBsdfTransparent", {"Color": (0.45, 0.65, 1, 1)})
+    mixed = node(t, "ShaderNodeMixShader", {0: maths(t, "MULTIPLY", clear, maths(t, "MULTIPLY", maths(t, "SUBTRACT", 1.0, facing), 0.42)), 1: p.outputs[0], 2: thin.outputs[0]}); node(t, "ShaderNodeOutputMaterial", {0: mixed.outputs[0]}); return m
 
 def skin(planet):
     """The sculpture's own colors and finish, with the surface of its planet's creatures worked into the soft parts."""
@@ -178,10 +187,10 @@ for card in todo:
     out = f"{WORK}/raw/{card}.npz"; source = f"{WORK}/ply/{card}.ply"
     if os.path.exists(out) and os.path.getmtime(out) > max(os.path.getmtime(source), 0 if not only else 9e9): continue
     began = time.time(); planet = card.split("-")[0]; world = WORLDS[planet]; rng = np.random.default_rng(zlib.crc32(card.encode())); result = {}
-    turn = rng.choice([-1, 1]) * rng.uniform(0.22, 0.5); pitch = rng.uniform(0.04, 0.16); tag = f"{WORK}/raw/{card}-{os.getpid()}.exr"
+    turn = rng.choice([-1, 1]) * rng.uniform(0.22, 0.5); pitch = rng.uniform(0.04, 0.16); turn = TURNS.get(card, turn); tag = f"{WORK}/raw/{card}-{os.getpid()}.exr"
     for kind in (["framed"] if CARDS[card] == "framed" else ["figure", "back"]):
         bpy.ops.wm.read_factory_settings(use_empty=True) if False else [bpy.data.objects.remove(o) for o in list(bpy.data.objects)]; bpy.data.orphans_purge(do_recursive=True)
-        ob, points = load(source); ob.data.materials.append(skin(planet))
+        ob, points = load(source); ob.data.materials.append(painted_skin() if card in PAINTED else skin(planet))
         if card.endswith(tuple(f"-e{i}" for i in range(1, 5))): pitch = 0.05
         if kind == "framed":
             camera(points, turn, pitch, 0.83, 640 / 527, (0, -0.035)); lights(world, turn); ground(planet, world, rng, stone(world)); size = (640, 527)

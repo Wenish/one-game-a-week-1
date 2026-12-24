@@ -15,10 +15,12 @@ let failed = false;
 try {
   const take = async ([out, query, width = 1672, height = 941]) => {
     const page = await browser.newPage({ viewport: { width: Number(width), height: Number(height) } });
-    page.on("pageerror", (err) => { failed = true; console.error("pageerror", err.message); });
+    // a page that broke won't get ready: don't wait for it
+    let broken; const breaks = new Promise((_, reject) => { broken = reject; }); breaks.catch(() => {});
+    page.on("pageerror", (err) => { failed = true; console.error("pageerror", err.message); broken(err); });
     page.on("console", (msg) => { if (msg.type() === "error" || msg.type() === "warning") { console.error(msg.type(), msg.text().slice(0, 1500)); } });
     await page.goto(`http://localhost:${server.httpServer.address().port}/scripts/art/gallery/index.html?${query}`);
-    await page.waitForSelector("html[data-ready=true]", { state: "attached", timeout: 120_000 });
+    await Promise.race([page.waitForSelector("html[data-ready=true]", { state: "attached", timeout: 60_000 }), breaks]);
     await page.screenshot({ path: out });
     console.log("Saved", out);
     await page.close();

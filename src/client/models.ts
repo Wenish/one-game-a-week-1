@@ -3,6 +3,7 @@ import {
 } from "@pixi/3d";
 import { paint, sculpted } from "./artDirection.js";
 import { ROOM_PROPS } from "./cafeParts.js";
+import { fill, isCreature } from "./creatures.js";
 import { unpackModels } from "./modelFile.js";
 import { MODELS, PROPS, type Part } from "./parts.js";
 
@@ -45,9 +46,18 @@ export async function loadModels(url = "assets/models.bin") {
   }
 }
 
-export const hasModel = (card: string) => card in MODELS;
-/** A monster or a prop, about 1 tall. */
-export function buildModel(card: string): Container3D {
+export const hasModel = (card: string) => card in MODELS || isCreature(card);
+/** A monster or a prop, about 1 tall. A creature is empty until its file is here: wait for `ready`, or let it appear. */
+export function buildModel(card: string): Container3D & { ready?: Promise<void> } {
+  if (isCreature(card)) {
+    const model: Container3D & { ready?: Promise<void> } = new Container3D();
+    // a gem stands in for a creature that can't be loaded, so the match can go on
+    model.ready = fill(model, card).catch((err) => {
+      console.warn(`${card}: ${err}`);
+      if (!model.destroyed) { model.addChild(...build([["gem", 0xa66bff, [0, 0.55, 0], [0.5, 0.9, 0.5]]]).children); }
+    });
+    return model;
+  }
   const geometry = sculptures.get(card);
   if (!geometry) { return build(MODELS[card] ?? PROPS[card] ?? ROOM_PROPS[card]); }
   const model = new Container3D();

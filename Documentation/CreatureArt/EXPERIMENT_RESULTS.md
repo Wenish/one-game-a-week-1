@@ -1,0 +1,49 @@
+# Experiments
+
+The question: how do we get from code to the sheet's quality, again and again, for 109 creatures? Tested on 24 December 2026 with the three golden creatures, in the game's own renderer.
+
+![From top to bottom: A, B, and A without painted light](images/experiments.webp)
+
+- **A, fuse** (top): forms are swept along curves, fused into one skin with a voxel remesh, then flattened into planes.
+- **B, cage** (middle): the same forms joined by cutting (boolean union) and rounded by subdivision.
+- **Without paint** (bottom): A, but the texture holds only colors. No painted light, gaps, edges or highlights.
+
+Plates, turned metal and crystals are made the same way in A and B. The difference is only in bodies and limbs.
+
+## Scores
+
+1 (poor) to 5 (as good as the sheet), judged by eye by the one who built them, so read them as reasons rather than measurements.
+
+| Criterion | Before | A, fuse | B, cage | A without paint |
+|---|---|---|---|---|
+| Silhouette | 2 | 4 | 4 | 4 |
+| Sculpting | 1 | 4 | 3 | 4 |
+| Materials | 2 | 4 | 4 | 2 |
+| Face | 2 | 4 | 4 | 4 |
+| Close to the sheet | 1 | 4 | 3 | 2 |
+| Readable on the table | 3 | 4 | 4 | 3 |
+| Production time | 4 | 4 | 3 | 4 |
+| Repeatable | 5 | 5 | 4 | 5 |
+| Simple technique | 4 | 3 | 2 | 3 |
+| Performance | 3 | 4 | 4 | 4 |
+
+## Measured
+
+| | A, fuse | B, cage |
+|---|---|---|
+| Time for all three | 13.9 s | 20.6 s (with another job running beside it, so partly unfair) |
+| Triangles of the full heron | 133,000 | 288,000 |
+| Size of the three files | 94, 107, 114 KB | 94, 109, 116 KB |
+
+- Building the heron twice with A gave the same file, byte by byte.
+- B leaves visible cuts where forms meet, best seen at the heron's throat. A melts them.
+- On the match table A and B can't be told apart.
+- 12 new monsters on the table ran at 231 frames per second, 12 old ones at 220 (two runs each, same call, M4). So the new ones aren't slower.
+
+## Decision
+
+**A, with painted light, for every kind of creature.** The painted light is what brings it closest to the sheet: without it the kettle and the claws look flat. B stays available (`pnpm creatures --way cage`) but isn't needed.
+
+One thing we took from the version without paint: its feathers had cleaner colors. Plates now get only 40% of the painted light.
+
+**No skeletons.** Every point stores how much it follows and how, and the shader moves it. Shadows follow too. That was enough for trailing arms, wings, a turning ring and hovering stones, and it costs one draw call.

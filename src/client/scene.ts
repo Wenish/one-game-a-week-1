@@ -298,6 +298,7 @@ export async function createScene() {
   function setFlash(piece: Piece, on: boolean) {
     if (on === (piece.skin !== null)) { return; }
     const meshes = piece.model.children as Mesh3D[];
+    if (!meshes.length) { return; } // still loading
     if (on) {
       piece.skin = meshes.map((mesh) => mesh.material);
       for (const mesh of meshes) { mesh.material = paint(COLORS.text, 1.2); }
@@ -309,10 +310,10 @@ export async function createScene() {
 
   /** From the top down it turns to light and rises as sparks. */
   function dissolve(piece: Piece, dt: number) {
-    if (piece.skin) { return; } // still flashing
     const { node, model, height } = piece, meshes = model.children as Mesh3D[];
+    if (piece.skin || !meshes.length) { return; } // still flashing, or not here yet
     if (!piece.ash) {
-      piece.ash = dissolving(EMERALD);
+      piece.ash = dissolving(EMERALD, meshes[0].material);
       for (const mesh of meshes) { mesh.material = piece.ash; }
     }
     const left = 1 - Math.min(1, (1 - piece.dying / DISSOLVE_SECONDS) * 1.25);
@@ -328,7 +329,8 @@ export async function createScene() {
   /** Poses one monster. `dt` is slowed by a hit stop, `real` isn't. */
   function animate(piece: Piece, dt: number, real: number) {
     const { node, model, monster: m } = piece;
-    piece.born = Math.min(1, piece.born + dt * 3);
+    // it rises from its light once its file is here
+    if (model.children.length) { piece.born = Math.min(1, piece.born + dt * 3); }
     if (piece.lunge >= 0) { piece.lunge += dt; if (piece.lunge > LUNGE_END) { piece.lunge = -1; } }
     piece.pushSpeed += (-120 * piece.push - 11 * piece.pushSpeed) * dt;
     piece.push += piece.pushSpeed * dt;

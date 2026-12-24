@@ -51,7 +51,8 @@ The community chose the art direction on day 1. It's in `GAME.md` under "Art dir
 your own taste: new things should look like they belong with what's there.
 
 - `Documentation/ArtDirection/README.md` says how each kind of art is made and checked. Read it and the guide for your job first.
-- A new monster needs parts in `src/client/parts.ts`, then `pnpm art:models` (no other tools needed). Every new card needs a painting:
+- Creatures are moving to a new pipeline, `Documentation/CreatureArt/README.md`: a file in `scripts/creatures/roster/`, then `pnpm creatures <id>` (Blender, and Python with xatlas) and `pnpm creatures:check`. Its
+  models are in `public/assets/creatures/`, loaded by `src/client/creatures.ts`. The others still have parts in `src/client/parts.ts` and `pnpm art:models`. Every new card needs a painting:
   `pnpm art:cards <id>` (Blender, and Python with numpy, scipy and pillow). `pnpm test` fails while one is missing. `pnpm art:look` takes
   pictures without a server, `pnpm art:check` measures the sculptures.
 - Any source is fine: existing models and textures, procedural ones made in code, or your own made and

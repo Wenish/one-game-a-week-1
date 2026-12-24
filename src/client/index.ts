@@ -21,6 +21,7 @@ import { createChat } from "./chat.js";
 import { inDiscord } from "./discord.js";
 import { createChoice } from "./choice.js";
 import { endpoint, markConnected } from "./endpoint.js";
+import { preload } from "./creatures.js";
 import { createDeckView } from "./deckView.js";
 import { createGrading, type Graded } from "./grading.js";
 import { createHud } from "./hud.js";
@@ -504,7 +505,7 @@ async function main() {
       picked = false;
       dirty = true;
     });
-    joined.onMessage("deck", (cards: string[]) => { if (current()) { matchDeck = cards; hud.setReward(""); } });
+    joined.onMessage("deck", (cards: string[]) => { if (current()) { matchDeck = cards; preload(cards); hud.setReward(""); } });
     joined.onMessage("reward", ({ reward, profile }: { reward: Reward; profile: OwnProfile }) => {
       setProfile(profile);
       if (!current()) { return; }

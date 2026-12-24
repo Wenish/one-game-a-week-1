@@ -4,6 +4,7 @@
  * The bits are GLSL only, like the rare cards' shaders in `foil.ts`: the game runs on WebGL.
  */
 import { FlatMaterial, Material3D, type ShaderBit } from "@pixi/3d";
+import type { Texture } from "pixi.js";
 import { mixColor, FINISHES, grade, type MaterialKind } from "./style.js";
 
 const HEADER = /* glsl */ `
@@ -235,6 +236,71 @@ let sculptureMaterial: Material3D | null = null;
 /** What every sculpture is drawn with. */
 export const sculpted = () => sculptureMaterial ??= new Material3D({ baseColor: 0xffffff, roughness: 0.5, emissive: { color: 0, strength: 0 }, extraBits: [sculptBit] });
 
+/**
+ * How creatures move by themselves. Each point has (`aColor`) how much it follows, a phase, and a way of moving: 0 trails behind like
+ * a tentacle or a feather, 0.5 circles around the creature, 1 hovers. It's part of the shape, so shadows move along.
+ */
+const LIVELY = matchMedia("(prefers-reduced-motion: reduce)").matches ? "0.2" : "1.0";
+export const creatureMotion: ShaderBit = {
+  name: "cosmicMotion", level: "shape", attributes: { aColor: "float32x4" },
+  gl: { vertex: { beforeTransform: `{
+    float follow = aColor.x * ${LIVELY}, beat = aColor.y * 6.2832 + uTime * 1.5 + modelMatrix[3].x * 3.0;
+    if (aColor.z < 0.25) {
+      position.xyz += vec3(sin(beat - aColor.x * 2.6) * 0.10, sin(beat * 1.3 - aColor.x * 2.0) * 0.022, cos(beat * 0.8 - aColor.x * 2.2) * 0.075) * follow;
+    } else if (aColor.z < 0.75) {
+      float turn = uTime * aColor.x * 1.6 * ${LIVELY}, c = cos(turn), s = sin(turn);
+      position.xz = vec2(c * position.x + s * position.z, c * position.z - s * position.x); normal.xz = vec2(c * normal.x + s * normal.z, c * normal.z - s * normal.x);
+    } else { position.y += sin(beat) * 0.05 * follow; }
+  }` } },
+};
+/**
+ * For creatures: light, shadow and worn edges are already painted into `paint`. `detail` has the direction of the surface in red and
+ * green, and in blue how much it glows. `aColor1` is roughness, metal, rim and how clear it is, `aColor.w` how open to the light.
+ */
+const creatureBit: ShaderBit = {
+  name: "cosmicCreature",
+  attributes: { aColor: "float32x4", aColor1: "float32x4" },
+  textures: ["paint", "detail"],
+  interStage: { vPlace: "vec3<f32>", vFinish: "vec4<f32>", vOpen: "f32", vUV: "vec2<f32>" },
+  gl: {
+    header: HEADER,
+    vertex: { beforeTransform: "vPlace = position.xyz; vFinish = aColor1; vOpen = aColor.w;" },
+    fragment: {
+      material: `{
+        vec4 paint = samplePaint(paintUV), detail = sampleDetail(detailUV);
+        vec2 bend = (detail.xy * 2.0 - 1.0) * 1.1;
+        vec3 px = dFdx(vPosition), py = dFdy(vPosition); vec2 ux = dFdx(vUV), uy = dFdy(vUV);
+        vec3 a = cross(py, normal), b = cross(normal, px), T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y;
+        float size = max(dot(T, T), dot(B, B));
+        if (size > 0.0) { normal = normalize((T * bend.x + B * bend.y) * inversesqrt(size) + normal * sqrt(max(0.05, 1.0 - dot(bend, bend)))); }
+        vec3 tint = pow(max(paint.rgb, 0.0), vec3(2.2));
+        float glow = smoothstep(0.06, 1.0, detail.b);
+        // the painting is half the light: that's why it looks painted under any lamp
+        albedo = tint * (1.0 - glow * 0.85) * 0.26;
+        roughness = clamp(vFinish.x, 0.05, 1.0);
+        metallic = vFinish.y * 0.6;
+        occlusion = mix(0.45, 1.0, vOpen);
+        emissive = tint * (glow * 2.0 + 0.60 * mix(0.6, 1.0, vOpen));
+      }`,
+      lobePostLighting: `{
+        float clear = vFinish.w, facing = clamp(dot(normal, viewDir), 0.0, 1.0), glow = smoothstep(0.06, 1.0, sampleDetail(detailUV).b);
+        // clear flesh is deep where you look into it, and bright where it curves away
+        float cloud = brushNoise(vPlace * 5.0 + viewDir * 0.8 + vec3(0.0, uTime * 0.12, 0.0));
+        finalColor *= mix(1.0, 0.62 + 0.85 * pow(1.0 - facing, 1.4) + 0.35 * smoothstep(0.35, 0.8, cloud), clear * (1.0 - glow));
+        finalColor += (albedo * 2.2 + vec3(0.14, 0.18, 0.40)) * clear * pow(1.0 - facing, 2.4) * 1.1;
+        // the thin line of light that every form on the concept sheet has around it
+        finalColor += (albedo * 2.6 + vec3(0.30, 0.16, 0.42)) * smoothstep(0.58, 0.86, 1.0 - facing) * vFinish.z * mix(0.25, 1.0, vOpen) * 0.55 * (1.0 - glow);
+        finalColor += mirrored(normal, viewDir, albedo) * vFinish.y * vOpen * 0.35;
+        finalColor += edgeLight(normal, viewDir, albedo, vFinish.z * vOpen * 0.8) * (1.0 - glow);
+        // richer darks: the lamps of the match are strong and pale
+        vec3 rich = max(mix(vec3(dot(finalColor, vec3(0.3, 0.55, 0.15))), finalColor, 1.12), 0.0);
+        finalColor = mix(pow(rich, vec3(1.22)) * 1.12, finalColor, glow);
+      }`,
+    },
+  },
+};
+export const creatureSkin = (paint: Texture, detail: Texture) => new Material3D({ baseColor: 0xffffff, roughness: 0.5, emissive: { color: 0, strength: 0 }, extraBits: [creatureBit], textures: { paint, detail } as any });
+
 /** Eats a sculpture from the top down to the height `burn.x`, with a ragged edge that turns to light first. */
 const burnBit: ShaderBit = {
   name: "cosmicBurn",
@@ -244,9 +310,10 @@ const burnBit: ShaderBit = {
     lobePostLighting: `{ float close = 1.0 - smoothstep(0.0, 0.5, material.burn.x - vPlace.y - (brushNoise(vPlace * 9.0) - 0.5) * 0.22); finalColor = mix(finalColor, material.baseColor.rgb * (0.9 + 1.6 * close), 0.35 + 0.65 * close); }`,
   } },
 };
-/** Not cached: whoever makes one sets its `data.burn` and destroys it. */
-export function dissolving(color: number): Material3D {
-  const material = new Material3D({ baseColor: color, roughness: 0.5, emissive: { color: 0, strength: 0 }, extraBits: [sculptBit, burnBit] });
+/** Not cached: whoever makes one sets its `data.burn` and destroys it. `skin` is what the creature is made of until then. */
+export function dissolving(color: number, skin?: unknown): Material3D {
+  const { paint, detail } = (skin as any)?.textures ?? {};
+  const material = new Material3D({ baseColor: color, roughness: 0.5, emissive: { color: 0, strength: 0 }, extraBits: [paint ? creatureBit : sculptBit, burnBit], ...(paint ? { textures: { paint, detail } as any } : {}) });
   material.data.burn = [9, 0, 0, 0];
   return material;
 }
