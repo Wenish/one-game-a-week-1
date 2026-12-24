@@ -63,11 +63,12 @@ try {
   const problems = [];
   const pages = [];
   for (const name of ["player 1", "player 2"]) {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    // CI draws on the CPU, so every pixel counts
+    const page = await (await browser.newContext({ viewport: { width: 640, height: 360 } })).newPage();
     page.on("pageerror", (err) => problems.push(`${name}: ${err.message}`));
     page.on("console", (msg) => msg.type() === "error" && problems.push(`${name}: ${msg.text()} ${msg.location().url}`));
     await page.goto(url);
-    await page.waitForSelector("html[data-ready=true]", { state: "attached", timeout: 180_000 });
+    await page.waitForSelector("html[data-ready=true]", { state: "attached", timeout: 360_000 });
     pages.push(page);
   }
   for (const page of pages) await page.keyboard.press("Space"); // the menu's Play button
@@ -80,6 +81,8 @@ try {
   await pages[0].waitForTimeout(3000); // the camera swings over the table
   for (const page of pages) await page.keyboard.press("Space"); // ends the turn of whoever has it
   await pages[0].waitForTimeout(2000);
+  await pages[1].setViewportSize({ width: 1280, height: 720 }); // big enough to judge the look
+  await pages[1].waitForTimeout(2000);
   await pages[1].screenshot({ path: `${OUT}/screenshot.png` });
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("Smoke test passed: two players joined, no errors");
