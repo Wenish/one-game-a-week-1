@@ -2,7 +2,7 @@ import { Container, Graphics } from "pixi.js";
 import { readLook } from "../shared/grading.js";
 import type { Showdown } from "../shared/rules.js";
 import { CARD_HEIGHT, CARD_WIDTH, type CardArt } from "./cardArt.js";
-import { COLORS, label, sideColor } from "./theme.js";
+import { COLORS, frame, label, sideColor } from "./theme.js";
 import { caseFit } from "./wear.js";
 import type { Tooltip } from "./widgets.js";
 
@@ -68,7 +68,7 @@ export function createShowdownPanel(tooltip: Tooltip, art: CardArt) {
         cards.addChild(card);
       });
       height = chain.length === 0 ? 100 : top + (chain.length - 1) * STEP + CARD_HEIGHT * SCALE + 16;
-      back.clear().roundRect(0, 0, WIDTH, height, 24).fill({ color: COLORS.panel, alpha: 0.92 }).stroke({ width: 2, color: COLORS.lamp });
+      frame(back.clear(), 0, 0, WIDTH, height, 24, { line: COLORS.lamp });
     },
   };
 }

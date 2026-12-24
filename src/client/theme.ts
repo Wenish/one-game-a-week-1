@@ -1,10 +1,16 @@
-import { Text, type TextStyleOptions } from "pixi.js";
+import { Text, type Graphics, type TextStyleOptions } from "pixi.js";
 import { explain, type Card } from "../shared/cards.js";
+import { PALETTE } from "./style.js";
 
 export const COLORS = {
-  space: 0x0b1026, table: 0x3a2a3f, lamp: 0xffb866, pink: 0xff5fa2, teal: 0x3de0d0, text: 0xfff3e0,
-  panel: 0x1c1530, line: 0x5b4866, muted: 0xc4b3bf, danger: 0xff7a6b,
-  shield: 0x9fe0ff,
+  space: PALETTE.void, table: PALETTE.plum, lamp: PALETTE.amber, pink: PALETTE.pink, teal: PALETTE.cyan, text: 0xf6efff,
+  panel: 0x151024, line: 0x5a4580, muted: 0xb5a8cc, danger: 0xff6f7d,
+  /** On a panel: something to pick, the same with the mouse over it, and a light that's off. */
+  inset: 0x221839, hover: 0x33254f, off: 0x3a2e55,
+  /** The main button's edge and its hovered face, and text on it. */
+  lampDeep: 0x9c5a2a, lampLight: 0xffcb8f, ink: 0x1f111d,
+  violet: PALETTE.violet,
+  shield: 0x8fe8ff,
   /** Time is running out. Redder than their pink, so the two can't be confused. */
   alarm: 0xe3202f,
 };
@@ -13,12 +19,32 @@ export const ALARM_SECONDS = 10;
 /** Yours is always teal and theirs is always pink. */
 export const sideColor = (mine: boolean) => (mine ? COLORS.teal : COLORS.pink);
 
-const FONT = ["Nunito", "ui-rounded", "Quicksand", "Trebuchet MS", "Segoe UI", "system-ui", "sans-serif"];
+/** Alegreya Sans is in `public/assets/font/`, declared in its `font.css`. */
+const FONT = ["Alegreya Sans", "Trebuchet MS", "Segoe UI", "system-ui", "sans-serif"];
+/** It's drawn smaller and narrower than most fonts, so every size is raised by this. */
+const TYPE = 1.1;
+
+/** Before the first text: PixiJS measures and draws a text once, so a font that comes later would never show. */
+export async function loadFont(): Promise<void> {
+  const all = Promise.all([600, 700, 800, 900].map((weight) => document.fonts.load(`${weight} 20px "Alegreya Sans"`)));
+  await Promise.race([all.catch(() => {}), new Promise((done) => setTimeout(done, 4000))]);
+}
+
+/** A dark surface with a thin violet edge, a lighter top as if lit from above, and a faint line inside. Every panel is one. */
+export function frame(g: Graphics, x: number, y: number, width: number, height: number, radius: number, { fill = COLORS.panel, line = COLORS.line, alpha = 0.92, width: thick = 1.5 } = {}): Graphics {
+  const r = Math.min(radius * 0.72, height / 2);
+  g.roundRect(x, y, width, height, r).fill({ color: fill, alpha }).stroke({ width: thick, color: line });
+  if (width > 40 && height > 30) {
+    g.roundRect(x + 3, y + 3, width - 6, height - 6, Math.max(1, r - 3)).stroke({ width: 1, color: line, alpha: 0.28 });
+    g.moveTo(x + r, y + 0.5).lineTo(x + width - r, y + 0.5).stroke({ width: 1, color: 0xffffff, alpha: 0.22 });
+  }
+  return g;
+}
 
 export function label(text: string, size: number, options: TextStyleOptions = {}, resolution?: number): Text {
   return new Text({
     text, resolution,
-    style: { fontFamily: FONT, fontSize: size, fontWeight: "700", fill: COLORS.text, ...options },
+    style: { fontFamily: FONT, fontSize: size * TYPE, fontWeight: "700", fill: COLORS.text, ...options },
   });
 }
 

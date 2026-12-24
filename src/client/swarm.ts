@@ -1,5 +1,7 @@
-import { Container3D, FlatMaterial, Material3D, Mesh3D, PointLight, Vector3 } from "@pixi/3d";
-import { bareTree, build, deathskull, skullet } from "./models.js";
+import { Container3D, FlatMaterial, Mesh3D, PlaneGeometry, PointLight, Vector3 } from "@pixi/3d";
+import { halo as light } from "./artDirection.js";
+import { buildModel } from "./models.js";
+import { PALETTE } from "./style.js";
 
 /** What happens as Deathskull in Space Wood is played, in seconds: the wood grows, the skull rises, opens its mouth, and the swarm flies. */
 const RISE = 0.55, OPEN = 0.75, POUR = 0.55, FIRST = 1.55, SPREAD = 0.5, GONE = 2.35, END = 3;
@@ -7,6 +9,7 @@ const COUNT = 42;
 /** Where the great skull stands, how large, and how far it leans back to look into the camera. */
 const HOME = { x: 0, y: 0.05, z: -0.42 }, SIZE = 1.02, LEAN = -0.62;
 const BLOOD = 0xff3414;
+const SQUARE = new PlaneGeometry({ width: 1, height: 1 });
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (x: number) => { const t = clamp(x); return t * t * (3 - 2 * t); };
@@ -22,7 +25,7 @@ export function createSwarm(world: Container3D, spark: (at: Vector3, color: numb
   const glow = new PointLight({ color: BLOOD, intensity: 0, range: 6, position: { x: 0, y: 1.1, z: 0.75 } });
   world.addChild(glow);
   let show: {
-    root: Container3D; skull: Container3D; jaw: Container3D; sun: Container3D; halo: FlatMaterial; trees: { node: Container3D; tall: number; wait: number }[];
+    root: Container3D; skull: Container3D; jaw: Container3D; sun: Container3D; halo: FlatMaterial; corona: FlatMaterial[]; trees: { node: Container3D; tall: number; wait: number }[];
     bones: Bone[]; time: number; roared: boolean; home: () => Vector3 | null; fed: boolean;
   } | null = null;
   const goal = new Vector3(), scratch = new Vector3();
@@ -31,7 +34,7 @@ export function createSwarm(world: Container3D, spark: (at: Vector3, color: numb
     if (!show) { return; }
     for (const { prey, lead, done } of show.bones) { if (prey && lead && !done) { prey.land(); } }
     show.root.destroy({ children: true });
-    show.halo.destroy();
+    for (const material of [show.halo, ...show.corona]) { material.destroy(); }
     show = null;
     glow.intensity = 0;
   }
@@ -43,26 +46,23 @@ export function createSwarm(world: Container3D, spark: (at: Vector3, color: numb
       const root = new Container3D({ parent: world });
       // a dying sun behind the skull
       const sun = new Container3D({ parent: root });
-      const halo = new FlatMaterial({ baseColor: BLOOD, alphaMode: "blend" });
-      const disc = build([["ball", BLOOD, [0, 0, 0], [2.3, 2.3, 0.04], undefined, 1]]).children[0] as Mesh3D;
-      disc.material = halo;
-      sun.addChild(disc, build([["hoop", 0xffb866, [0, 0, 0], [2.36, 1.6, 2.36], [Math.PI / 2, 0, 0], 2], ["hoop", BLOOD, [0, 0, 0], [2.8, 1, 2.8], [Math.PI / 2, 0, 0], 1.7]]));
+      const halo = light(BLOOD, 1, 0), corona = [light(PALETTE.amber, 1, 1, 0.03), light(BLOOD, 0.9, 1, 0.05)];
+      sun.addChild(...[[halo, 4.6], [corona[0], 3.3], [corona[1], 4]].map(([material, wide]) => new Mesh3D({ geometry: SQUARE, material: material as FlatMaterial, castShadow: false, scale: { x: wide as number, y: wide as number, z: 1 } })));
       const skull = new Container3D({ parent: root });
-      const { head, jaw: chin } = deathskull(0.001);
-      const jaw = build(chin);
-      skull.addChild(build(head), jaw);
+      const jaw = buildModel("swarm-jaw");
+      skull.addChild(buildModel("swarm-head"), jaw);
       // it isn't really there, so it throws no shadow
       const quiet = (node: Container3D) => { for (const child of node.children) { if (child instanceof Mesh3D) { child.castShadow = false; } else { quiet(child as Container3D); } } };
       quiet(skull);
       const trees = [[-1.75, -0.95, 1.5], [-1.25, -1.2, 1.15], [1.3, -1.2, 1.25], [1.8, -0.9, 1.6], [-0.75, -1.3, 0.9], [0.8, -1.3, 0.95], [-1.9, 0.2, 1.0], [1.9, 0.15, 0.95], [-1.85, 0.75, 0.6], [1.85, 0.7, 0.65]].map(([x, z, tall], i) => {
-        const node = build(bareTree(i % 2 ? 1 : -1));
+        const node = buildModel(`swarm-tree-${i % 2}`);
         node.position.set(x, 0, z);
         node.scale.set(tall, 0.001, tall);
         root.addChild(node);
         return { node, tall, wait: i * 0.035 };
       });
       const bones = Array.from({ length: COUNT }, (_, i): Bone => {
-        const node = build(skullet());
+        const node = buildModel("swarm-skullet");
         quiet(node);
         node.visible = false;
         root.addChild(node);
@@ -72,7 +72,7 @@ export function createSwarm(world: Container3D, spark: (at: Vector3, color: numb
         const to = !target ? GONE - 0.35 + (i % 7) * 0.06 : lead ? FIRST + (i / prey.length) * SPREAD : FIRST + ((i % prey.length) / prey.length) * SPREAD + 0.08 + (i % 5) * 0.05;
         return { node, from, to, prey: target, lead, seed: (i * 0.618) % 1, done: false, last: new Vector3() };
       });
-      show = { root, skull, jaw, sun, halo, trees, bones, time: 0, roared: false, home, fed: false };
+      show = { root, skull, jaw, sun, halo, corona, trees, bones, time: 0, roared: false, home, fed: false };
     },
     stop,
     /** Seconds until this monster is hit, 0 if it isn't about to be. */
@@ -95,8 +95,9 @@ export function createSwarm(world: Container3D, spark: (at: Vector3, color: numb
       s.sun.rotation.set(LEAN, 0, t * 0.3);
       const wide = Math.max(0.001, spring((t - 0.15) / 0.5) * (1 - gone)) * (1 + Math.sin(t * 9) * 0.015);
       s.sun.scale.set(wide, wide, wide);
-      s.halo.alpha = 0.5 * (1 - gone);
-      glow.intensity = 20 * smooth(t / 0.4) * (1 - gone) * (0.8 + 0.2 * Math.sin(t * 23));
+      s.halo.alpha = 0.85 * (1 - gone);
+      for (const material of s.corona) { material.alpha = 1 - gone; }
+      glow.intensity = 8 * smooth(t / 0.4) * (1 - gone) * (0.8 + 0.2 * Math.sin(t * 23));
       for (const { node, tall, wait } of s.trees) {
         const grown = Math.max(0.001, spring((t - wait) / 0.5) * (1 - smooth((t - GONE + 0.1 - wait * 0.5) / 0.4)));
         node.scale.set(tall * Math.min(1, grown + 0.2), tall * grown, tall * Math.min(1, grown + 0.2));
@@ -107,7 +108,7 @@ export function createSwarm(world: Container3D, spark: (at: Vector3, color: numb
         quake(1);
         const mouth = new Vector3(HOME.x, 0.5, HOME.z + 0.4);
         spark(mouth, BLOOD, 34, 2.4);
-        for (const [size, color] of [[3.4, BLOOD], [2.4, 0xffb866], [1.4, 0xe9ddd0]]) { ripple(new Vector3(0, 0, -0.2), color, size); }
+        for (const [size, color] of [[3.4, BLOOD], [2.4, PALETTE.amber], [1.4, 0xe9ddd0]]) { ripple(new Vector3(0, 0, -0.2), color, size); }
       }
       for (const bone of s.bones) {
         const { node, from, to, prey, seed } = bone;

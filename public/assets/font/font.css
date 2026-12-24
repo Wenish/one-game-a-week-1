@@ -1,0 +1,5 @@
+/* Alegreya Sans, made by scripts/art/font.py. License: OFL.txt */
+@font-face { font-family: "Alegreya Sans"; font-weight: 600; font-display: swap; src: url("alegreya-sans-500.woff2") format("woff2"); }
+@font-face { font-family: "Alegreya Sans"; font-weight: 700; font-display: swap; src: url("alegreya-sans-700.woff2") format("woff2"); }
+@font-face { font-family: "Alegreya Sans"; font-weight: 800; font-display: swap; src: url("alegreya-sans-800.woff2") format("woff2"); }
+@font-face { font-family: "Alegreya Sans"; font-weight: 900; font-display: swap; src: url("alegreya-sans-900.woff2") format("woff2"); }

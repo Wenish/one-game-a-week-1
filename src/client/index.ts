@@ -33,7 +33,7 @@ import { audio } from "./sound.js";
 import { THEIRS, TIMER_SECONDS } from "./soundConfig.js";
 import { createSoundPanel } from "./soundPanel.js";
 import { createShowdownPanel } from "./showdown.js";
-import { ALARM_SECONDS, COLORS, label, sideColor, explainText, termTags } from "./theme.js";
+import { ALARM_SECONDS, COLORS, frame, label, sideColor, explainText, loadFont, termTags } from "./theme.js";
 import { createTooltip } from "./widgets.js";
 
 const client = new ColyseusSDK<typeof server>(endpoint);
@@ -93,6 +93,7 @@ type Drag = { kind: "card"; card: HandSprite } | { kind: "monster"; id: number }
 
 async function main() {
   await loading.step("Switching on the neon…", 0.5);
+  await loadFont();
   const scene = await createScene();
   const { app } = scene;
   const art = createCardArt(app);
@@ -1063,13 +1064,13 @@ async function main() {
       if (struck.has(m.id)) { continue; }
       const power = powerOf(match, m);
       entry.text.text = String(power - m.damage);
-      entry.text.style.fill = m.damage > 0 ? COLORS.danger : power > CARDS[m.card].power ? 0xa8f0a0 : power < CARDS[m.card].power ? 0xd3b0ff : COLORS.text;
+      entry.text.style.fill = m.damage > 0 ? COLORS.danger : power > CARDS[m.card].power ? 0xa8f0a0 : power < CARDS[m.card].power ? 0xc9a6ff : COLORS.text;
       // a spark for who has an Action, lit while it can be used
       entry.bolt.visible = acts(m);
       if (entry.bolt.visible) {
         const lit = m.owner === seat && canAct() && usesOfBoth(m).length > 0;
         entry.bolt.clear().circle(0, 0, 12).fill(lit ? COLORS.lamp : COLORS.panel).stroke({ width: 2, color: lit ? COLORS.text : COLORS.line })
-          .poly([2, -9, -6, 2, -1, 2, -2, 9, 6, -2, 1, -2]).fill(lit ? 0x2a1a20 : COLORS.muted);
+          .poly([2, -9, -6, 2, -1, 2, -2, 9, 6, -2, 1, -2]).fill(lit ? COLORS.ink : COLORS.muted);
       }
       entry.note.text = m.pinned ? "pinned" : m.tired ? "zzz" : "";
     }
@@ -1423,7 +1424,7 @@ async function main() {
     if (!terms.visible) { return; }
     if (termsText.text !== text) {
       termsText.text = text;
-      termsBack.clear().roundRect(0, 0, 248, termsText.height + 22, 14).fill({ color: COLORS.panel, alpha: 0.97 }).stroke({ width: 2, color: COLORS.line });
+      frame(termsBack.clear(), 0, 0, 248, termsText.height + 22, 14, { alpha: 0.97 });
     }
     terms.position.set(right + 258 < size.width ? right + 10 : left - 258, bottom - termsText.height - 22);
   }

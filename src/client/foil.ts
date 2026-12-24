@@ -51,11 +51,12 @@ in vec3 vRay;
 in vec4 vColor;
 out vec4 result;
 uniform sampler2D uSubject;
+uniform sampler2D uDepth;
+uniform sampler2D uBack;
 uniform sampler2D uFront;
 uniform sampler2D uWear;
 uniform vec2 uTilt;
 uniform float uTime;
-uniform float uThick;
 const float TAU = 6.2831853;
 /** The middle of the picture. */
 const vec2 MID = vec2(0, -0.44);
@@ -100,13 +101,29 @@ vec4 subject(vec2 p, float blur) {
   vec2 inside = step(vec2(0), uv) * step(uv, vec2(1));
   return textureLod(uSubject, uv, blur) * inside.x * inside.y;
 }
+/** Where the line of sight meets the figure: what's nearer to you stands further in front of the card. */
+vec2 meet() {
+  vec2 p = at(-0.1);
+  for (int i = 0; i < 3; i++) { p = at(-0.02 - 0.34 * textureLod(uDepth, clamp((p - MID) / 1.86 + 0.5, 0.0, 1.0), 0.0).r); }
+  return p;
+}
+// how strongly the moving light shows over the painting. More where the light is the story
+#ifndef ALIVE
+#define ALIVE 0.42
+#endif
+/** The painted world far behind the window. What moves in it is light from this card's own scene(). */
+vec3 world() {
+  vec3 painted = texture(uBack, clamp(at(0.7) / vec2(2.3, 3.19) + 0.5, 0.0, 1.0)).rgb, moving = scene();
+  float light = dot(moving, vec3(0.35, 0.45, 0.2));
+  return painted * (0.82 + 0.5 * light) + moving * ramp(0.16, 0.75, light) * ALIVE;
+}
 void main() {
   const vec2 CARD = vec2(1.0, 1.38667);
   float edge = box(vP, CARD, 0.16);
   float smoothing = fwidth(edge);
   float window = box(vP, CARD - 0.058, 0.115);
 
-  vec3 c = scene();
+  vec3 c = world();
   // the window has walls, and what stands in it throws a shadow
   c *= 1.0 - 0.75 * ramp(-0.32, 0.12, box(at(0.45), CARD - 0.058, 0.115));
   c *= 1.0 - 0.6 * subject(at(0.55) - vec2(0.03, 0.09), 4.0).a;
@@ -125,18 +142,8 @@ void main() {
   c = mix(c, metal, ramp(-smoothing, smoothing, window));
 #endif
 
-  // the picture stands in front of the frame. Flat ones are cut from thick card
-  if (uThick > 0.0) {
-    float side = 0.0;
-    vec3 rim = vec3(0);
-    for (int i = 6; i > 0; i--) {
-      vec4 slice = subject(at(float(i) * 0.03 - 0.1), 0.0);
-      rim = mix(rim, slice.rgb * (0.62 - float(i) * 0.05), slice.a);
-      side = max(side, slice.a);
-    }
-    c = mix(c, rim, side);
-  }
-  vec2 spot = at(-0.1);
+  // the figure stands in front of the frame
+  vec2 spot = meet();
   vec4 figure = subject(spot, 0.0);
   float slope = subject(spot + vec2(0.05, 0.05) * (uTilt + vec2(-0.6, -0.8)), 2.5).a;
   c = c * (1.0 - figure.a) + figure.rgb * (1.0 + 0.25 * dot(uTilt, vec2(-0.5, -0.5)));
@@ -1543,6 +1550,7 @@ vec3 front() {
   // the barrier from where it's struck, and its lines are of neon and emerald instead of gold
   "mosshara-deny": `
 #define SUPER
+#define ALIVE 0.9
 const vec3 TRIM = vec3(0.3, 1.0, 0.62);
 const vec2 HIT = vec2(-0.47, -0.52);
 /** From a spot of the card to where this layer is seen, in the card's units. */
@@ -1712,8 +1720,8 @@ for (const [id, like] of [
 
 const programs = new Map<string, GlProgram>();
 
-/** The shader of a rare card. "front" is its text and badges, "wear" what happened to this copy. "thick" is for pictures that are flat. */
-export function createFoil(id: string, subject: Texture, front: Texture, wear: Texture, thick: boolean) {
+/** The shader of a rare card. "figure", "depth" and "back" are its painting, "front" its text and badges, and "wear" what happened to this copy. */
+export function createFoil(id: string, { figure, depth, back }: Record<"figure" | "depth" | "back", Texture>, front: Texture, wear: Texture) {
   let glProgram = programs.get(id);
   if (!glProgram) {
     glProgram = new GlProgram({ vertex: VERTEX, fragment: COMMON + WORLDS[id] + MAIN, name: `foil-${id}` });
@@ -1722,9 +1730,8 @@ export function createFoil(id: string, subject: Texture, front: Texture, wear: T
   const foil = new UniformGroup({
     uTilt: { value: new Float32Array(2), type: "vec2<f32>" },
     uTime: { value: 0, type: "f32" },
-    uThick: { value: thick ? 1 : 0, type: "f32" },
   });
-  const shader = new Shader({ glProgram, resources: { foil, uSubject: subject.source, uFront: front.source, uWear: wear.source } });
+  const shader = new Shader({ glProgram, resources: { foil, uSubject: figure.source, uDepth: depth.source, uBack: back.source, uFront: front.source, uWear: wear.source } });
   return { shader, uniforms: foil.uniforms };
 }
 
