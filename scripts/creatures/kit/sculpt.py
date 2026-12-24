@@ -25,6 +25,10 @@ def weld(m, near=2e-4):
     _, first, to = np.unique(np.round(m.v / near).astype(np.int64), axis=0, return_index=True, return_inverse=True); f = to.reshape(-1)[m.f]; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]; used = np.unique(f); at = np.full(len(first), -1); at[used] = np.arange(len(used)); i = first[used]
     out = Mesh(m.v[i], at[f], m.color, m.u[i], m.edge[i]); return out
 
+def flat(parts):
+    """Blocks out of lists in lists, however deep: `tuft` and `leg` give back several."""
+    return [m for g in parts for m in (flat(g) if isinstance(g, (list, tuple)) else [g])]
+
 class Creature:
     def __init__(self, id, seed=0):
         self.id, self.pieces, self.rng, self.marks = id, [], np.random.default_rng(seed), []
@@ -34,7 +38,7 @@ class Creature:
     def add(self, name, *parts, mat="hide", rough=0.09, fine=0.012, **more):
         """Puts blocks into the creature. They may push into each other: the painter inks where they meet. `rough` is how unevenly they are cut."""
         light = []
-        for m in (m for g in parts for m in (g if isinstance(g, (list, tuple)) else [g])): light.append(weld(hewn((self._hull(m) if m.hull else m).outward(), 0 if mat in ("eye", "crystal") else rough, self.rng)))
+        for m in flat(parts): light.append(weld(hewn((self._hull(m) if m.hull else m).outward(), 0 if mat in ("eye", "crystal") else rough, self.rng)))
         return self._keep(name, [weld(self._finer(m, fine)) for m in light], light, mat, **more)
 
     def mark(self, names, path, wide, color, strength=0.9, taper=(0.15, 0.1)):
