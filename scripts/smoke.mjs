@@ -1,7 +1,7 @@
 // Plays the production build the way itch.io serves it: a static client in a subfolder, talking to
 // a server on another origin. Two browsers must join without errors. Needs Chrome or Chromium.
 import { spawn } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright-core";
@@ -43,8 +43,11 @@ const server = spawn("node", ["dist/server/server.mjs"], {
 const files = createServer((req, res) => {
   const path = join(`${OUT}/html`, normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)));
   if (!existsSync(path) || !statSync(path).isFile()) return void res.writeHead(404).end();
-  res.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream" });
-  createReadStream(path).pipe(res);
+  const body = readFileSync(path);
+  // itch.io has the browser unzip every gzipped file, whatever its name
+  const zipped = body[0] === 0x1f && body[1] === 0x8b;
+  res.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream", ...(zipped && { "content-encoding": "gzip" }) });
+  res.end(body);
 });
 await new Promise((resolve) => files.listen(0, resolve));
 const url = `http://localhost:${files.address().port}/game/index.html`;
@@ -63,11 +66,12 @@ try {
   const problems = [];
   const pages = [];
   for (const name of ["player 1", "player 2"]) {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    // CI draws on the CPU, so every pixel counts
+    const page = await (await browser.newContext({ viewport: { width: 640, height: 360 } })).newPage();
     page.on("pageerror", (err) => problems.push(`${name}: ${err.message}`));
     page.on("console", (msg) => msg.type() === "error" && problems.push(`${name}: ${msg.text()} ${msg.location().url}`));
     await page.goto(url);
-    await page.waitForSelector("html[data-ready=true]", { state: "attached", timeout: 180_000 });
+    await page.waitForSelector("html[data-ready=true]", { state: "attached", timeout: 360_000 });
     pages.push(page);
   }
   for (const page of pages) await page.keyboard.press("Space"); // the menu's Play button
@@ -80,7 +84,10 @@ try {
   await pages[0].waitForTimeout(3000); // the camera swings over the table
   for (const page of pages) await page.keyboard.press("Space"); // ends the turn of whoever has it
   await pages[0].waitForTimeout(2000);
-  await pages[1].screenshot({ path: `${OUT}/screenshot.png` });
+  await pages[1].setViewportSize({ width: 1280, height: 720 }); // big enough to judge the look
+  await pages[1].waitForTimeout(2000);
+  // only for looking at: a slow CI machine can take over 30 seconds for it
+  await pages[1].screenshot({ path: `${OUT}/screenshot.png`, timeout: 120_000 }).catch((err) => console.warn(`No screenshot: ${err.message}`));
   if (problems.length) throw new Error(problems.join("\n"));
   console.log("Smoke test passed: two players joined, no errors");
 } catch (err) {
