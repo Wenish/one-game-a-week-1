@@ -23,7 +23,11 @@ SOURCES = {
     "sfx2": OGA + "sfx_100_v2.zip",
     "casino": OGA + "kenney_casino-audio.zip",
     "rpg": OGA + "RPGsounds_Kenney.zip",
-    "music": OGA + "chilllofir-loop.ogg",
+    "music-1": OGA + "chilllofir-loop.ogg",
+    "music-2": OGA + "LofiLoop_1.ogg",
+    "music-3": OGA + "lofihiphop.ogg",
+    # Freesound's own mp3 of the recording: the original needs an account
+    "cafe": "https://cdn.freesound.org/previews/437/437461_2010973-hq.mp3",
 }
 rng = np.random.default_rng(7)
 
@@ -58,11 +62,11 @@ def band(x, low=0.0, high=RATE):
     return np.fft.irfft(np.fft.rfft(x, axis=0) * (gain if x.ndim == 1 else gain[:, None]), len(x), axis=0)
 
 
-def write(name: str, x, bitrate="64k"):
+def write(name: str, x, bitrate="64k", rate=RATE):
     x = x if x.ndim == 2 else x[:, None]
     OUT.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", str(x.shape[1]), "-i", "-",
-                    "-map_metadata", "-1", "-b:a", bitrate, OUT / f"{name}.mp3"], input=x.astype(np.float32).tobytes(), check=True)
+                    "-map_metadata", "-1", "-ar", str(rate), "-b:a", bitrate, OUT / f"{name}.mp3"], input=x.astype(np.float32).tobytes(), check=True)
     print(f"{name}.mp3  {len(x) / RATE:.2f}s  peak {np.abs(x).max():.2f}")
 
 
@@ -156,50 +160,6 @@ def far(x, high, wet=0.5, seconds=0.9):
     return out
 
 
-# the first three resonances of a mouth saying a, e, i, o, u and a dull one, in Hz
-VOWELS = [(750, 1200, 2500), (500, 1800, 2500), (320, 2100, 2900), (480, 900, 2400), (340, 800, 2300), (520, 1400, 2400)]
-
-
-def talk(seed, turns):
-    """Made-up words, so nobody's real conversation is in the game. `turns` are (pitch in Hz, syllables, pause after)."""
-    r = np.random.default_rng(seed)
-    parts, at = [], 0.0
-    for pitch, syllables, pause in turns:
-        for i in range(syllables):
-            seconds = r.uniform(0.11, 0.2) * (1.5 if i == syllables - 1 else 1)
-            t, k = times(seconds), i / max(1, syllables - 1)
-            # the voice falls towards the end of a sentence, with a small rise on some syllables
-            f = pitch * (1.12 - 0.25 * k + r.uniform(-0.07, 0.1)) * (1 + r.uniform(-0.12, 0.08) * t / seconds)
-            phase = 2 * np.pi * np.cumsum(f + pitch * 0.012 * np.sin(2 * np.pi * 5.5 * t)) / RATE
-            a, b = (np.array(VOWELS[j]) for j in r.integers(0, len(VOWELS), 2))
-            x = np.zeros(len(t))
-            for h in range(1, int(3000 / pitch)):
-                shape = sum(g / (1 + ((h * pitch - v) / w) ** 2) for v, w, g in zip((a + b) / 2, (90, 120, 180), (1, 0.6, 0.25)))
-                x += np.sin(h * phase) * shape / h ** 0.6
-            x *= np.minimum(1, t / 0.025) * np.minimum(1, (seconds - t) / 0.05) * r.uniform(0.5, 1)
-            parts.append((x, at, 1))
-            if r.random() < 0.4:
-                parts.append((level(noise(0.06, 1500, 4000)) * np.hanning(int(0.06 * RATE)), max(0, at - 0.04), 0.15))
-            at += seconds + (r.uniform(0.05, 0.14) if r.random() < 0.3 else 0.01)
-        at += pause
-    return far(mix(*parts), 850, 0.5, 1.1)
-
-
-def dishes(*hits):
-    """Cups and plates further back: (recording, second, how loud)."""
-    return far(mix(*[(level(rec("sfx1", name, 3000, 200)), at, gain) for name, at, gain in hits]), 2400, 0.4)
-
-
-def frother():
-    """Steam into milk: a hiss that sinks as the milk gets thicker, with a gurgle in it."""
-    t = times(2.4)
-    swell = np.minimum(1, t / 0.25) * np.minimum(1, (2.4 - t) / 0.5)
-    k = t / 2.4
-    hiss = level(noise(2.4, 1200, 2600)) * (1 - k) + level(noise(2.4, 500, 1300)) * k
-    gurgle = level(noise(2.4, 200, 600)) * (0.6 + 0.4 * np.sin(2 * np.pi * 17 * t + 2 * np.sin(2 * np.pi * 3 * t)))
-    return far((hiss * 0.6 + gurgle * 0.5) * swell, 1700, 0.35)
-
-
 def beeps(*notes):
     """A small robot's voice: (MIDI note it starts on, note it slides to, second, length)."""
     parts = []
@@ -213,7 +173,7 @@ def beeps(*notes):
 
 
 def spaceship():
-    """6 seconds, as long as FLYBY in ships.ts: an engine behind thick glass, closest in the middle, then lower as it leaves."""
+    """6 seconds, as long as FLYBY.near in ships.ts: an engine behind thick glass, closest in the middle, then lower as it leaves."""
     t = times(6)
     near = np.exp(-(((t - 3) / 1.25) ** 2)) * np.minimum(1, t / 0.3) * np.minimum(1, (6 - t) / 0.3)
     phase = 2 * np.pi * np.cumsum(1 - 0.12 * np.tanh((t - 3) / 0.8)) / RATE
@@ -233,19 +193,9 @@ def zap(seconds=0.34):
 
 
 wood = lambda name, high=1800, **more: rec("sfx1", name, high, **more)
-# the notes are in C major, like the music
+# the notes are in C major, like the first two music tracks (the third is in C minor)
 SOUNDS = {
     # background
-    "chatter-1": lambda: talk(11, [(118, 7, 0.35), (205, 4, 0)]),
-    "chatter-2": lambda: talk(12, [(190, 9, 0)]),
-    "chatter-3": lambda: talk(13, [(225, 3, 0.3), (132, 6, 0)]),
-    "chatter-4": lambda: talk(14, [(105, 5, 0.25), (110, 4, 0)]),
-    "chatter-5": lambda: talk(15, [(170, 5, 0.3), (240, 2, 0.12), (240, 2, 0)]),
-    "dishes-1": lambda: dishes(("dishes_01", 0, 0.8)),
-    "dishes-2": lambda: dishes(("dishes_02", 0, 0.8), ("dishes_04", 0.42, 0.5)),
-    "dishes-3": lambda: dishes(("dishes_03", 0, 0.8)),
-    "dishes-4": lambda: dishes(("dishes_04", 0, 0.6), ("glass_04", 0.3, 0.5)),
-    "frother": frother,
     "robot-1": lambda: beeps((79, 79, 0, 0.12), (72, 72, 0.17, 0.2)),
     "robot-2": lambda: beeps((76, 81, 0, 0.14), (79, 84, 0.2, 0.2)),
     "robot-3": lambda: beeps((72, 72, 0, 0.09), (76, 76, 0.13, 0.09), (74, 67, 0.26, 0.3)),
@@ -314,30 +264,46 @@ EDGE = 0.25
 """Loops have this much of their end before them and of their start after them, so where an mp3 begins doesn't matter."""
 
 
-def loop(name, x, bitrate):
+def loop(name, x, bitrate, rate=RATE):
     n = int(EDGE * RATE)
-    write(name, np.concatenate([x[-n:], x, x[:n]]), bitrate)
+    write(name, np.concatenate([x[-n:], x, x[:n]]), bitrate, rate)
     print(f"  loop: {len(x) / RATE:.4f}")
 
 
-def music():
-    x = read(source("music"), 2)
-    loop("music", x * 0.13 / np.sqrt((x**2).mean()), "112k")
+def music(name, start=0.0, seconds=None):
+    """All tracks are equally loud. The game fades them in and out. Mono, as two of them are anyway, and small: all assets have to fit in 20 MB."""
+    x = read(source(name), 1, start, seconds)
+    write(name, x * 0.13 / np.sqrt((x**2).mean()), "40k", 32000)
 
 
-def room():
-    """An empty room, almost silent: soft air, and the station's hum far below. All of it fits into the round."""
-    n = 24 * RATE
-    t = times(24)
-    x = level(noise(24, 80, 500)) + 0.25 * level(noise(24, 500, 1600))
-    x = x * (1 + 0.12 * np.sin(2 * np.pi * t / 12)) + 0.05 * (np.sin(2 * np.pi * 65.5 * t) + 0.5 * np.sin(2 * np.pi * 98 * t))
-    loop("room", x[:n] * 0.13 / np.sqrt((x**2).mean()), "48k")
+def cafe():
+    """A minute of a real, quiet café, between two uses of its milk frother: less hiss, further away, no loud clinks."""
+    path = WORK / "cafe.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "54", "-t", "63.5", "-i", source("cafe"), "-af", "volume=20dB,afftdn=nr=14:nf=-38:tn=1", "-ar", str(RATE), path], check=True)
+    x = band(read(path, 2), 110, 5200)
+    # a soft echo of the room, so nobody's words can be made out
+    t = times(0.9)
+    echo = np.random.default_rng(3).standard_normal((len(t), 2)) * (np.exp(-t * 7.7) * np.minimum(1, t / 0.012))[:, None]
+    n = len(x) + len(t)
+    tail = np.fft.irfft(np.fft.rfft(x, n, axis=0) * np.fft.rfft(echo, n, axis=0), n, axis=0)[:len(x)]
+    rms = lambda y: np.sqrt((y**2).mean())
+    x = x / rms(x) * 0.6 + tail / rms(tail) * 0.6
+    # what's far above the rest is turned down
+    k = RATE // 10
+    power = np.sqrt(np.convolve((x**2).mean(1), np.hanning(k) / np.hanning(k).sum(), "same"))
+    x = x / np.maximum(1, power / 1.3)[:, None] ** 0.6
+    # the end fades over into the start
+    k = 3 * RATE
+    fade = np.linspace(0, np.pi / 2, k)[:, None]
+    x[:k] = x[:k] * np.sin(fade) + x[-k:] * np.cos(fade)
+    x = x[:-k].mean(1)
+    loop("cafe", x * 0.08 / rms(x), "40k", 32000)
 
 
 if __name__ == "__main__":
-    LOOPS = {"music": music, "room": room}
-    for name in sys.argv[1:] or [*LOOPS, *SOUNDS]:
-        if name in LOOPS:
-            LOOPS[name]()
+    LONG = {"music-1": lambda: music("music-1"), "music-2": lambda: music("music-2"), "music-3": lambda: music("music-3", 0.28, 143), "cafe": cafe}
+    for name in sys.argv[1:] or [*LONG, *SOUNDS]:
+        if name in LONG:
+            LONG[name]()
         else:
             write(name, level(SOUNDS[name]()))

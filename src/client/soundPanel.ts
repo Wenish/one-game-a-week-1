@@ -2,7 +2,7 @@ import { audio } from "./sound.js";
 import { CHANNELS, type Channel, type SoundId } from "./soundConfig.js";
 
 /** What to play when a slider is let go, to hear how loud it is now. */
-const SAMPLE: Partial<Record<Channel, SoundId>> = { master: "cardPlay", sfx: "cardPlay", ui: "click", ambience: "dishes" };
+const SAMPLE: Partial<Record<Channel, SoundId>> = { master: "cardPlay", sfx: "cardPlay", ui: "click", ambience: "robot" };
 
 /** The volumes: page elements over the canvas, so sliders work with a finger, a mouse and the keyboard. */
 export function createSoundPanel() {

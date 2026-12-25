@@ -13,7 +13,7 @@ import { MATCH, light } from "./lights.js";
 import { createLobby } from "./lobby.js";
 import { build, bareTree, buildModel, loadModels, paint, skullet, type Part } from "./models.js";
 import { createSevering } from "./severing.js";
-import { createShips } from "./ships.js";
+import { createShips, type Outlook } from "./ships.js";
 import { audio } from "./sound.js";
 import { createSwarm } from "./swarm.js";
 import { createThunder } from "./thunder.js";
@@ -739,8 +739,8 @@ export async function createScene() {
       const next = mode === "finisher" || entrance > 0 || settling > 0 ? null : ambience.tick(dt);
       if (next === "spaceship") {
         const { width, height } = app.screen;
-        const side = mode === "lobby" ? ships.launch({ x: 0, y: 0.72, z: -4.4 }, -9, width, height, { x: 0, y: 2.45, z: -4.1 }) : ships.launch({ x: 0, y: -0.88, z: -2.7 }, -4.2, width, height);
-        audio.play(next, { pan: [-side * 0.6, side * 0.6] });
+        const { side, volume, delay } = ships.launch(OUTLOOK[mode === "lobby" ? "lobby" : "match"], width, height);
+        audio.play(next, { volume, delay, pan: [-side * 0.6, side * 0.6] });
       } else if (next) {
         const place = Math.random() * 1.2 - 0.6;
         audio.play(next, { pan: [place, place] });
@@ -801,6 +801,12 @@ function buildRoom(world: Container3D, { arena, color, glow }: Baked) {
     return mug;
   });
 }
+
+/** Where ships pass, outside the café's window and behind the arena. */
+const OUTLOOK: Record<"lobby" | "match", Outlook> = {
+  lobby: { sill: new Vector3(0, 0.74, -4.4), top: new Vector3(0, 2.87, -4.4), near: -7, far: -11, shelf: new Vector3(2.82, 2.14, -4.1) },
+  match: { sill: new Vector3(0, -0.88, -2.7), near: -4.2, far: -6 },
+};
 
 /** The nebula and the orbited planet, around the arena and outside the café's window. */
 function buildSky(sky: Container3D, { sky: texture, rings }: Baked) {

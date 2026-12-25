@@ -7,7 +7,7 @@ describe("background sounds", () => {
   it("play one at a time with quiet between them, as often as the config says", () => {
     let seed = 1;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const seconds = (id: SoundId) => ({ spaceship: 6, chatter: 3.9, frother: 3.3 } as Record<string, number>)[id] ?? 1.5;
+    const seconds = (id: SoundId) => id === "spaceship" ? 6 : 1.5;
     const ambience = createAmbience(seconds, random);
     const played: { id: SoundId; at: number }[] = [];
     for (let i = 0; i < 4 * 3600 * 20; i++) {

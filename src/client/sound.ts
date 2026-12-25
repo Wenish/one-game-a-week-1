@@ -1,4 +1,4 @@
-import { AMBIENT_IN_MATCH, CHANNELS, FADE, LOOPS, SOUNDS, type Channel, type Scene, type Sound, type SoundId } from "./soundConfig.js";
+import { AMBIENT_IN_MATCH, CAFE, CHANNELS, FADE, MUSIC, SOUNDS, type Channel, type Scene, type Sound, type SoundId } from "./soundConfig.js";
 
 /** Plays what's listed in `soundConfig.ts`: sounds and loops go through their channel, then through "master". */
 const SETTINGS = "moonhold-sound";
@@ -44,18 +44,44 @@ function createAudioManager() {
     for (const id of channels) { glide(gains[id].gain, loudness(id), seconds); }
   }
 
-  async function load(file: string) {
+  async function decode(file: string) {
     const response = await fetch(`assets/sound/${file}.mp3`);
     if (!response.ok) { throw new Error(`${file}.mp3: ${response.status}`); }
-    const buffer = await context.decodeAudioData(await response.arrayBuffer());
-    buffers.set(file, buffer);
-    return buffer;
+    return context.decodeAudioData(await response.arrayBuffer());
+  }
+  // a missing file is only a missing sound
+  const missing = (e: unknown): undefined => { console.warn("No sound:", e); };
+
+  /** Plays a track, then the next. Only one is kept in memory, since they're large; it plays again if the next can't be loaded. */
+  async function playMusic(track: number, output: GainNode, before?: AudioBuffer) {
+    const { tracks, fadeIn, fadeOut, pause } = MUSIC;
+    const buffer = await decode(tracks[track]).catch(missing) ?? before;
+    if (!buffer) { return; }
+    const at = context.currentTime + (before ? pause : 0), end = at + buffer.duration;
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(1, at + fadeIn);
+    gain.gain.setValueAtTime(1, end - fadeOut);
+    gain.gain.linearRampToValueAtTime(0, end);
+    const source = new AudioBufferSourceNode(context, { buffer });
+    source.connect(gain).connect(output);
+    source.onended = () => {
+      gain.disconnect();
+      playMusic((track + 1) % tracks.length, output, buffer);
+    };
+    source.start(at);
+  }
+  function startMusic() {
+    const gain = new GainNode(context, { gain: MUSIC[scene] });
+    gain.connect(ducking);
+    loops.push({ gain, cafe: MUSIC.cafe, match: MUSIC.match });
+    playMusic(Math.floor(Math.random() * MUSIC.tracks.length), gain);
   }
 
-  async function startLoop({ file, channel, seconds, cafe, match }: typeof LOOPS[keyof typeof LOOPS]) {
-    const buffer = await load(file);
+  async function startCafe({ file, seconds, cafe, match }: typeof CAFE) {
+    const buffer = await decode(file);
     const gain = new GainNode(context, { gain: 0 });
-    gain.connect(channel === "music" ? ducking : gains[channel]);
+    gain.connect(gains.ambience);
     // the file goes on a little at both ends, so the round fits wherever it starts
     const loopStart = Math.max(0, (buffer.duration - seconds) / 2);
     const source = new AudioBufferSourceNode(context, { buffer, loop: true, loopStart, loopEnd: loopStart + seconds });
@@ -80,11 +106,10 @@ function createAudioManager() {
     })) as Record<Channel, GainNode>;
     ducking = new GainNode(context);
     ducking.connect(gains.music);
-    // a missing file is only a missing sound; the short ones first
-    const missing = (e: unknown) => console.warn("No sound:", e);
+    // the short ones first
     const files = new Set(Object.values(SOUNDS).flatMap(({ files }) => files));
-    Promise.all([...files].map((file) => load(file).catch(missing)))
-      .then(() => { for (const loop of Object.values(LOOPS)) { startLoop(loop).catch(missing); } });
+    Promise.all([...files].map((file) => decode(file).then((buffer) => { buffers.set(file, buffer); }, missing)))
+      .then(() => { startMusic(); startCafe(CAFE).catch(missing); });
   }
 
   function duck({ to, seconds }: { to: number; seconds: number }) {
