@@ -143,6 +143,9 @@ const IN_TEXT = /\{(\w+)(?::(\d+))?\}/g;
 export const effectText = (effect: string, mark = (name: string) => name) =>
   effect.replace(IN_TEXT, (_, keyword: Keyword, value) => mark(keywordName(keyword, value)));
 
+/** What a Gear does besides giving its Power and keywords, which are told by themselves next to its wearer. "" for nothing more. */
+export const gearText = (card: Card) => /^Gives \+\d+ Power( and \{[^}]+\})?\.$/.test(card.effect) ? "" : card.effect;
+
 export const abilitiesOf = (card: Card) => Object.entries(card.abilities ?? {}) as [Ability, number][];
 
 /** Every keyword on a card with its number: its abilities, then those its texts name, and what its Action costs. */

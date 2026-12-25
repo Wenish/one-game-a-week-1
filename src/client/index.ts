@@ -3,7 +3,7 @@ import { Container, Graphics, Point, Rectangle, Sprite, type Text } from "pixi.j
 import type { default as server } from "../app.config.js";
 import type { CafeState } from "../rooms/schema/CafeState.js";
 import type { LobbyState } from "../rooms/schema/LobbyState.js";
-import { CARDS, KEYWORDS, actionPrice, effectText, PLANETS, PLANET_IDS, TRIGGERS, abilitiesOf, keywordTerm, type PlanetId } from "../shared/cards.js";
+import { CARDS, KEYWORDS, PLANETS, PLANET_IDS, TRIGGERS, type PlanetId } from "../shared/cards.js";
 import { MOONS } from "../shared/constants.js";
 import {
   DOCK, at, movesLeft, powerOf, totalPower, activeSeat, actionOf, usesOf, whyNot, whyNotCard, whyNotUse, costOf,
@@ -12,6 +12,7 @@ import {
 import { STAMPS, isCard, type BoosterKind, type OwnProfile, type Reward, type Step } from "../shared/collection.js";
 import { readLook, readWare } from "../shared/grading.js";
 import { lessonHint, type Hint } from "../shared/lesson.js";
+import { TACTICS, tacticHint } from "../shared/tactics.js";
 import { GUEST_NAMES, SIPS, type Drink } from "../shared/lobby.js";
 import { createAccount } from "./account.js";
 import { createActionPanel } from "./actions.js";
@@ -37,7 +38,7 @@ import { audio } from "./sound.js";
 import { THEIRS, TIMER_SECONDS } from "./soundConfig.js";
 import { createSoundPanel } from "./soundPanel.js";
 import { createShowdownPanel } from "./showdown.js";
-import { ALARM_SECONDS, COLORS, frame, label, sideColor, explainText, loadFont, termTags } from "./theme.js";
+import { ALARM_SECONDS, COLORS, frame, label, sideColor, explainGear, explainText, loadFont, termTags } from "./theme.js";
 import { createTooltip } from "./widgets.js";
 
 const client = new ColyseusSDK<typeof server>(endpoint);
@@ -121,6 +122,21 @@ async function main() {
     previewCard.scale.set(scale);
     previewCard.position.set((CARD_WIDTH * scale) / 2, (CARD_HEIGHT * scale) / 2);
   };
+  /** What the Gear of the enlarged monster gives it, tucked under its card. */
+  let slip: ReturnType<typeof art.gearSlip> | null = null, slipOf = "";
+  /** Shows it, or none for "". Returns how far it reaches below a card of this scale. */
+  function showSlip(gear: string, look: string | undefined, scale: number): number {
+    if (gear !== slipOf) {
+      slip?.destroy({ children: true });
+      slip = gear ? art.gearSlip(gear) : null;
+      slipOf = gear;
+      if (slip) { preview.addChildAt(slip, 0); }
+    }
+    if (!slip) { return 0; }
+    slip.scale.set(scale);
+    slip.position.set(0, CARD_HEIGHT * scale + caseEdge(look, scale));
+    return slip.tall * scale;
+  }
   const previewNote = label("", 17, { fontWeight: "700", wordWrap: true, wordWrapWidth: 230, lineHeight: 23, stroke: { color: COLORS.space, width: 6 } });
   preview.addChild(previewCard, previewNote);
   /** Next to an enlarged card: what its trigger and keyword mean. */
@@ -211,7 +227,7 @@ async function main() {
   const openSounds = () => { halt(); tooltip.hide(); sounds.open(); };
   const hud = createHud(tooltip, {
     sound: openSounds,
-    endTurn: () => { if (watching) { leaveTable(); } else { endTurn(); } },
+    endTurn: () => { tooltip.hide(); if (watching) { leaveTable(); } else { endTurn(); } },
     leave: leaveTable,
     rematch: () => room?.send("rematch"),
     browse: () => {
@@ -236,6 +252,7 @@ async function main() {
     account: () => { halt(); tooltip.hide(); account.open(); },
     sound: openSounds,
     cancel: leaveTable,
+    wait: (bot) => { tooltip.hide(); room?.send("wait", { bot }); },
   });
   const guide = createGuide(tooltip, {
     go: followStep,
@@ -504,8 +521,8 @@ async function main() {
     menu.showWaiting("Taking a look…", "");
     floor.send("watch", { table, ticket });
   }
-  /** A round at the tutorial table. */
-  function learn() {
+  /** A round at the tutorial table, or the lessons at the advanced one. */
+  function learn(advanced = false) {
     if (connecting || room || !floor) { return; }
     connecting = true;
     errand = null;
@@ -513,7 +530,7 @@ async function main() {
     ticket++;
     if (keys.size) { halt(); }
     menu.showWaiting("Taking a seat…", "");
-    floor.send("learn", { ticket });
+    floor.send("learn", { ticket, advanced });
   }
   function requestSeat() {
     floor.send("sit", { ...wanted, ticket });
@@ -642,6 +659,7 @@ async function main() {
       return browse(null, "grade");
     }
     if (target?.kind === "lesson") { return learn(); }
+    if (target?.kind === "tactics") { return learn(true); }
     play(target?.table ?? null);
   }
   /** Leads to where one of the first steps happens. */
@@ -649,7 +667,7 @@ async function main() {
     if (!walking()) { return; }
     if (step === "match") { return play(null); }
     if (step === "deck") { return browse(null); }
-    goTo({ kind: step === "lesson" ? "lesson" : step === "grade" ? "grader" : step === "coffee" ? "coffee" : "cashier" });
+    goTo({ kind: step === "lesson" || step === "tactics" ? step : step === "grade" ? "grader" : step === "coffee" ? "coffee" : "cashier" });
   }
 
   function walkTo(spot: { x: number; z: number }) {
@@ -706,12 +724,13 @@ async function main() {
       );
     }
     menu.advise(
-      near?.kind === "cashier" ? (menu.offer() === "starter" ? "Get my starter deck" : "Shop") : near?.kind === "grader" ? "Grade my cards" : near?.kind === "lesson" ? "Learn to play" : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
+      near?.kind === "cashier" ? (menu.offer() === "starter" ? "Get my starter deck" : "Shop") : near?.kind === "grader" ? "Grade my cards" : near?.kind === "lesson" ? "Learn to play" : near?.kind === "tactics" ? "Advanced lessons" : near ? (sitter ? `Play ${sitter}` : "Sit here") : "Play",
       !hasWalked ? (touch ? "Tap where you want to go" : "Walk with WASD, the arrow keys or a click")
         : eye ? `${touch ? "Tap" : "Click"} the eye to watch this match`
         : near?.kind === "cashier" ? (menu.offer() === "starter" ? "It's free, and you have coins for two boosters" : "Boosters, and single cards to buy and sell")
         : near?.kind === "grader" ? "Cards that look good are worth more with a grade"
         : near?.kind === "lesson" ? "A short round with Barista Bot, who explains it. Stop whenever you like"
+        : near?.kind === "tactics" ? (profile?.tactics ? `${profile.tactics} of ${TACTICS.length} done. You go on where you stopped` : `${TACTICS.length} situations, each won by one good idea. For when you know how to play`)
         : near ? (sitter ? `${sitter} is waiting for an opponent` : "Sit down and someone can join you")
         : cup?.sips === 0 ? "Your cup is empty. The trash can is left of the coffee machine, or just drop it"
         : cup?.drink === "cappuccino" ? `${touch ? "Tap Sip" : "Press E"} to drink your cappuccino`
@@ -771,7 +790,8 @@ async function main() {
     const { state } = room;
     if (state.sides?.length !== 2) { return; } // the hand can arrive before the first state
     if (state.phase === "waiting") {
-      menu.showWaiting("Finding an opponent…", `A bot sits down in ${state.seconds}s`);
+      if (state.patient) { menu.showWaiting("Waiting for a player…", "Your chair is saved, and no bot will come", true); }
+      else { menu.showWaiting("Finding an opponent…", `A bot sits down in ${state.seconds}s`, false); }
       return;
     }
     // someone who plays a bot is the one to follow
@@ -817,16 +837,17 @@ async function main() {
     }
 
     updateActing();
+    const tactic = state.tactic ? TACTICS[state.tactic - 1] : null;
     const options = canAct() ? choices() : { cards: false, moves: false, uses: false };
     hud.update(match, {
       seat, names: [...state.sides].map((side) => side.name), seconds: state.seconds, phase: state.phase,
       connected: [...state.sides].map((side) => side.connected), hands: [...state.sides].map((side) => side.hand),
-      choosing: choosing(), watching, lesson: state.lesson,
+      choosing: choosing(), watching, lesson: state.lesson, tactic: tactic && { number: state.tactic, of: TACTICS.length, name: tactic.name, learned: tactic.learned, missed: tactic.missed },
     }, state.lesson ? "" : advise(options));
     // the hand comes a moment after the state
-    if (state.lesson && state.phase === "playing" && (hand.length > 0 || state.sides[seat].hand === 0)) { hint = lessonHint(match, seat) ?? hint; }
+    if (state.lesson && state.phase === "playing" && (hand.length > 0 || state.sides[seat].hand === 0)) { hint = (tactic ? tacticHint(tactic, match) : lessonHint(match, seat)) ?? hint; }
     coach.show(state.lesson && state.phase !== "finisher" && state.phase !== "over" ? hint?.text ?? null : null);
-    hud.setRematch(state.sides[seat].rematch ? state.sides[1 - seat].name : null);
+    if (!tactic) { hud.setRematch(state.sides[seat].rematch ? state.sides[1 - seat].name : null); }
     choice.show(choosing() && !picked ? looking : []);
     if (choosing() || state.phase === "finisher" || state.phase === "over") { deckView.hide(); }
     if (deckView.isOpen()) { showTurn(); }
@@ -1204,8 +1225,6 @@ async function main() {
 
   function describe(m: Monster): string {
     const notes: string[] = m.owner === seat && stateNote(m.card) ? [stateNote(m.card)] : [];
-    if (m.gear) { notes.push(`Wears ${CARDS[m.gear].name}: +${CARDS[m.gear].power} Power`); }
-    if (actionOf(m, true)) { const { action } = actionOf(m, true); notes.push(`Its Action (${actionPrice(action)}): ${effectText(action.effect)}`); }
     if (m.grown) { notes.push(`Grow: +${m.grown} so far`); }
     if (m.bonus) { notes.push(m.bonus > 0 ? `Boost: +${m.bonus}` : `Weaken: ${m.bonus}`); }
     if (m.surge) { notes.push(`${m.surge > 0 ? "Surge: +" : ""}${m.surge} ${m.surge > 0 ? "" : "Power "}this turn`); }
@@ -1214,13 +1233,7 @@ async function main() {
     if (m.fate) { notes.push(m.fate === 1 ? "Safety Net: goes to its dock instead of being destroyed" : "Return Ticket: goes back to its owner's hand if it's destroyed"); }
     if (m.shielded) { notes.push("Shield: blocks the next damage"); }
     if (m.zone !== DOCK && match.moons[m.zone].shadow & (1 << m.owner)) { notes.push("Long Shadow +2"); }
-    const veiled = hidden(m, 1 - m.owner);
-    if (veiled) { notes.push(m.owner === seat ? "In Stealth: the enemy can't target it until it's on a moon. You can" : "In Stealth: you can't target it until it's on a moon"); }
-    for (const [ability, value] of m.gear ? abilitiesOf(CARDS[m.gear]) : []) {
-      if (ability === "stealth" && veiled) { continue; }
-      const { name, meaning } = keywordTerm(ability, value);
-      notes.push(`${name}: ${meaning}`);
-    }
+    if (hidden(m, 1 - m.owner)) { notes.push(m.owner === seat ? "In Stealth: the enemy can't target it until it's on a moon. You can" : "In Stealth: you can't target it until it's on a moon"); }
     if (m.pinned) { notes.push("Pinned: can't move on its next turn"); }
     else if (m.owner === seat && match.turn === seat && !match.showdown) {
       notes.push(m.tired ? "Resting. Ready next turn" : movesLeft(m) > 0 ? "Ready to move" : "Already moved");
@@ -1539,7 +1552,7 @@ async function main() {
       if (i === -1) { continue; }
       const middle = i - (visible.length - 1) / 2;
       h.x = size.width / 2 + middle * gap;
-      h.y = size.height - 78 + Math.abs(middle) * 4 + (hide ? 260 : 0);
+      h.y = size.height - 88 + Math.abs(middle) * 3 + (hide ? 260 : 0);
       h.scale = CARD_SCALE;
       let angle = middle * 0.02;
       const held = drag?.kind === "card" && drag.card === h;
@@ -1567,9 +1580,9 @@ async function main() {
   }
   handLayer.sortableChildren = true;
 
-  function placeTerms(id: string | null, left: number, right: number, bottom: number, note = "") {
+  function placeTerms(id: string | null, left: number, right: number, bottom: number, note = "", gear = "") {
     const card = id !== null && CARDS[id];
-    const text = [note, card ? explainText(card) : ""].filter(Boolean).join("\n");
+    const text = [note, card ? explainText(card) : "", card && gear ? explainGear(CARDS[gear], card) : ""].filter(Boolean).join("\n");
     terms.visible = text !== "" && !actionPanel.root.visible; // the panel needs the room
     if (!terms.visible) { return; }
     if (termsText.text !== text) {
@@ -1580,18 +1593,19 @@ async function main() {
   }
 
   /** A card as large as fits above, below or beside the finger, whichever is largest. */
-  function placeTouchPreview(id: string, look: string | undefined, note: string, finger: { x: number; y: number }) {
+  function placeTouchPreview(id: string, look: string | undefined, note: string, finger: { x: number; y: number }, gear = "") {
     const { width, height } = size;
     const at = ui.toLocal(finger);
     const rim = caseEdge(look, 1), gap = FINGER / ui.scale.x + rim, edge = 16 + rim;
     previewNote.visible = false; // it goes in the box beside the card
-    const fit = (w: number, h: number) => Math.max(0.5, Math.min(TOUCH_SCALE, w / CARD_WIDTH, h / CARD_HEIGHT));
+    const tall = CARD_HEIGHT + showSlip(gear, look, 1);
+    const fit = (w: number, h: number) => Math.max(0.5, Math.min(TOUCH_SCALE, w / CARD_WIDTH, h / tall));
     const right = at.x < width / 2;
     const above = fit(width - edge * 2, at.y - gap - edge);
     const below = fit(width - edge * 2, height - at.y - gap - edge);
     const beside = fit((right ? width - at.x : at.x) - gap - edge, height - edge * 2);
     const scale = Math.max(above, below, beside);
-    const w = CARD_WIDTH * scale, h = CARD_HEIGHT * scale;
+    const w = CARD_WIDTH * scale, h = tall * scale;
     let x = right ? width - edge - w : edge;
     let y = Math.max(edge, Math.min(height - edge - h, at.y - h / 2));
     if (scale === above || scale === below) {
@@ -1602,7 +1616,8 @@ async function main() {
     preview.visible = true;
     preview.position.set(x, y);
     showPreview(id, look, scale);
-    placeTerms(id, x - rim, x + w + rim, y, note);
+    showSlip(gear, look, scale);
+    placeTerms(id, x - rim, x + w + rim, y, note, gear);
     terms.y = y;
   }
 
@@ -1628,7 +1643,7 @@ async function main() {
     if (touch) {
       const m = match?.monsters.find((m) => m.id === hovered.monster);
       const id = hovered.card?.card ?? m?.card;
-      if (press && id) { return placeTouchPreview(id, hovered.card ? hovered.card.look : m.look, m ? describe(m) : hovered.card ? handNote(hovered.card) : "", press); }
+      if (press && id) { return placeTouchPreview(id, hovered.card ? hovered.card.look : m.look, m ? describe(m) : hovered.card ? handNote(hovered.card) : "", press, hovered.card ? "" : m.gear); }
       preview.visible = terms.visible = false;
       return;
     }
@@ -1640,13 +1655,13 @@ async function main() {
       return placeTerms(card ? card.card : null, card ? card.x - half : 0, card ? card.x + half : 0, size.height - 24, card ? handNote(card) : "");
     }
     showPreview(m.card, m.look, 0.76);
-    const rim = caseEdge(m.look, 0.76);
+    const rim = caseEdge(m.look, 0.76), below = showSlip(m.gear, m.look, 0.76);
     previewNote.visible = true;
     previewNote.text = describe(m);
-    previewNote.position.set(0, CARD_HEIGHT * 0.76 + 10 + rim);
+    previewNote.position.set(0, CARD_HEIGHT * 0.76 + 10 + rim + below);
     const x = ui.toLocal(pointer).x;
     preview.position.set(x > size.width / 2 || room?.state?.lesson ? 24 : size.width - 252, 112);
-    placeTerms(m.card, preview.x - rim, preview.x + CARD_WIDTH * 0.76 + rim, 112 + CARD_HEIGHT * 0.76);
+    placeTerms(m.card, preview.x - rim, preview.x + CARD_WIDTH * 0.76 + rim, 112 + CARD_HEIGHT * 0.76, "", m.gear);
   }
 
   /** Shakes and swells a label that was just hit. */

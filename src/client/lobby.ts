@@ -2,7 +2,7 @@ import { Container3D, FlatMaterial, Material3D, Mesh3D, PlaneGeometry, Vector3, 
 import { Container, Graphics, Point, type Text, type Texture } from "pixi.js";
 import type { GuestState, LobbyState } from "../rooms/schema/LobbyState.js";
 import {
-  BIN, CASHIER, CHAIR, COFFEE, COFFEE_TIMES, CUP_IN_HAND, GRADER, GUEST_NAMES, LESSON, REACH, ROBOT, SIPS, SIP_SECONDS, SPOUTS, TABLES, TABLE_RADIUS, atBin, atCoffee, atGrader, atLesson, chairSpot, clearSpot, distance, isBrewing, readPreview, step, type Drink, type Preview, type Spot, type Walker,
+  BIN, CASHIER, CHAIR, COFFEE, COFFEE_TIMES, CUP_IN_HAND, GRADER, GUEST_NAMES, LESSON, REACH, ROBOT, SIPS, SIP_SECONDS, SPOUTS, TABLES, TABLE_RADIUS, TACTICS_TABLE, atBin, atCoffee, atGrader, atLesson, atTactics, chairSpot, clearSpot, distance, isBrewing, readPreview, step, type Drink, type Preview, type Spot, type Walker,
 } from "../shared/lobby.js";
 import { CARDS, PLANETS, PLANET_IDS } from "../shared/cards.js";
 import { buyPrice, type BoosterKind } from "../shared/collection.js";
@@ -18,7 +18,7 @@ import { COLORS, label } from "./theme.js";
 import { CASE_EDGE, gradeColor } from "./wear.js";
 
 /** Something on the café floor a guest can walk up to and use. */
-export type Target = { kind: "table"; table: number } | { kind: "cashier" } | { kind: "grader" } | { kind: "coffee" } | { kind: "bin" } | { kind: "lesson" };
+export type Target = { kind: "table"; table: number } | { kind: "cashier" } | { kind: "grader" } | { kind: "coffee" } | { kind: "bin" } | { kind: "lesson" } | { kind: "tactics" };
 
 const INK = 0x1a1326, CREAM = 0xe9dff2, DARK = 0x2a1f3d;
 const HOODIES = [0xd0503e, 0x3a78d8, 0x3f9f5c, 0x7a50dc, 0xd8903c, 0xd0588e, 0x2f9c9a];
@@ -207,6 +207,9 @@ interface Bubble {
 const MAX_BUBBLES = 3, BUBBLE_GAP = 5;
 const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}[\u200d\ufe0f\p{Emoji_Modifier}]*){1,3}$/u;
 
+/** How high the barista's head is, for what it wears. */
+const CAP_AT = 0.86;
+
 interface Guest {
   /** What they said, oldest first, and the tail that points at them. */
   speech: Container;
@@ -268,14 +271,20 @@ export function createLobby(view: View3D, floorTexture: Texture) {
   machine.position.set(COFFEE.x, 0, -3);
   const trash = buildModel("room-trash");
   trash.position.set(BIN.x, 0, -2.78);
-  // the tutorial table, with the bot on the right and a free chair on the left
-  const lessonTable = buildModel("room-table"), lessonSign = buildModel("room-lesson"), teacher = buildModel("room-barista");
-  lessonTable.position.set(LESSON.x, 0, LESSON.z);
-  lessonSign.position.set(LESSON.x, 0, LESSON.z - 0.62);
-  teacher.position.set(LESSON.x + CHAIR, 0.2, LESSON.z);
-  teacher.rotation.y = -Math.PI / 2;
-  teacher.scale = 0.85;
-  root.addChild(lessonTable, lessonSign, teacher);
+  // the tables where the bot teaches: it sits on the right, and the chair on the left is free
+  const school = ([[LESSON, "lesson", "Learn to play"], [TACTICS_TABLE, "tactics", "Advanced lessons"]] as const).map(([at, kind, name]) => {
+    const table = buildModel("room-table"), sign = buildModel(`room-${kind}`), teacher = buildModel("room-barista");
+    table.position.set(at.x, 0, at.z);
+    sign.position.set(at.x, 0, at.z - 0.62);
+    teacher.position.set(at.x + CHAIR, 0.2, at.z);
+    teacher.rotation.y = -Math.PI / 2;
+    teacher.scale = 0.85;
+    root.addChild(table, sign, teacher);
+    return { at, kind, name, teacher };
+  });
+  const cap = buildModel("room-cap");
+  cap.position.set(0, CAP_AT, 0);
+  school[1].teacher.addChild(cap);
   const mat = buildModel("room-mat");
   mat.position.set(ROBOT.x, 0, ROBOT.z);
   const robot = buildModel("room-robot"), lid = buildModel("room-lid");
@@ -469,7 +478,7 @@ export function createLobby(view: View3D, floorTexture: Texture) {
   const cashierNote = note(16, COLORS.lamp);
   const expertNote = note(16, COLORS.teal);
   const coffeeNote = note(16, COLORS.lamp);
-  const lessonNote = note(16, COLORS.teal);
+  const schoolNotes = school.map(({ kind }) => note(16, kind === "lesson" ? COLORS.teal : COLORS.pink));
   let remark = "", remarkTime = 0;
   const wareNote = note(17);
   wareNote.zIndex = 3;
@@ -506,6 +515,7 @@ export function createLobby(view: View3D, floorTexture: Texture) {
     if (distance(me, CASHIER) < REACH) { return { kind: "cashier" }; }
     if (atGrader(me)) { return { kind: "grader" }; }
     if (atLesson(me)) { return { kind: "lesson" }; }
+    if (atTactics(me)) { return { kind: "tactics" }; }
     let best = -1;
     TABLES.forEach((t, i) => {
       if (distance(t, me) < REACH && state.tables[i]?.status !== "playing" && (best === -1 || distance(t, me) < distance(TABLES[best], me))) { best = i; }
@@ -815,6 +825,7 @@ export function createLobby(view: View3D, floorTexture: Texture) {
       if (target.kind === "coffee") { return COFFEE; }
       if (target.kind === "bin") { return BIN; }
       if (target.kind === "lesson") { return clearSpot(LESSON); }
+      if (target.kind === "tactics") { return clearSpot(TACTICS_TABLE); }
       const t = TABLES[target.table];
       const d = Math.max(0.1, distance(me, t));
       return { x: t.x + ((me.x - t.x) / d) * TABLE_RADIUS * 0.9, z: t.z + ((me.z - t.z) / d) * TABLE_RADIUS * 0.9 };
@@ -879,7 +890,8 @@ export function createLobby(view: View3D, floorTexture: Texture) {
       const spot = hit(0), top = hit(0.4);
       const table = TABLES.findIndex((t) => distance(t, top) < 0.95);
       if (table !== -1) { return { target: { kind: "table", table }, spot }; }
-      if (distance(LESSON, top) < 1.1) { return { target: { kind: "lesson" }, spot }; }
+      const lesson = school.find(({ at }) => distance(at, top) < 1.05);
+      if (lesson) { return { target: { kind: lesson.kind }, spot }; }
       if (top.z < -2.5 && Math.abs(top.x - GRADER.x) < 1.4) { return { target: { kind: "grader" }, spot }; }
       if (top.z < -2.5 && Math.abs(top.x - COFFEE.x) < 0.65) { return { target: { kind: "coffee" }, spot }; }
       if (top.z < -2.4 && Math.abs(top.x - BIN.x) < 0.35 && self()?.coffee === CUP_IN_HAND) { return { target: { kind: "bin" }, spot }; }
@@ -932,7 +944,7 @@ export function createLobby(view: View3D, floorTexture: Texture) {
       const target = near();
       usable.visible = target !== null;
       if (target) {
-        const at = target.kind === "table" ? TABLES[target.table] : { x: target.kind === "grader" ? GRADER.x : target.kind === "coffee" ? COFFEE.x : target.kind === "bin" ? BIN.x : target.kind === "lesson" ? LESSON.x : 0, z: -2.1 };
+        const at = target.kind === "table" ? TABLES[target.table] : { x: target.kind === "grader" ? GRADER.x : target.kind === "coffee" ? COFFEE.x : target.kind === "bin" ? BIN.x : target.kind === "lesson" ? LESSON.x : target.kind === "tactics" ? TACTICS_TABLE.x : 0, z: -2.1 };
         const size = target.kind === "table" ? 2.2 : 0.9;
         usable.position.set(at.x, 0.03, at.z);
         usable.scale.set(size, 1, size);
@@ -973,13 +985,15 @@ export function createLobby(view: View3D, floorTexture: Texture) {
       expert.rotation.y = Math.max(-0.7, Math.min(0.7, Math.atan2(me.x - GRADER.x, me.z + 3.7)));
       expertNote.text = near()?.kind === "grader" ? "" : "Card grading";
       place(expertNote, GRADER.x, 1.4, -3.72);
-      // the teacher looks up at whoever comes close
-      const close = near()?.kind === "lesson";
-      teacher.position.y = 0.2 + (close ? Math.abs(Math.sin(time * 5)) * 0.04 : Math.sin(time * 1.9) * 0.01);
-      const facing = close ? Math.atan2(me.x - teacher.position.x, me.z - teacher.position.z) : -Math.PI / 2;
-      teacher.rotation.y += (facing - teacher.rotation.y) * (1 - Math.exp(-6 * dt));
-      lessonNote.text = close ? "" : "Learn to play";
-      place(lessonNote, LESSON.x, 0, LESSON.z + 0.95);
+      // the teachers look up at whoever comes close
+      school.forEach(({ at, kind, name, teacher }, i) => {
+        const close = near()?.kind === kind;
+        teacher.position.y = 0.2 + (close ? Math.abs(Math.sin(time * 5)) * 0.04 : Math.sin(time * 1.9 + i * 2) * 0.01);
+        const facing = close ? Math.atan2(me.x - teacher.position.x, me.z - teacher.position.z) : -Math.PI / 2;
+        teacher.rotation.y += (facing - teacher.rotation.y) * (1 - Math.exp(-6 * dt));
+        schoolNotes[i].text = close ? "" : name;
+        place(schoolNotes[i], at.x, 0, at.z + 0.95);
+      });
       coffeeNote.text = near()?.kind === "coffee" || [...guests.values()].some((g) => isBrewing(g.coffee)) ? "" : "Free coffee";
       place(coffeeNote, COFFEE.x, 1.8, -3);
     },

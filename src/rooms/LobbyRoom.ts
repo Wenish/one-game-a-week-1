@@ -82,16 +82,16 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
         }
       });
     },
-    /** Take the lesson at the tutorial table. Everyone gets a round of their own. Answers like "sit". */
+    /** Take the lesson at the tutorial table, or with `advanced` those at the table next to it. Everyone gets a round of their own. Answers like "sit". */
     learn: (client: Client, data: any) => {
       this.enqueue(async () => {
         const guest = this.state.guests.get(client.sessionId);
         if (!guest || guest.table !== -1 || guest.away) { return; }
-        const { ticket } = data ?? {};
+        const { ticket, advanced } = data ?? {};
         if (isBrewing(guest.coffee)) { client.send("refused", { ticket, reason: "Your coffee is almost ready" }); return; }
         guest.away = true;
         try {
-          client.send("seat", { ticket, reservation: await matchMaker.create("lesson", { name: guest.name, player: this.players.get(client.sessionId) }) });
+          client.send("seat", { ticket, reservation: await matchMaker.create(advanced === true ? "tactics" : "lesson", { name: guest.name, player: this.players.get(client.sessionId) }) });
         } catch {
           this.stand(client.sessionId);
           client.send("refused", { ticket, reason: "The bot is on a break. Try again" });
@@ -494,7 +494,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   /** Someone reloaded the page during a match: puts them back on their chair, under the name they play with. */
   private returnToTable(guest: GuestState, roomId: string, taken: Set<string>, player: string) {
     const match = matchMaker.getLocalRoomById(roomId) as unknown as CafeRoom | undefined;
-    if (match?.roomName === "lesson") { guest.away = true; }
+    if (match?.roomName === "lesson" || match?.roomName === "tactics") { guest.away = true; }
     if (match?.roomName !== "cafe") { return; }
     const side = match.state.sides[match.seatOf(player)]
       ?? match.state.sides.find((s) => GUEST_NAMES.includes(s.name) && !taken.has(s.name));
@@ -536,7 +536,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       table.status = waiting && !match.locked ? "waiting" : "playing";
       table.bot = !waiting && (a.bot || b.bot);
       table.turn = match.match && phase !== "finisher" && phase !== "over" ? this.chairOf(i, activeSeat(match.match)) : -1;
-      table.text = waiting ? "Waiting for an opponent" : `${a.name} ${a.score} : ${b.score} ${b.name}`;
+      table.text = waiting ? (match.state.patient ? "Waiting for a player" : "Waiting for an opponent") : `${a.name} ${a.score} : ${b.score} ${b.name}`;
     });
   }
 }

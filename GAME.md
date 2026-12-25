@@ -6,17 +6,19 @@ The first version is built. "Later" lists what isn't yet.
 
 **Goal:** Reach 8 points by capturing and holding two moons in the middle of a café table.
 
-**Players:** 1v1. You start in the walkable café (below). One click on Play finds a match from anywhere in it. After 10 seconds alone, a bot sits down. A player who disconnects has 30 seconds to return (a page reload counts) before a bot takes over. Leaving on purpose hands the seat to a bot at once.
+**Players:** 1v1. You start in the walkable café (below). One click on Play finds a match from anywhere in it. After 10 seconds alone, a bot sits down, unless you'd rather wait for a player (below). A player who disconnects has 30 seconds to return (a page reload counts) before a bot takes over. Leaving on purpose hands the seat to a bot at once.
 
 **The café floor** (asked for by endel): the lobby is a room you walk through, up to 24 guests in each, and you see everyone else in it.
 - Walk with WASD, the arrow keys, or by clicking, tapping or holding on the floor. Guests walk around tables and through each other.
 - **Tables:** 8, for two. Click one, or walk up and press the main button, to sit down. Whoever sits opposite is your opponent, and a bot comes if nobody does. Everyone sees who sits where, who waits and the live score.
+- **Waiting for a player** (asked for by wenish): alone at a table, "Wait for a player" keeps the bot away for as long as you like. The table tells everyone "Waiting for a player", and Play brings the next guest to you. "Play a bot now", in the same place, asks one over at once.
 - **Play** takes you straight to a table where someone waits, else to a free one. With all tables taken, the match is played off the floor ("in a match").
 - **Watching** (asked for by Hector): walk up to a table where a match is on and a round eye floats over it. Click or tap it to watch, against a bot too. Spectators see everything the players both see, live, but never a hand, only how many cards are in it. Players aren't told and nothing changes for them. "Stop watching" or Escape goes back to the floor, and so does everyone when the last player leaves.
 - **From across the room** a table shows its match in miniature, redrawn every 2 seconds: cards for each hand, a pawn per monster in its planet's color, and a ring around held moons in the color of the holder's mug. Whoever's move it is leans in, with a hop as it starts. A robot sits there for a bot.
 - **Card grading** (asked for by wenish): the counter on the left, with an owl who has a loupe (see Grading).
-- **First steps** (asked for by wenish): a list at the bottom right shows new guests what there is to do: learn to play, get the starter deck, play a match, open a booster, change the deck, have a card graded and get a coffee. Clicking one walks there. What's done gets a tick, whichever way it was done, and the next one is lit. Nothing waits for it: the X puts it away for good, a "?" in its place brings it back, and it goes by itself once everything is done. Phones only show the next step. It's saved with the profile, and stays away for guests who had a starter deck before there was a list.
+- **First steps** (asked for by wenish): a list at the bottom right shows new guests what there is to do: learn to play, get the starter deck, play a match, open a booster, change the deck, have a card graded, get a coffee and take the advanced lessons. Clicking one walks there. What's done gets a tick, whichever way it was done, and the next one is lit. Nothing waits for it: the X puts it away for good, a "?" in its place brings it back, and it goes by itself once everything is done. Phones only show the next step. It's saved with the profile, and stays away for guests who had a starter deck before there was a list.
 - **Tutorial table** (asked for by wenish), in the back on the right under a neon question mark: a round against Barista Bot, who explains it (see Tutorial). Everyone gets a round of their own, so it's never taken.
+- **Advanced table** (asked for by wenish), left of it under a neon exclamation mark: Barista Bot in a scholar's cap teaches five strategic moves (see Advanced lessons). Everyone gets a round of their own here too.
 - **Cashier:** gives you your free starter deck, sells boosters, and buys and sells single cards (see Collecting). "Close" in the corner (asked for by endel), Escape or a walking key goes back to the café.
 - **The shelf** behind the counter (asked for by wenish) shows what the cashier has: boosters of each planet and of energy cards on top, and every single card in stock below, in the condition it's in, the most expensive first, with a glowing stand for rares. The three best stand on the counter. Cards graded 8 or more come before all others, on a stand with a halo: teal, and gold with circling sparks for a 10 (asked for by wenish). Up to 3 copies show as a small stack, and pointing at a card tells its name, grade, how many are left and the price. There's room for 25 different cards; the shop screen lists all.
 - **Coffee machine** (asked for by M4rkusch), left of the cashier: walk up to it for a free coffee, an espresso or a cappuccino (asked for by wenish). It takes 3 seconds to run into a glass cup, and you can't leave until the cup is in your hand. Then you walk freely. Everyone on the floor sees it, and hears it if they're close. Two guests can make one at once, a third waits. It's only for fun: it changes nothing in a match. (Numbers are `COFFEE_TIMES` and `SIPS` in `src/shared/lobby.ts`.)
@@ -86,7 +88,11 @@ The first version is built. "Later" lists what isn't yet.
 - **Views** at the top: your deck, all cards, the energy deck and **Keywords**, the glossary (see Cards). The cashier has Buy and Sell there, the grading counter No grade and Graded. Each view can be narrowed down by planet, by century, with one more switch like "Cards I own", and with the search field, which finds names, types, rarities, planets, keywords and words in the text (`matches` in `src/shared/browse.ts`).
 - Cards are sorted by cost, with how many are in the deck of those you own. Ones you don't have are dark. Point at or tap one to read it large, with its rarity, century and what its keywords and trigger mean.
 - **Pages** (asked for by wenish) have up to 21 cards, and as many as fit at a readable size on phones. Go back and forth with ‹ and ›, straight to a page by its number, or by scrolling, swiping or the Left and Right keys. Cards are the same size on every page.
-- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's sets are the 2nd to the 6th.
+- **Century** is the edition a card came out in. Every card has one, and the browser filters by it. The first set is the 1st century, wenish's sets are the 2nd to the 7th.
+- **Set symbols** (asked for by wenish): each century has a small symbol in one color, at the bottom left of its cards and on its filter: a mug under a crescent moon (1st), a ringed planet (2nd), a cut crystal (3rd), a counter bell (4th), a telescope (5th), a wizard's hat (6th) and a throwing star (7th). They're drawn in `src/client/setSymbol.ts`. A new century needs one.
+
+![One card of each century with its symbol](Documentation/ArtDirection/images/set-symbols.webp)
+
 - In a match it shows how many cards are left to draw (never which) and whose move it is, with the clock. It closes when you have to pick a card or the match ends.
 - **On phones** (asked for by wenish) all card screens have a layout of their own, one for each way of holding the phone, in which everything touched is at least about 32 pixels large. The filters are behind a "Filter" button and lie over the card you're reading, a cross closes the screen, and a tap on the large card shows it on the whole screen with all of its text. The cashier's boosters are in two rows on an upright phone, and the buttons in the café are larger.
 - Left and Right turn pages, Up and Down change the planet. Space or Escape close it. In the search field Escape empties it first.
@@ -94,7 +100,7 @@ The first version is built. "Later" lists what isn't yet.
 **Decks:** 20 to 25 cards you own, at most 2 copies of each and at most 2 planet colors. Shuffled once; no deck searching. Three card types:
 - **Monster:** has a cost and one number, Power.
 - **Trick:** a one-time effect.
-- **Gear:** stays on one monster. A monster wears one at most.
+- **Gear:** stays on one monster. A monster wears one at most. Whoever reads its card sees the Gear tucked under it (asked for by wenish, as in Riftbound), with only what it gives: Power, keywords, its effect and its Action.
 
 **Energy cards** are the resource, in an energy deck of their own (asked for by wenish, after Riftbound's runes): 12 cards, shuffled. 2 flip at the start of each turn and become planets on the table. Each gives 1 energy per turn, whatever its color, and glows until that is spent. Power costs recycle them (see there). The second player flips 3 on their first turn. Energy refills at the start of your turn; what you keep can pay for Showdown Tricks on the enemy's turn.
 
@@ -121,6 +127,18 @@ The first version is built. "Later" lists what isn't yet.
 - **It never forces anything:** every legal move is allowed, and the bot then says what makes sense from there (`lessonHint` in `src/shared/lesson.ts`). It never attacks and doesn't take the last point, so nobody loses.
 - **"Stop tutorial"** is always there and leaves with one click. There's no clock, and no automatic passing.
 - The cards are always the same, whatever deck you have. It pays no coins or stamps, and nobody can watch it.
+
+**Advanced lessons** (asked for by wenish): five situations from the end of a match, at the advanced table. Each is won within one or two turns by one good idea, and lost by the obvious move.
+1. **Don't fight what you can move:** send a guard home with a Trick, and take the empty moon with a small monster.
+2. **Small hit first:** a Shield blocks one hit, however large. Spend a small one on it, then the big one.
+3. **One monster, two moons:** Ready your strongest and let it clear both moons, while a small one holds the first.
+4. **Step back to win:** holding never brings the last point, so give a moon away and take it back.
+5. **Answer on their turn:** keep energy for a Trick on their turn. The newest one on the chain happens first.
+- The bot leads you as in the tutorial, and every legal move is allowed. It also says when a try can't be won any more. Then the same situation is set up again.
+- Winning shows what to remember, and the next lesson. Your profile keeps how far you got; after the fifth it starts over. No coins or stamps, no clock, no spectators.
+- The lessons are in `src/shared/tactics.ts`, the room is `TacticsRoom`. `test/tactics.test.ts` wins each by doing what the bot says, and checks with random moves that the bot is right about whether it can still be won.
+
+![The two teaching tables, the second lesson, the end of the first, and waiting for a player](Documentation/ArtDirection/images/advanced-lessons.webp)
 
 **Clash:** Both sides deal their total Power at once, filling enemy monsters in arrival order. Damage equal to Power destroys a monster. Survivors heal at end of turn. Power is both attack and health, so the weaker side is always wiped out and equal sides both are. A Shield, Armor or Daze can change that: a Shield or Armor takes damage in a monster's place, and a dazed monster deals none. If both sides are left standing, the attackers go back to their dock.
 
@@ -669,7 +687,7 @@ Asked for by wenish:
 - Every screen has one clear primary action: the filled lamp-colored button (Play or what's next to you in the café, Buy, End turn or Pass, Rematch, Done). Everything else is a quiet outlined button.
 - Rules live in tooltips (hover a planet, the score, energy, End turn or "?"). On screen there's at most one short line saying what to do next.
 - Yours is always teal and at the bottom, theirs always pink and at the top. A lamp-colored base means "you can move this".
-- On cards, the energy cost is top left with a colored planet under it for each Power it costs, and Power top right (on Gear, the Power it adds; on Tricks, a bolt or a clock for when they can be played), so both show in the hand.
+- On cards, the energy cost is top left with a colored planet under it for each Power it costs, and Power top right (on Gear, the Power it adds; on Tricks, a bolt or a clock for when they can be played), so both show in the hand. The set's symbol is at the bottom left.
 - When something isn't allowed, say why in a few words.
 
 ## Art direction

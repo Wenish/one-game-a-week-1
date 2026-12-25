@@ -55,6 +55,8 @@ export interface MenuActions {
   account(): void;
   sound(): void;
   cancel(): void;
+  /** At a table alone: a bot now, or none at all until a player comes. */
+  wait(bot: boolean): void;
 }
 
 /** What lies over the café: the floor's buttons, the cashier's shop, and the short wait for an opponent. */
@@ -223,8 +225,12 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     text.position.set(230, y);
   }
   const cancel = new Button("Cancel", 150, 48, "quiet", actions.cancel);
-  cancel.position.set(155, 134);
-  waiting.addChild(panel(460, 210), status, detail, cancel);
+  // only once you sit: whether a bot may take the other chair
+  let patient = false;
+  const patience = new Button("", 238, 48, "quiet", () => actions.wait(patient));
+  tooltip.attach(patience, () => patient ? { title: "Play a bot now", text: "Barista Bot sits down at once." }
+    : { title: "Wait for a player", text: "No bot takes the other chair. Everyone in the café sees that you're waiting, and Play brings the next one to your table. You can chat meanwhile." });
+  waiting.addChild(panel(460, 210), status, detail, patience, cancel);
   root.addChild(floor, picker, waiting, wallet, account, sound);
   /** Without the zoom on phones, that `floor` and the rest of what's touched have. */
   let size = { width: 1280, height: 720 }, zoom = 1;
@@ -261,8 +267,14 @@ export function createMenu(tooltip: Tooltip, saved: PlanetId[], actions: MenuAct
     /** Where the list of first steps goes: over the buttons at the right, or under the ones at the top on phones. */
     guideArea: () => ({ width: size.width, right: roomy() ? size.width - 20 : size.width / 2 + 260, bottom: size.height - (drop.visible ? 142 : 86), top: 144, narrow: !roomy() }),
     showPicker: () => show(picker),
-    showWaiting(heading: string, text: string) {
+    /** `waits` is whether you chose to wait for a player, or null while there's nothing to choose. */
+    showWaiting(heading: string, text: string, waits: boolean | null = null) {
       if (!waiting.visible) { show(waiting); }
+      patience.visible = waits !== null;
+      patient = waits === true;
+      patience.set(patient ? "Play a bot now" : "Wait for a player");
+      patience.position.set(28, 134);
+      cancel.position.set(patience.visible ? 282 : 155, 134);
       status.text = heading;
       detail.text = text;
     },

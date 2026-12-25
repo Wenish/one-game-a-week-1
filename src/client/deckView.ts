@@ -8,6 +8,7 @@ import { drawPlanet } from "./menu.js";
 import { inDiscord } from "./discord.js";
 import { coveredTop, shapeOf, type Shape } from "./screen.js";
 import { createSearchField } from "./searchField.js";
+import { drawSetSymbol } from "./setSymbol.js";
 import { audio } from "./sound.js";
 import { COLORS, explainText, frame, label, term, termTags } from "./theme.js";
 import { gradeColor } from "./wear.js";
@@ -348,8 +349,9 @@ export function createDeckView(art: CardArt, actions: DeckActions) {
   }));
   const onlyChip = createChip("", COLORS.teal, () => filter(() => { only = !only; }));
   const centuries = [null, ...CENTURIES].map((id) => ({
-    id, share: id === null ? 126 : 48,
-    chip: createChip(id === null ? "All centuries" : id.name.split(" ")[0], COLORS.lamp, () => filter(() => { century = id?.id ?? null; })),
+    id, share: id === null ? 126 : 74,
+    chip: createChip(id === null ? "All centuries" : id.name.split(" ")[0], COLORS.lamp, () => filter(() => { century = id?.id ?? null; }),
+      id === null ? undefined : (g) => drawSetSymbol(g, id.id, 0, 0, 20, COLORS.text, COLORS.inset)),
   }));
   /** Which page of the open view, when it has more cards than fit on one. */
   let sheet = 0, pages = 1;

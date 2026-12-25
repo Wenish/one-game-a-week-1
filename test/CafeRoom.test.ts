@@ -185,6 +185,36 @@ describe("CafeRoom", () => {
     await play();
   });
 
+  it("waits for a player instead of a bot when asked to, until that player comes or a bot is asked over", async () => {
+    const wait = async () => {
+      const room = await colyseus.createRoom("cafe", {}) as unknown as CafeRoom;
+      const client = await colyseus.connectTo(room as any, {});
+      client.onMessage("*", () => {});
+      client.send("wait", { bot: "no" });
+      client.send("wait", { bot: false });
+      await until("the player sees that it waits", () => client.state.patient);
+      return { room, client };
+    };
+    const { room, client } = await wait();
+    room.state.seconds = 1;
+    const { elapsedTime } = room.clock;
+    await until("the bot would have come", () => room.clock.elapsedTime > elapsedTime + 2500);
+    assert.deepStrictEqual([room.state.phase, room.state.seconds, room.state.sides[1].bot], ["waiting", 1, false]);
+    const other = await colyseus.connectTo(room as any, {});
+    other.onMessage("*", () => {});
+    await until("the match of two starts", () => client.state.phase === "playing");
+    assert.ok([...room.state.sides].every((side) => !side.bot));
+    other.send("wait", { bot: true });
+    other.send("endTurn");
+    client.send("endTurn");
+    await until("a turn is played", () => room.match.turn !== room.match.first || room.match.round > 1 || room.state.phase !== "playing");
+    assert.ok([...room.state.sides].every((side) => !side.bot), "nobody gets replaced by a bot during a match");
+
+    const second = await wait();
+    second.client.send("wait", { bot: true });
+    await until("the bot sits down at once", () => second.client.state.sides[1].bot && second.client.state.phase === "playing");
+  });
+
   it("gives a leaver's seat to a bot", async () => {
     const { room, clients } = await seatTwo();
     await clients[0].leave();

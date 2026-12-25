@@ -177,6 +177,17 @@ describe("LobbyRoom", () => {
     await until("the table is free again", () => c.lobby.state.tables[3].status === "free" && c.lobby.state.guests.get(a.id).table === -1);
   });
 
+  it("tells the café who waits for a player, and sends a quick player there", async () => {
+    const room = await create();
+    const [a, b] = [await enter(room), await enter(room)];
+    const first = await a.sit(5);
+    first.send("wait", { bot: false });
+    await until("the table says so", () => b.lobby.state.tables[5].text === "Waiting for a player");
+    const second = await b.sit();
+    assert.strictEqual(first.roomId, second.roomId);
+    await until("they play", () => second.state.phase === "playing");
+  });
+
   it("brings quick players together, and seats a returning player again", async () => {
     const room = await create();
     const [a, b] = [await enter(room), await enter(room)];

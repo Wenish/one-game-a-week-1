@@ -45,9 +45,10 @@ export const CASHIER = { x: 0, z: FLOOR.back };
 export const GRADER = { x: -5.25, z: FLOOR.back };
 /** Whether someone stands at the grading counter. The table in front of it is close, so its reach is short. */
 export const atGrader = ({ x, z }: Spot) => Math.abs(x - GRADER.x) < 1.5 && z < FLOOR.back + 0.5;
-/** The tutorial table, in front of the bench on the right, where Barista Bot teaches the game. */
-export const LESSON = { x: 5.4, z: -2.95 };
-export const atLesson = ({ x, z }: Spot) => Math.abs(x - LESSON.x) < 1.3 && z < FLOOR.back + 0.5;
+/** The tutorial table in front of the bench on the right, where Barista Bot teaches the game, and left of it the one with the advanced lessons. */
+export const LESSON = { x: 6.3, z: -2.95 }, TACTICS_TABLE = { x: 4.1, z: -2.95 };
+const atTeacher = (table: Spot) => ({ x, z }: Spot) => Math.abs(x - table.x) < 1.05 && z < FLOOR.back + 0.5;
+export const atLesson = atTeacher(LESSON), atTactics = atTeacher(TACTICS_TABLE);
 /** The coffee machine, left of the cashier, and its two spouts from its middle. */
 export const COFFEE = { x: -1.8, z: FLOOR.back };
 export const SPOUTS = [-0.28, 0.28];
@@ -71,7 +72,7 @@ export const LITTER_SECONDS = 10;
 /** With more cups than this on the floor the robot doesn't wait, and with `full` nobody can drop another. */
 export const LITTER = { crowded: 30, full: 50 };
 /** Where the cleaning robot waits, how close it has to be to eat a cup, how long it chews, and its speed next to a guest's. */
-export const ROBOT = { x: 3.3, z: FLOOR.back, reach: 0.34, chew: 1.6, pace: 0.5 };
+export const ROBOT = { x: 2.7, z: FLOOR.back, reach: 0.34, chew: 1.6, pace: 0.5 };
 /** From a table's middle to a chair, and to where guests walk around it. */
 export const CHAIR = 0.78;
 export const TABLE_RADIUS = 1.15;
