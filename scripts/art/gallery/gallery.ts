@@ -9,12 +9,16 @@
  *   ?view=sheet     everything about one creature: front, three quarters, side and back, then as the match's camera sees it, a close-up,
  *                   its silhouette and its bare form. `light=neutral` for white light, also in the showcase, and `bare=1` for all of them without paint
  *   ?view=lobby     the café without guests
+ *   ?view=booster   opening a booster with `ids` in it, from `kind`. Space is pressed at each of the seconds in `press` (it opens the pack, then
+ *                   turns the next card), and the picture is taken `after` that many seconds. `forward()` in the page goes on from there
  * `ids=monsters`, `gear` or `all` stands for all of them. Without `view` it's the table.
  */
 import { Container3D, FlatMaterial, Material3D, View3D, type Mesh3D } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
 import { CARDS } from "../../../src/shared/cards.js";
 import type { Match, Monster } from "../../../src/shared/rules.js";
+import { createBooster } from "../../../src/client/booster.js";
+import type { BoosterKind } from "../../../src/shared/collection.js";
 import { createCardArt } from "../../../src/client/cardArt.js";
 import { NEUTRAL, SHOWCASE, light } from "../../../src/client/lights.js";
 import { buildModel } from "../../../src/client/models.js";
@@ -50,6 +54,27 @@ if (view === "cards") {
     card.position.set(gap + w * (i % across) + (300 * scale) / 2, gap + h * Math.floor(i / across) + (416 * scale) / 2);
     app.stage.addChild(card);
   });
+} else if (view === "booster") {
+  scene.setMode("lobby");
+  scene.arrive();
+  const booster = createBooster(art, { again: () => {}, turned: () => {}, done: () => {} });
+  const { width, height } = app.screen, scale = Math.max(0.5, Math.min(1.7, Math.min(width / 1180, height / 720)));
+  booster.root.scale.set(scale);
+  app.stage.addChild(booster.root);
+  booster.layout(width / scale, height / scale, scale);
+  booster.show((query.get("kind") ?? "cindra") as BoosterKind, ids.map((card, i) => ({ card, copy: { id: i, grade: 9, graded: false } })), Object.fromEntries(ids.map((id, i) => [id, 1 + (i % 2)])), true);
+  let presses = (query.get("press") ?? "").split(",").filter(Boolean).map(Number), at = 0;
+  /** Lets the booster go on for so many seconds, in even steps, whatever this computer can draw. */
+  const forward = (seconds: number, press = false) => {
+    if (press) { booster.press(); }
+    for (let left = Math.round(seconds * 60); left > 0; left--) {
+      at += 1 / 60;
+      if (presses.length && at >= presses[0]) { presses = presses.slice(1); booster.press(); }
+      booster.tick(1 / 60);
+    }
+  };
+  forward(Number(query.get("after") ?? 0.5));
+  Object.assign(globalThis, { forward, app });
 } else if (view === "table") {
   scene.setMode("match");
   const cast = ids.length ? ids : ["vitrix-heron", "cindra-m1", "vitrix-m4", "mosshara-m4", "nocthra-m4", "cindra-m6"];

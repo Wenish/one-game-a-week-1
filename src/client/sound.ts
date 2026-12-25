@@ -136,17 +136,21 @@ function createAudioManager() {
     /** How long a sound can take, 0 before it's loaded. */
     seconds: (id: SoundId) => Math.max(...SOUNDS[id].files.map((file) => buffers.get(file)?.duration ?? 0)),
 
-    /** `volume` is on top of the sound's own, `delay` in seconds. `pan` is where it starts and ends, -1 left to 1 right. */
-    play(id: SoundId, { volume = 1, delay = 0, pan }: { volume?: number; delay?: number; pan?: [number, number] } = {}) {
-      if (context?.state !== "running" || volume <= 0 || loudness("master") === 0) { return; }
+    /**
+     * `volume` is on top of the sound's own, `delay` in seconds, and `pitch` 2 is an octave higher. `pan` is where it starts
+     * and ends, -1 left to 1 right. Returns what fades it out before it's over.
+     */
+    play(id: SoundId, { volume = 1, delay = 0, pitch = 1, pan }: { volume?: number; delay?: number; pitch?: number; pan?: [number, number] } = {}): () => void {
+      const nothing = () => {};
+      if (context?.state !== "running" || volume <= 0 || loudness("master") === 0) { return nothing; }
       const sound: Sound = SOUNDS[id];
       const at = context.currentTime + delay, before = last.get(id);
-      if (before && Math.abs(at - before.at) < (sound.gap ?? 0.05)) { return; }
+      if (before && Math.abs(at - before.at) < (sound.gap ?? 0.05)) { return nothing; }
       const choices = sound.files.filter((file) => buffers.has(file) && (file !== before?.file || sound.files.length === 1));
       const file = choices[Math.floor(Math.random() * choices.length)];
-      if (!file) { return; }
+      if (!file) { return nothing; }
       last.set(id, { at, file });
-      const source = new AudioBufferSourceNode(context, { buffer: buffers.get(file), playbackRate: 1 + (Math.random() * 2 - 1) * (sound.vary ?? 0) });
+      const source = new AudioBufferSourceNode(context, { buffer: buffers.get(file), playbackRate: pitch * (1 + (Math.random() * 2 - 1) * (sound.vary ?? 0)) });
       const gain = new GainNode(context, { gain: sound.volume * volume * (sound.every && scene === "match" ? AMBIENT_IN_MATCH : 1) });
       source.connect(gain);
       if (pan) {
@@ -157,6 +161,7 @@ function createAudioManager() {
       } else { gain.connect(gains[sound.channel]); }
       source.start(at);
       if (sound.duck) { duck(sound.duck); }
+      return () => { glide(gain.gain, 0, 0.25); };
     },
 
     /** Fades the music and the café to how loud they are there. */

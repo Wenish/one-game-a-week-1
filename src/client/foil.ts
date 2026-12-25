@@ -18,7 +18,7 @@ export const foilGeometry = new MeshGeometry({
  * negative depth, in front of it), so everything shifts like real things at that distance.
  * Unit: half the card's width. x is -1 to 1, y -1.39 (top) to 1.39.
  */
-const VERTEX = `#version 300 es
+export const VERTEX = `#version 300 es
 precision highp float;
 in vec2 aPosition;
 uniform mat3 uProjectionMatrix;

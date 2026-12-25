@@ -14,6 +14,7 @@ Effects tell you what happened, to whom and how hard. Everything else is decorat
 | Film | `bubble(color)` | the Shield |
 | Light | a `PointLight` that is always there at 0 | the flash of the swarm. Adding a light later makes every material compile again |
 | Number | `label()` in the interface | damage and Power |
+| Sparks over the interface | `createSparks()` in `sparks.ts` | the same drops, scraps of foil and rings, pooled sprites, at most 420 |
 
 ## Colors
 
@@ -34,6 +35,7 @@ The timing was tuned in play and didn't change with the new look. Keep to it:
 
 - **Hit:** a hit stop, then sparks away from the blow, a wave, a white flash on the monster's skin.
 - **Defeat:** it swells and flickers, then bursts: 14 sparks plus 24 per unit of height, and one wave.
+- **Booster:** the wrapper holds still for 0.11 s as the cut goes through. A flip takes 0.52, 0.68 or 1 second by rarity. **Walkout:** 8.9 seconds, its times are at the top of `walkout.ts`, and the sounds in `bake.py` have the same.
 - **Finisher:** 3 seconds. **Swarm:** 3 seconds, at 0.55 the skull rises, at 1.55 the first bite.
 - Shaking is much weaker for people whose system asks for less motion.
 
@@ -42,7 +44,7 @@ The timing was tuned in play and didn't change with the new look. Keep to it:
 1. Write down what it tells the player. If something already tells it, stop here.
 2. Build it from the blocks above. One burst and one wave are nearly always enough.
 3. Start white-hot, then the color, then gone, within 1 second.
-4. Look at it in the middle: `pnpm art:look out.png "view=table&fx=defeat&after=0.9"`. `fx` can be `hit`, `block`, `capture`, `defeat`, `starlight`, `swarm`, `deny` or `finisher`; add yours to `effects` in `scripts/art/gallery/gallery.ts`.
+4. Look at it in the middle: `pnpm art:look out.png "view=table&fx=defeat&after=0.9"`. `fx` can be `hit`, `block`, `capture`, `defeat`, `starlight`, `swarm`, `deny` or `finisher`; add yours to `effects` in `scripts/art/gallery/gallery.ts`. Opening a booster is `"view=booster&kind=cindra&ids=cindra-m1,cindra-skull&press=0.2,2,2.6&after=9"`.
 5. Destroy every `halo()` you made. They aren't cached.
 
 | Correct | Incorrect |
