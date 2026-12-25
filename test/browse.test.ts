@@ -1,10 +1,16 @@
 import assert from "assert";
 
 import { matches, pageMarks, pagesFor } from "../src/shared/browse.js";
-import { shapeOf, touchZoom } from "../src/client/screen.js";
+import { coveredTop, shapeOf, touchZoom } from "../src/client/screen.js";
 import { CARDS } from "../src/shared/cards.js";
 
 describe("browsing cards", () => {
+  it("keeps clear of Discord's bar on phones, also when Discord doesn't say how high it is", () => {
+    assert.strictEqual(coveredTop(["", " 59px"]), 59); // only the page around the game's frame knows
+    assert.strictEqual(coveredTop(["0px", ""]), 0);
+    assert(coveredTop(["", ""]) >= 44);
+  });
+
   it("counts pages, and always has one", () => {
     assert.deepStrictEqual([0, 1, 21, 22, 43].map((items) => pagesFor(items, 21)), [1, 1, 1, 2, 3]);
   });
