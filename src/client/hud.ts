@@ -18,6 +18,8 @@ export interface Seating {
   watching: boolean;
   /** At the tutorial table: no clock, and the coach says what's next. */
   lesson: boolean;
+  /** At the advanced table: which lesson of how many, and what to say when it's over. */
+  tactic: { number: number; of: number; name: string; learned: string; missed: string } | null;
   /** Picking one of the cards from Stacked Coffee. */
   choosing: boolean;
 }
@@ -235,7 +237,7 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
 
       result.visible = info.phase === "over";
       if (result.visible) {
-        const won = match.winner === seat;
+        const won = match.winner === seat, { tactic } = info;
         const winner = won && !watching ? "You" : info.names[match.winner];
         verdict.text = watching ? `${winner} wins!` : won ? "You win!" : "You lose";
         rematch.visible = !watching && !info.lesson;
@@ -245,6 +247,18 @@ export function createHud(tooltip: Tooltip, actions: { endTurn(): void; leave():
         reason.text = match.winMoon !== -1 ? `${winner} captured the last moon, ${mine.score} to ${them.score}`
           : mine.score !== them.score ? `Ahead after round ${LAST_ROUND}, ${mine.score} to ${them.score}`
           : `Tied at ${mine.score}, decided by Power on the moons`;
+        reward.position.y = 158;
+        reward.style.wordWrap = false;
+        if (tactic) {
+          verdict.text = won ? "That's it!" : "Not this time";
+          reason.text = `Lesson ${tactic.number} of ${tactic.of}: ${tactic.name}`;
+          reward.style.wordWrap = true;
+          reward.style.wordWrapWidth = 412;
+          reward.text = won ? tactic.learned : tactic.missed;
+          rematch.visible = true;
+          rematch.set(!won ? "Try again" : tactic.number < tactic.of ? "Next lesson" : "Start over");
+          change.set("Back to the café", true, "quiet");
+        }
       }
     },
     setRematch(waitingFor: string | null) {

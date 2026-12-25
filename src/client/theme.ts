@@ -1,5 +1,5 @@
 import { Text, type Graphics, type TextStyleOptions } from "pixi.js";
-import { explain, type Card } from "../shared/cards.js";
+import { TRIGGERS, explain, keywordTerm, keywordsOn, type Card } from "../shared/cards.js";
 import { PALETTE } from "./style.js";
 
 export const COLORS = {
@@ -68,3 +68,10 @@ export const explainText = (card: Card) => [
   ...(card.action?.showdown ? [`${term("Showdown Action:")} Can also be used in a showdown, on either player's turn.`] : []),
   ...(card.flavor ? [`“${card.flavor}”`] : []),
 ].join("\n");
+/** What a worn Gear adds to that: the keywords and moments its wearer's card doesn't have. */
+export function explainGear(gear: Card, wearer: Card): string {
+  const known = keywordsOn(wearer).map(([keyword]) => keyword);
+  const news = keywordsOn(gear).filter(([keyword]) => !known.includes(keyword)).map(([keyword, value]) => keywordTerm(keyword, value));
+  if (gear.trigger && gear.trigger !== "worn" && gear.trigger !== wearer.trigger) { news.push(TRIGGERS[gear.trigger]); }
+  return news.map(({ name, meaning }) => `${term(`${name}:`)} ${meaning}`).join("\n");
+}

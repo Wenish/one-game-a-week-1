@@ -102,5 +102,9 @@ export const CafeState = schema({
   cast: t.uint8().default(0),
   /** The lesson at the tutorial table: no clock, and the bot explains. */
   lesson: t.boolean().default(false),
+  /** The advanced table's lesson, from 1, or 0 for the first one. See `TACTICS` in `src/shared/tactics.ts`. */
+  tactic: t.uint8().default(0),
+  /** Whoever waits here wants a player: no bot sits down. */
+  patient: t.boolean().default(false),
 }, "CafeState");
 export type CafeState = SchemaType<typeof CafeState>;

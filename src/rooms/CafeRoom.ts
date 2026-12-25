@@ -100,6 +100,12 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     endTurn: (client: Client) => {
       if (this.canAct(this.seats.indexOf(client.sessionId)) && !this.match.showdown) { this.resolveTurn(); }
     },
+    /** While waiting for an opponent: `bot: false` keeps bots away until a player comes, `bot: true` asks one over right now. */
+    wait: (client: Client, data: any) => {
+      if (this.state.phase !== "waiting" || !this.seats.includes(client.sessionId) || typeof data?.bot !== "boolean") { return; }
+      this.state.patient = !data.bot;
+      if (data.bot) { this.callBot(); }
+    },
     rematch: (client: Client) => {
       const side = this.state.sides[this.seats.indexOf(client.sessionId)];
       if (this.state.phase !== "over" || !side) { return; }
@@ -156,6 +162,7 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     this.players[seat] = "";
     if (this.state.phase === "waiting") {
       this.state.sides[seat].name = "";
+      this.state.patient = false;
     } else {
       this.seatBot(seat);
       if (this.state.phase === "over") { this.tryRematch(); }
@@ -183,14 +190,18 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     if (side.planets.length === 0) { side.planets.push(...choosePlanets(null)); }
   }
 
+  /** Nobody came: a bot takes the free seat, and the match starts. */
+  private callBot() {
+    this.seatBot(this.seats.indexOf(""));
+    this.startMatch();
+  }
+
   private everySecond() {
     const { state } = this;
     if (state.phase === "waiting" && this.clients.length === 1) {
+      if (state.patient) { return; }
       if (state.seconds > 0) { state.seconds--; }
-      if (state.seconds === 0) {
-        this.seatBot(this.seats.indexOf(""));
-        this.startMatch();
-      }
+      if (state.seconds === 0) { this.callBot(); }
     } else if (state.phase === "playing" && this.timed) {
       if (state.seconds > 0) { state.seconds--; }
       if (state.seconds > 0) { return; }
@@ -232,6 +243,9 @@ export class CafeRoom extends Room<{ state: CafeState }> {
     return createMatch(planets, this.decks.map((deck) => shuffle([...deck])), this.first, this.energies.map((cards) => shuffle([...cards])),
       this.looks.map((looks) => Object.fromEntries(Object.entries(looks).map(([card, copies]) => [card, shuffle([...copies])]))), this.match?.nextId);
   }
+
+  /** Whether it's over without a winner, as a turn ends. Only lessons can be missed. */
+  protected isMissed() { return false; }
 
   /** What a bot does next, or null to end its turn. */
   protected think(seat: number): Action | null { return nextAction(this.match, seat); }
@@ -329,10 +343,12 @@ export class CafeRoom extends Room<{ state: CafeState }> {
   private resolveTurn() {
     this.nextStep?.clear();
     const events = finishTurn(this.match);
-    const won = this.match.winner !== -1;
+    const won = this.match.winner !== -1, missed = !won && this.isMissed();
     this.state.phase = won ? "finisher" : "resolving";
     this.publish(events);
-    if (won) {
+    if (missed) {
+      this.wait(1200, () => { this.state.phase = "over"; });
+    } else if (won) {
       this.pay();
       this.wait(FINISHER_SECONDS * 1000, () => { this.state.phase = "over"; });
     } else {

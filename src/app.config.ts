@@ -2,6 +2,7 @@ import { defineServer, defineRoom, monitor, playground } from "colyseus";
 import { CafeRoom } from "./rooms/CafeRoom.js";
 import { LessonRoom } from "./rooms/LessonRoom.js";
 import { LobbyRoom } from "./rooms/LobbyRoom.js";
+import { TacticsRoom } from "./rooms/TacticsRoom.js";
 
 /**
  * Goes to the default WebSocket transport, which pings every 3 seconds and drops who misses this many in a row.
@@ -15,6 +16,7 @@ const server = defineServer({
     lobby: defineRoom(LobbyRoom),
     cafe: defineRoom(CafeRoom),
     lesson: defineRoom(LessonRoom),
+    tactics: defineRoom(TacticsRoom),
   },
 
   express: (app) => {

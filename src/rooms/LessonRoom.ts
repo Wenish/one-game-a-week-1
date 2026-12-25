@@ -21,8 +21,10 @@ export class LessonRoom extends CafeRoom {
     this.startMatch();
   }
 
-  protected deal(): Match {
-    const match = createLesson(this.match?.nextId);
+  protected deal(): Match { return this.dealt(createLesson(this.match?.nextId)); }
+
+  /** Its cards are on the table already, not shuffled from anyone's deck. */
+  protected dealt(match: Match): Match {
     this.decks = match.sides.map(({ deck, hand }) => [...deck, ...hand.map(({ card }) => card)]);
     return match;
   }

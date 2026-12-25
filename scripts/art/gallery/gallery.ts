@@ -4,7 +4,8 @@
  * says what to look for.
  *   ?view=table     a match in progress, from the gameplay camera. `ids` are the monsters, first half yours
  *                   `fx` plays an effect (hit, block, capture, defeat, starlight, swarm, deny, sever, thunder, finisher), seen `after` seconds later
- *   ?view=cards     cards at the size `scale` (0.42 is the hand, 1.6 the largest)
+ *   ?view=cards     cards at the size `scale` (0.42 is the hand, 1.6 the largest). With `worn=<monster>` Gear is shown as on whoever wears it
+ *   ?view=symbols   the signs of the centuries, large and as small as they get on cards
  *   ?view=showcase  creatures in rows, `across` in each, as if on a plinth. `turn` in degrees (one, or one for each), `up` how high the camera is
  *   ?view=sheet     everything about one creature: front, three quarters, side and back, then as the match's camera sees it, a close-up,
  *                   its silhouette and its bare form. `light=neutral` for white light, also in the showcase, and `bare=1` for all of them without paint
@@ -15,7 +16,8 @@
  */
 import { Container3D, FlatMaterial, Material3D, View3D, type Mesh3D } from "@pixi/3d";
 import { BloomEffect } from "@pixi/3d/extras";
-import { CARDS } from "../../../src/shared/cards.js";
+import { Graphics } from "pixi.js";
+import { CARDS, CENTURIES } from "../../../src/shared/cards.js";
 import type { Match, Monster } from "../../../src/shared/rules.js";
 import { createBooster } from "../../../src/client/booster.js";
 import type { BoosterKind } from "../../../src/shared/collection.js";
@@ -23,7 +25,8 @@ import { createCardArt } from "../../../src/client/cardArt.js";
 import { NEUTRAL, SHOWCASE, light } from "../../../src/client/lights.js";
 import { buildModel } from "../../../src/client/models.js";
 import { createScene } from "../../../src/client/scene.js";
-import { loadFont, sideColor } from "../../../src/client/theme.js";
+import { drawSetSymbol } from "../../../src/client/setSymbol.js";
+import { COLORS, loadFont, sideColor } from "../../../src/client/theme.js";
 
 const query = new URLSearchParams(location.search);
 /** The form itself without paint, every triangle flat: what was sculpted, and nothing else. */
@@ -46,13 +49,28 @@ await (art as any).ready?.(ids);
 
 if (view === "cards") {
   scene.view.visible = false;
-  const scale = Number(query.get("scale") ?? 0.6), gap = 12, w = 300 * scale + gap, h = 416 * scale + gap;
+  const scale = Number(query.get("scale") ?? 0.6), gap = 12, wearer = query.get("worn"), w = 300 * scale + gap, h = (wearer ? 640 : 416) * scale + gap;
   const across = Math.floor((app.screen.width - gap) / w);
   ids.filter((id) => CARDS[id]).forEach((id, i) => {
-    const card = art.view(id);
+    const card = art.view(wearer ?? id);
     card.scale.set(scale);
+    if (wearer) { // before the card, which covers its edge
+      const slip = art.gearSlip(id);
+      slip.scale.set(scale);
+      slip.position.set(gap + w * (i % across), gap + h * Math.floor(i / across) + 416 * scale);
+      app.stage.addChild(slip);
+    }
     card.position.set(gap + w * (i % across) + (300 * scale) / 2, gap + h * Math.floor(i / across) + (416 * scale) / 2);
     app.stage.addChild(card);
+  });
+} else if (view === "symbols") {
+  scene.view.visible = false;
+  CENTURIES.forEach(({ id }, i) => {
+    let y = 100;
+    for (const size of [140, 48, 23, 10]) {
+      app.stage.addChild(drawSetSymbol(new Graphics().roundRect(20 + i * 170, y - size * 0.6, 160, size * 1.2, 8).fill(COLORS.panel), id, 100 + i * 170, y, size, 0xffad9d, COLORS.panel));
+      y += size * 0.6 + 50;
+    }
   });
 } else if (view === "booster") {
   scene.setMode("lobby");

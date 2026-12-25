@@ -1,8 +1,9 @@
 import { Assets, Container, FillGradient, Graphics, Mesh, Point, RenderTexture, Sprite, Text, Texture, type Application } from "pixi.js";
-import { CARDS, PLANETS, TRIGGERS, abilitiesOf, effectText, keywordName, recycled, type Card } from "../shared/cards.js";
+import { CARDS, PLANETS, TRIGGERS, abilitiesOf, colorOf, effectText, gearText, keywordName, recycled, type Card } from "../shared/cards.js";
 import { TOP_GRADE, WEAR_LOOKS, type Copy } from "../shared/grading.js";
 import { LEAN, createFoil, foilGeometry, hasFoil } from "./foil.js";
 import { Leaf, half } from "./leaf.js";
+import { drawSetSymbol } from "./setSymbol.js";
 import { PALETTE, mixColor as mix } from "./style.js";
 import { drawTiming, COLORS, label, term, termTags } from "./theme.js";
 import { drawCase, drawWear } from "./wear.js";
@@ -25,6 +26,60 @@ export type CardArt = ReturnType<typeof createCardArt>;
 const BLACK = 0x050409, PLAIN_END = 235;
 /** Where the text of a card starts, and how wide it may be. */
 const LEFT = 22, READ = 256;
+/** The sign of its century, in the bottom left corner: how wide it is, and its middle. */
+const SIGN = { size: 22, x: LEFT + 11, y: 392 };
+
+const spaced = (name: string) => term(name.replace(" ", "\u00a0"));
+/** What a card or a Gear's slip says, in full lines. */
+const sentence = (text: string, keyword: number) => label(text, 22, {
+  fontWeight: "600", padding: 6, wordWrap: true, wordWrapWidth: READ, lineHeight: 25, tagStyles: { ...termTags(keyword), t: { fill: COLORS.lamp, fontWeight: "800" } },
+});
+
+/** Its keywords as labels, from `x` on. Returns where the next thing goes. */
+function addKeywords(row: Container, card: Card, x: number): number {
+  const color = colorOf(card);
+  for (const [ability, value] of abilitiesOf(card)) {
+    const text = label(keywordName(ability, value), 27, { fontWeight: "900" });
+    const width = text.width + 36;
+    text.anchor.set(0.5);
+    text.position.set(x + width / 2, 22);
+    row.addChild(new Graphics().roundRect(x, 0, width, 44, 16).fill(mix(color, COLORS.panel, 0.55)).stroke({ width: 3, color: mix(color, 0xffffff, 0.5) }), text);
+    x += width + 8;
+  }
+  return x;
+}
+
+/** An Action's own price in a lamp-colored label, so it can't be taken for the card's. */
+function addPrice(row: Container, { action }: Card, from: number) {
+  const parts = new Container();
+  let x = 16;
+  const word = (text: string, fill: number) => {
+    const node = label(text, 25, { fontWeight: "900", fill });
+    node.anchor.set(0, 0.5);
+    node.position.set(x, 22);
+    parts.addChild(node);
+    x += node.width + 9;
+  };
+  word(action.showdown ? "Showdown Action" : "Action", COLORS.lamp);
+  if (action.cost) {
+    const cost = label(String(action.cost), 25, { fontWeight: "900", fill: 0x2a1a20 });
+    cost.anchor.set(0.5);
+    cost.position.set(x + 16, 22);
+    parts.addChild(new Graphics().circle(x + 16, 22, 17).fill(COLORS.lamp), cost);
+    x += 41;
+  }
+  for (const [planet, count] of recycled(action)) {
+    for (let i = 0; i < count; i++) {
+      parts.addChild(new Graphics().circle(x + 14, 22, 14).fill(PLANETS[planet].color).stroke({ width: 2.5, color: mix(PLANETS[planet].color, 0xffffff, 0.6) }).circle(x + 9, 17, 4.5).fill({ color: 0xffffff, alpha: 0.7 }));
+      x += 36;
+    }
+  }
+  if (action.exhaust) { word("Exhaust", COLORS.text); }
+  if (action.sacrifice) { word(action.sacrifice === "self" ? "Sacrifice this" : "Sacrifice another", COLORS.text); }
+  parts.addChildAt(new Graphics().roundRect(0, 0, x + 7, 44, 16).fill(0x3a2a20).stroke({ width: 3, color: COLORS.lamp }), 0);
+  parts.x = from;
+  row.addChild(parts);
+}
 
 export function createCardArt(app: Application) {
   /** Whole cards, and for rares only what's printed on top: the rest is a shader. */
@@ -123,10 +178,10 @@ export function createCardArt(app: Application) {
       node.anchor.set(0, 0.5);
       node.scale.set(Math.min(1, READ / node.width));
     };
-    write(card.name, 30, 262, { fontWeight: "800" });
+    write(card.name, 30, 259, { fontWeight: "800" });
     const type = card.type === "monster" ? "Monster" : card.type === "gear" ? "Gear" : card.type === "energy" ? "Energy" : card.showdown ? "Showdown Trick" : "Trick";
     // only what it is: which planet it's from shows in its colors
-    write(type, 18, 290, { fill: mix(color, 0xffffff, 0.5) });
+    write(type, 18, 283, { fill: mix(color, 0xffffff, 0.5) });
     // what's below that shares the room down to the edge: keywords as labels, then the text
     const keyword = mix(color, 0xffffff, 0.5);
     const lines: Container[] = [];
@@ -137,74 +192,22 @@ export function createCardArt(app: Application) {
       holder.addChild(row);
       lines.push(holder);
     };
-    /** An Action's own price in a lamp-colored label, so it can't be taken for the card's. */
-    const addPrice = (row: Container, from: number) => {
-      const { action } = card;
-      const parts = new Container();
-      let x = 16;
-      const word = (text: string, fill: number) => {
-        const node = label(text, 25, { fontWeight: "900", fill });
-        node.anchor.set(0, 0.5);
-        node.position.set(x, 22);
-        parts.addChild(node);
-        x += node.width + 9;
-      };
-      word(action.showdown ? "Showdown Action" : "Action", COLORS.lamp);
-      if (action.cost) {
-        const cost = label(String(action.cost), 25, { fontWeight: "900", fill: 0x2a1a20 });
-        cost.anchor.set(0.5);
-        cost.position.set(x + 16, 22);
-        parts.addChild(new Graphics().circle(x + 16, 22, 17).fill(COLORS.lamp), cost);
-        x += 41;
-      }
-      for (const [planet, count] of recycled(action)) {
-        for (let i = 0; i < count; i++) {
-          parts.addChild(new Graphics().circle(x + 14, 22, 14).fill(PLANETS[planet].color).stroke({ width: 2.5, color: mix(PLANETS[planet].color, 0xffffff, 0.6) }).circle(x + 9, 17, 4.5).fill({ color: 0xffffff, alpha: 0.7 }));
-          x += 36;
-        }
-      }
-      if (action.exhaust) { word("Exhaust", COLORS.text); }
-      if (action.sacrifice) { word(action.sacrifice === "self" ? "Sacrifice this" : "Sacrifice another", COLORS.text); }
-      parts.addChildAt(new Graphics().roundRect(0, 0, x + 7, 44, 16).fill(0x3a2a20).stroke({ width: 3, color: COLORS.lamp }), 0);
-      parts.x = from;
-      row.addChild(parts);
-    };
-    if ((card.type === "monster" || card.action) && card.abilities) {
+    const pills = (card.type === "monster" || card.action) && card.abilities;
+    if (pills || card.action) {
       const row = new Container();
-      let x = 0;
-      for (const [ability, value] of abilitiesOf(card)) {
-        const text = label(keywordName(ability, value), 27, { fontWeight: "900" });
-        const width = text.width + 36;
-        text.anchor.set(0.5);
-        text.position.set(x + width / 2, 22);
-        row.addChild(new Graphics().roundRect(x, 0, width, 44, 16).fill(mix(color, COLORS.panel, 0.55)).stroke({ width: 3, color: keyword }), text);
-        x += width + 8;
-      }
-      if (card.action) { addPrice(row, x); }
-      addRow(row);
-    } else if (card.action) {
-      const row = new Container();
-      addPrice(row, 0);
+      const x = pills ? addKeywords(row, card, 0) : 0;
+      if (card.action) { addPrice(row, card, x); }
       addRow(row);
     }
-    if (card.action) {
-      lines.push(label(effectText(card.action.effect, (name) => term(name.replace(" ", "\u00a0"))), 22, {
-        fontWeight: "600", padding: 6, wordWrap: true, wordWrapWidth: READ, lineHeight: 25, tagStyles: termTags(keyword),
-      }));
-    }
-    if (card.trigger) {
-      // Always the same two parts: when it happens, then what happens
-      lines.push(label(`<t>${TRIGGERS[card.trigger].name}:</t> ${effectText(card.effect, (name) => term(name.replace(" ", "\u00a0")))}`, 22, {
-        fontWeight: "600", padding: 6, wordWrap: true, wordWrapWidth: READ, lineHeight: 25,
-        tagStyles: { ...termTags(keyword), t: { fill: COLORS.lamp, fontWeight: "800" } },
-      }));
-    }
+    if (card.action) { lines.push(sentence(effectText(card.action.effect, spaced), keyword)); }
+    // Always the same two parts: when it happens, then what happens
+    if (card.trigger) { lines.push(sentence(`<t>${TRIGGERS[card.trigger].name}:</t> ${effectText(card.effect, spaced)}`, keyword)); }
     if (card.type === "energy") {
       for (const line of [`<t>Each turn:</t> ${term("1 energy")}`, `<t>Recycle:</t> ${term(`1 ${planetName} Power`)}`]) {
         lines.push(label(line, 20, { fontWeight: "600", padding: 6, tagStyles: { ...termTags(keyword), t: { fill: COLORS.lamp, fontWeight: "800" } } }));
       }
     }
-    const room = 94, gap = 8;
+    const room = 79, gap = 5;
     /** How tall it all is at the scale `k`. Smaller text gets longer lines, so it always uses the whole width. */
     const tall = (k: number) => {
       for (const line of lines) { if (line instanceof Text && line.style.wordWrap) { line.style.wordWrapWidth = READ / k; } }
@@ -213,7 +216,7 @@ export function createCardArt(app: Application) {
     let fit = 1;
     while (tall(fit) > room && fit > 0.5) { fit -= 0.03; }
     const total = tall(fit);
-    let y = 307 + Math.min(5, (room - total) / 2);
+    let y = 296 + Math.min(5, (room - total) / 2);
     for (const line of lines) {
       const { height } = line;
       line.scale.set(fit);
@@ -222,6 +225,7 @@ export function createCardArt(app: Application) {
       root.addChild(line);
     }
 
+    root.addChild(drawSetSymbol(new Graphics(), card.century, SIGN.x, SIGN.y, SIGN.size, keyword, COLORS.panel));
     if (card.type === "energy") { return root; }
     root.addChild(new Graphics().circle(42, 42, 31).fill(COLORS.panel).circle(42, 42, 27).fill(COLORS.lamp));
     add(String(card.cost), 38, 42, 42, { fill: 0x2a1a20, fontWeight: "900" });
@@ -269,6 +273,47 @@ export function createCardArt(app: Application) {
       cards.set(id, texture);
     }
     return texture;
+  }
+
+  /**
+   * What a Gear gives its wearer, on a slip that looks out from under the wearer's card: its Power, its keywords and what it
+   * can do, and nothing else. Its top left corner is where the card ends, and its upper edge lies behind it.
+   */
+  function gearSlip(id: string): Container & { tall: number } {
+    const card = CARDS[id], color = colorOf(card), keyword = mix(color, 0xffffff, 0.5);
+    const root = new Container(), row = new Container(), lines: Container[] = [row];
+    // a round look at the Gear itself says which one it is
+    const picture = hasFoil(id) ? new Sprite({ texture: subjectOf(id).figure, anchor: 0.5, width: 66, height: 66 }) : new Sprite(cardTexture(id));
+    const view = new Container({ x: 25, y: 22 }), mask = new Graphics().circle(0, 0, 25).fill(0xffffff);
+    if (!hasFoil(id)) { picture.scale.set(0.3); picture.position.set(-CARD_WIDTH * 0.15, -125 * 0.3); }
+    picture.mask = mask;
+    view.addChild(new Graphics().circle(0, 0, 25).fill(mix(color, PALETTE.void, 0.72)), picture, mask, new Graphics().circle(0, 0, 25).stroke({ width: 3, color: keyword }));
+    const power = label(`+${card.power}`, 30, { fontWeight: "900", stroke: { color: 0x1a1326, width: 5 } });
+    power.anchor.set(0.5);
+    power.position.set(87, 22);
+    row.addChild(view, new Graphics().roundRect(60, -2, 54, 48, 14).fill(color), power);
+    addKeywords(row, card, 124);
+    const words = gearText(card);
+    if (words) { lines.push(sentence(`${card.trigger === "worn" ? "" : `<t>${TRIGGERS[card.trigger].name}:</t> `}${effectText(words, spaced)}`, keyword)); }
+    if (card.action) {
+      const price = new Container();
+      addPrice(price, card, 0);
+      lines.push(price, sentence(effectText(card.action.effect, spaced), keyword));
+    }
+    let y = 14;
+    for (const line of lines) {
+      if (!(line instanceof Text)) { line.scale.set(Math.min(0.86, READ / line.width)); }
+      line.position.set(LEFT, y);
+      y += line.height + 7;
+      root.addChild(line);
+    }
+    const tall = y + 6, back = new Graphics();
+    back.roundRect(7, -40, CARD_WIDTH - 14, tall + 40, 22).fill(mix(color, PALETTE.void, 0.8)).stroke({ width: 4, color: mix(color, PALETTE.plum, 0.25) });
+    back.roundRect(12, -40, CARD_WIDTH - 24, tall + 35, 17).stroke({ width: 1.5, color: keyword, alpha: 0.3 });
+    // the card above throws a shadow on it
+    for (let i = 0; i < 5; i++) { back.rect(9, 0, CARD_WIDTH - 18, 2 + i * 2.5).fill({ color: PALETTE.void, alpha: 0.16 }); }
+    root.addChildAt(back, 0);
+    return Object.assign(root, { tall });
   }
 
   const wears = new Map<string, Texture>();
@@ -416,6 +461,7 @@ export function createCardArt(app: Application) {
       holder.destroy({ children: true });
       return texture;
     },
+    gearSlip,
     /** What stands in the window of a rare card, alone. It's square, and `FIGURE` says where it is on the card. */
     figure: (id: string): Texture => subjectOf(id).figure,
     /** Waits until the paintings of these cards are there. */
