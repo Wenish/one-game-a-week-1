@@ -1,0 +1,35 @@
+"""Midori, the Dreaming Kirin: a green dragon asleep around the foot of a very old, very small tree. Don't wake it, it's gardening."""
+from kit.anatomy import *
+
+GREEN, DEEP, LIME, BARK, SAND, GEM = 0x3E8A58, 0x1E4A44, 0xA8D858, 0x6A4636, 0xB4C47C, 0x5CF0A0
+
+def build(c):
+    c.slant = 0.5
+    c.add("ground", stone([(0.250, -0.100), (0.480, -0.030), (0.560, 0.030), (0.530, 0.070)], (0, 0.100, 0), color=[(0, 0x3A2C44), (0.6, 0x5A4A58), (0.75, 0x4E7A40), (1, 0x7AA84A)], cuts=34, seed=12, wide=(1.0, 0.86), uneven=0.14), mat="hide", rough=0)
+    # the body lies in a ring around the trunk
+    A = np.linspace(-0.30, 1.42, 9) * np.pi + 0.45; R = np.interp(np.arange(9), [0, 4, 8], [0.330, 0.345, 0.375]); w = (0.105, 0.150, 0.168, 0.162, 0.150, 0.122, 0.092, 0.066, 0.040)
+    ring_ = [(np.sin(a) * r, 0.155 + k * 0.62, np.cos(a) * r * 0.84, k * 0.92, k) for a, r, k in zip(A[::-1], R, w)]
+    c.add("body", block(ring_, [(0, GREEN), (0.4, 0x4A9A60), (1, DEEP)], sides=8, cap=(0.2, 0)), mat="hide", rough=0.05)
+    c.add("spines", [plate([vec(p[:3]) + (0, p[4] * 0.86, 0), vec(p[:3]) + (0, p[4] * 1.35 + 0.02, 0), vec(p[:3]) + vec([np.cos(a), 0, -np.sin(a) * 0.84]) * -0.060 + (0, p[4] * 1.60 + 0.025, 0)], 0.052, 0.022, [(0, GREEN), (0.5, LIME), (1, 0xE4F8A0)], face=(np.sin(a), 0, np.cos(a)), outline="leaf") for p, a in list(zip([tuple((vec(ring_[i]) + vec(ring_[i + 1])) / 2) for i in range(1, 7)], (A[::-1][1:7] + A[::-1][2:8]) / 2))], mat="painted", rough=0.04)
+    c.add("tail tuft", [ribbon([vec(ring_[-1][:3]) + (0, 0.01, 0), vec(ring_[-1][:3]) + (0.090 + x * 0.6, 0.010 + y, 0.080), vec(ring_[-1][:3]) + (0.170 + x, -0.02 + y * 1.6, 0.120 - x)], 0.046, 0.026, [(0, 0x5AA048), (0.6, LIME), (1, 0xE4F8A0)], face=(0, 1, 0.3), few=4) for x, y in ((0.0, 0.05), (0.05, 0.01), (-0.07, 0.03))], mat="painted", rough=0.04)
+    # paws under the chin
+    for x, z, t in ((-0.105, 0.500, -0.25), (0.215, 0.470, 0.35)): c.add(f"paw {x}", block([(x * 1.5, 0.200, z - 0.16, 0.070, 0.060), (x, 0.195, z - 0.02, 0.066, 0.046), (x + t * 0.10, 0.185, z + 0.050, 0.056, 0.036)], [(0, GREEN), (1, 0x58A868)], sides=7), [block([(x + t * 0.1 + d, 0.180, z + 0.070, 0.020), (x + t * 0.12 + d * 1.3, 0.170, z + 0.125, 0.004)], SAND, sides=5) for d in (-0.034, 0, 0.034)], mat="hide", rough=0.04)
+    # the head rests on them
+    H = dict(follow=((0, 0.2, 0.3), 0.8, 0.03)); h = vec([0.050, 0.310, 0.400])
+    c.add("head", block([tuple(h + (0.02, 0.035, -0.130)) + (0.100, 0.090), tuple(h + (0, 0.030, -0.010)) + (0.140, 0.110), tuple(h + (-0.010, -0.015, 0.120)) + (0.098, 0.075), tuple(h + (-0.015, -0.030, 0.215)) + (0.080, 0.058)], [(0, DEEP), (0.4, GREEN), (1, 0x62B06C)], sides=8, cap=(0.2, 0.25)), mat="hide", rough=0.05, **H)
+    c.add("jaw", block([tuple(h + (0, -0.060, -0.020)) + (0.110, 0.045), tuple(h + (-0.012, -0.078, 0.190)) + (0.066, 0.034)], [(0, SAND), (1, 0xD4DC9C)], sides=7), [rock(h + (-0.015 + s * 0.045, 0.020, 0.235), (0.044, 0.036, 0.044), 0x74C07C, seed=3, n=10) for s in (-1, 1)], mat="hide", rough=0, **H)
+    for s in (-1, 1):
+        p = h + (s * 0.118, 0.035, 0.048); c.add(f"lid {s}", block([(*(p + (s * 0.004, -0.006, -0.050)), 0.010), (*(p + (s * 0.006, -0.026, 0.0)), 0.014), (*(p + (-s * 0.012, -0.010, 0.052)), 0.010)], 0x142A2A, up=(s, 0, 0), sides=5), mat="ceramic", rough=0, **H)
+        c.add(f"ear {s}", ear(h + (s * 0.105, 0.070, -0.070), h + (s * 0.235, 0.105, -0.130), 0.044, GREEN, inside=0xE8A088, face=(s * 0.3, 0.7, 1)), mat="hide", rough=0.03, **H)
+        c.add(f"antler {s}", horn([h + (s * 0.060, 0.105, -0.060), h + (s * 0.120, 0.215, -0.115), h + (s * 0.215, 0.290, -0.110), h + (s * 0.240, 0.385, -0.150)], 0.030, BARK, tip=0xB08A5C), horn([h + (s * 0.130, 0.220, -0.115), h + (s * 0.110, 0.300, -0.070), h + (s * 0.135, 0.370, -0.060)], 0.022, BARK, tip=0xB08A5C), mat="hide", rough=0.04, **H)
+        c.add(f"gem {s}", crystal(h + (s * 0.238, 0.365, -0.145), h + (s * 0.262, 0.475, -0.165), 0.028, [(0, 0x2A9A6A), (1, 0xD8FFE4)], sides=5), crystal(h + (s * 0.132, 0.355, -0.062), h + (s * 0.142, 0.440, -0.050), 0.022, [(0, 0x2A9A6A), (1, 0xD8FFE4)], sides=5), mat="crystal", glow=0.45, **H)
+        c.add(f"whisker {s}", block([(*(h + (s * 0.060, 0.0, 0.225)), 0.010), (*(h + (s * 0.170, 0.0, 0.250)), 0.009), (*(h + (s * 0.240, -0.075, 0.200)), 0.004)], LIME, up=(0, 1, 0), sides=4), mat="painted", rough=0, **H)
+    c.add("mane", [plate([h + (x, 0.095 - abs(x) * 0.45, -0.075), h + (x * 1.5, 0.120 - abs(x) * 0.6, -0.190), h + (x * 2.0, 0.020 - abs(x) * 0.5, -0.290 + abs(x) * 0.3)], 0.054, 0.030, [(0, 0x6AB04C), (0.5, LIME), (1, 0xE4F8A0)], face=(x * 3, 1, -0.2), outline="leaf") for x in (-0.110, -0.055, 0.0, 0.055, 0.110)], mat="painted", rough=0.05, **H)
+    # the tree stays small, so you see the dragon first
+    small = lambda *parts: [small(*m) if isinstance(m, (list, tuple)) else m.scale(0.84, 0.78, 0.84, about=(0, 0.14, -0.05)) for m in parts]
+    T = dict(follow=((0, 0.2, -0.05), 1.1, 0.05)); c.add("trunk", small(block([(0.02, 0.140, -0.05, 0.115), (-0.02, 0.330, -0.07, 0.072), (-0.10, 0.530, -0.08, 0.062), (-0.06, 0.720, -0.06, 0.052), (0.04, 0.860, -0.06, 0.040)], [(0, dark(BARK)), (0.5, BARK), (1, 0x8A6048)], up=(0, 0, 1), sides=7), horn([(-0.09, 0.560, -0.08), (-0.24, 0.680, -0.04), (-0.34, 0.780, -0.02)], 0.040, BARK), horn([(-0.05, 0.700, -0.06), (0.16, 0.740, -0.02), (0.32, 0.770, 0.0)], 0.040, BARK), [horn([(0.02, 0.180, -0.05), (np.sin(a) * 0.15, 0.165, -0.05 + np.cos(a) * 0.14), (np.sin(a) * 0.23, 0.120, -0.05 + np.cos(a) * 0.21)], 0.045, BARK) for a in (-0.8, 0.5, 2.4, -2.2)]), mat="hide", rough=0.08, **T)
+    LEAF = [(0, 0x2A6A48), (0.5, 0x58A04C), (1, 0xA8D45C)]
+    c.add("crown", small([rock(p, s, LEAF, seed=i + 2, n=15) for i, (p, s) in enumerate((((-0.34, 0.855, -0.02), (0.36, 0.20, 0.32)), ((0.33, 0.850, 0.0), (0.38, 0.20, 0.32)), ((0.03, 1.010, -0.06), (0.50, 0.26, 0.40)), ((-0.17, 0.955, 0.08), (0.32, 0.20, 0.26)), ((0.20, 0.960, 0.09), (0.30, 0.19, 0.24)), ((0.02, 0.900, -0.23), (0.40, 0.22, 0.28)), ((0.06, 1.150, -0.06), (0.28, 0.17, 0.24))))]), mat="hide", rough=0, **T)
+    B = [(-0.40, 0.935, 0.10), (-0.24, 1.010, 0.17), (-0.05, 1.055, 0.150), (0.12, 1.030, 0.205), (0.30, 0.935, 0.150), (0.44, 0.920, 0.08), (0.09, 1.215, 0.045), (-0.12, 1.130, 0.040), (0.24, 1.080, 0.060)]
+    c.add("blossoms", small([[plate([vec(p) + (0, 0, 0), vec(p) + (np.sin(a) * 0.036, np.cos(a) * 0.036, 0.016), vec(p) + (np.sin(a) * 0.066, np.cos(a) * 0.066, 0.008)], 0.036, 0.022, [(0, 0xF08CB0), (0.5, 0xFFC4D8), (1, 0xFFECF0)], face=(p[0], 0.5, 1), outline="petal") for a in np.arange(4) * TAU / 4 + i] for i, p in enumerate(B)]), mat="glow", glow=0.16, rough=0, **T); c.add("hearts", small([ball(vec(p) + (0, 0.004, 0.014), 0.032, 0xFFD070, n=6) for p in B]), mat="glow", glow=0.2, rough=0, **T)
+    c.add("crystals", crystal((-0.440, 0.140, 0.060), (-0.500, 0.300, 0.090), 0.040, [(0, 0x2A7A5A), (1, GEM)], sides=5, seed=2), crystal((-0.400, 0.140, 0.120), (-0.415, 0.240, 0.160), 0.032, [(0, 0x2A7A5A), (1, GEM)], sides=5, seed=4), mat="crystal", glow=0.35)

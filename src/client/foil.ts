@@ -1,4 +1,5 @@
 import { GlProgram, MeshGeometry, Shader, UniformGroup, type Texture } from "pixi.js";
+import { seventhWorlds } from "./foilSeventh.js";
 
 /** How far a rare card leans at full tilt, in radians. */
 export const LEAN = 0.34;
@@ -266,6 +267,7 @@ const ENERGY_LOOKS: Record<string, [trim: string, deep: string, bright: string, 
  * draws the lines at the edge instead of the metal frame, and polish() is the light on what stands in the window.
  */
 const WORLDS: Record<string, string> = {
+  ...seventhWorlds(GOLD),
   ...Object.fromEntries(Object.entries(ENERGY_LOOKS).flatMap(([planet, look]) => [[`${planet}-e3`, energyWorld(...look, false)], [`${planet}-e4`, energyWorld(...look, true)]])),
   // Kiln Drake: the inside of a furnace, and dragon scales
   "cindra-m6": `

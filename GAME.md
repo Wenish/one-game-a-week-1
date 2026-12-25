@@ -47,7 +47,7 @@ The first version is built. "Later" lists what isn't yet.
 
 **Collecting** (asked for by endel): every card is something you own, and your deck is made of those. All numbers are in `src/shared/collection.ts`.
 - **Start:** pick two planets at the cashier for a free starter deck: two of each of their 1st century commons and of the café's own monsters, 20 cards. You also have 200 coins, enough for two boosters. Whoever sits down without a deck plays with a borrowed starter deck of two random planets.
-- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. In 8 of 100 the rare is a **super rare** instead. Every card is from that planet or the café, and can come again: there's no limit to how many copies you own (asked for by wenish). Cards you have fewer than 2 of are three times as likely as the others. It takes about 24 boosters to have 2 of everything of one planet and 98 for all four (it was 66 when boosters skipped what you had), less with the coins from spares and the cashier's single cards.
+- **Boosters** cost 100 coins, one kind per planet: 3 commons, 1 uncommon, 1 rare, opened by turning the cards over, the rare last. In 8 of 100 the rare is a **super rare** instead. Every card is from that planet or the café, and can come again: there's no limit to how many copies you own (asked for by wenish). Cards you have fewer than 2 of are three times as likely as the others. It takes about 73 boosters to have 2 of everything of one planet but its super rares, and 272 for all four (63 and 233 before the 7th century), less with the coins from spares and the cashier's single cards.
 - **Energy boosters** (asked for by wenish) cost 50 coins and hold 3 energy cards, each from any of the four planets: 2 commons and 1 uncommon. One of the commons can be something better: an uncommon in 8 of 100, a rare in 3, a super rare in 1. The uncommon is a rare in 10 of 100. So about one booster in five has an upgrade, turned over last. Free boosters from stamp cards are planet boosters only.
 - **A booster you paid for is always yours** (asked for by wenish): it's saved until you've turned over all its cards. After a lost connection, a reload or a match it opens by itself in the café, and no other can be bought before. A page from before an update with new cards is asked to reload, and pays nothing.
 - **Single cards** (asked for by wenish): sell any card that isn't in your deck to the cashier for 10, 20 or 30 coins by rarity (60 for a super rare). The cashier only has the single cards players sold, as many as they sold, and sells them for 30, 60 or 120 coins (500 for a super rare). Those are the prices without a grade, however worn the card is; a grade multiplies both (see Grading). The cards on sale are counted by card and condition. "Sell spares" sells copies without a grade, the most worn first, down to 2. The stock is shared by everyone and survives updates. The cashier's panel has a button for each side: "Buy single cards" shows what's for sale, "Sell my cards" your own copies, those he takes and pays most for first. "New to me" and "Spares" leave only the ones you don't have, or have more of than a deck can use. Buying, and selling a card you may want to keep, takes a second click.
@@ -174,6 +174,90 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 - **In a showdown** only Showdown Actions work, for both players. They wait on the chain like a Trick and can be answered. If who used it or its target is gone by then, nothing happens.
 - An Action isn't a Trick: On Trick doesn't fire and Null Signal can't stop it. Paying Power for one does fire On Recycle on your other monsters. Using one doesn't exhaust anybody unless its price says so.
 - In code: `action` on a card in `cards.ts`, its effect in `ACTIONS` and what else it needs in `ACTION_NEEDS` in `rules.ts`. `usesOf()` lists every way to use one, for the client, the bot and automatic passes.
+
+**The 7th century** (asked for by wenish as "Set 7, Ninjas and Samurais in Space") is 46 cards: warriors, small animals in training and creatures from Asian myths. 10 per planet (5 commons, 3 uncommons, 2 rares; 5 or 6 of them monsters), a second picture of each planet's flagship, and a sword and a bolt of lightning for everyone.
+
+![All 46 cards of the 7th century](Documentation/ArtDirection/images/century-7-cards.webp)
+
+*Cindra*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Dojo Hamster, common | Monster | 2 | 1 | 3 | On Attack: Give this monster Surge 2. |
+| Akita Ashigaru, common | Monster | 4 | 1 | 3 | Ambush. On Kill: Draw 1 card. |
+| Meteor Macaque, common | Monster | 3 | 1 | 3 | On Loss: Deal 1 damage to the strongest enemy. |
+| Shuriken Storm, common | Showdown Trick | 2 | 1 |  | Deal 1 damage to 1 enemy on a moon for each of your monsters there. |
+| Kiai!, common | Showdown Trick | 3 | 2 |  | Give 1 of your monsters Surge 2. Draw 1 card. |
+| Soot Ninja, uncommon | Monster | 4 | 1 | 4 | Stealth. On Attack: Deal 2 damage to the strongest enemy there. |
+| Taiko Oni, uncommon | Monster | 5 | 1 | 5 | On Attack: Give your other monsters there Surge 2. |
+| Flare Naginata, uncommon | Gear | 2 | 2 | +1 | On Kill: Ready this monster. |
+| Duel at Dawn, rare | Trick | 4 | 2 |  | Your strongest monster and 1 enemy deal damage equal to their Power to each other. |
+| Enkai, the Comet Ronin, rare | Monster | 10 | 3 | 9 | Ambush. On Attack: Deal 4 damage to the strongest enemy there. Showdown Action, 2 energy + 1 Cindra Power: Give this monster Surge 3. |
+
+*Vitrix*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Moon Rabbit Engineer, common | Monster | 3 | 1 | 3 | On Play: Draw 1 card. |
+| Spirit Koi, common | Monster | 3 | 1 | 3 | On Move: Give this monster Armor 1. |
+| Kappa Tactician, common | Monster | 3 | 1 | 3 | On Reaction: Daze the strongest enemy in that showdown. |
+| Vanishing Act, common | Showdown Trick | 1 | 1 |  | Send 1 of your monsters from its moon to your dock. Draw 1 card. |
+| Perfect Parry, common | Showdown Trick | 1 | 1 |  | Give 1 of your monsters Armor 2. Encore: Draw 1 card too. |
+| Ripple Ninja, uncommon | Monster | 4 | 1 | 4 | Stealth. On Capture: Draw 2 cards. |
+| Shinobi Scarf, uncommon | Gear | 2 | 1 | +2 | While Worn: Gives +2 Power and Stealth. |
+| Torii Gate, uncommon | Trick | 5 | 1 |  | Move your monsters from 1 moon to the other one, as many as fit. |
+| Thousand Cranes, rare | Trick | 3 | 2 |  | Give your monsters on moons Shield. Draw 1 card for each, up to 3. |
+| Tsurumi, Crane Kunoichi, rare | Monster | 9 | 3 | 8 | Stealth, Drift. On Attack: Daze all enemies there. |
+
+*Mosshara*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Sumo Panda, common | Monster | 4 | 1 | 4 | On Play: Give this monster Armor 1. |
+| Cosmic Tanuki, common | Monster | 4 | 1 | 2 | On Play: Put 1 Thornling in your dock. |
+| Star Kodama, common | Monster | 2 | 1 | 2 | End of Turn: Give your strongest other monster Armor 1. |
+| Tea Ceremony, common | Showdown Trick | 2 | 1 |  | Heal all your monsters and give them Armor 1. |
+| Bamboo Guard, common | Showdown Trick | 2 | 1 |  | Give 1 of your monsters Boost 1 and Armor 2. |
+| Astral Kitsune, uncommon | Monster | 5 | 1 | 3 | Stealth, Grow 4. |
+| Bonsai Armor, uncommon | Gear | 3 | 1 | +1 | Start of Turn: Give this monster Boost 1. |
+| Petal Formation, uncommon | Trick | 3 | 1 |  | Give your monsters on 1 moon Boost 1. If there are 3 or more: Boost 2 instead. |
+| Seedling Doubles, rare | Trick | 4 | 2 |  | Put 2 new copies of 1 of your monsters that costs 3 energy or less in your dock. |
+| Midori, the Dreaming Kirin, rare | Monster | 11 | 3 | 7 | Grow 4. End of Turn: Give all your other monsters Boost 1 and Armor 1. |
+
+*Nocthra*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Ninja Kitten, common | Monster | 2 | 1 | 3 | Stealth. On Attack: Give the weakest enemy there Weaken 1. |
+| Lantern Yokai, common | Monster | 3 | 1 | 3 | On Death: Flip 1 extra energy card. |
+| Tengu Crow, common | Monster | 4 | 1 | 4 | On Kill: Return the last monster you lost to your hand. |
+| Poison Needle, common | Showdown Trick | 1 | 1 |  | Give 1 enemy Weaken 1 and Pin it. |
+| Honor the Fallen, common | Trick | 2 | 1 |  | Give 1 of your monsters Boosts equal to the Power of the last monster you lost, up to 4. |
+| Dusk Shinobi, uncommon | Monster | 5 | 1 | 4 | Stealth. On Capture: Give the strongest enemy Weaken 3. |
+| Cursed Kabuto, uncommon | Gear | 1 | 1 | +4 | End of Turn: Give this monster Weaken 1. |
+| Night Parade, uncommon | Trick | 5 | 1 |  | Put 2 Shadelings in your dock. Encore: 3 instead. |
+| Final Bow, rare | Showdown Trick | 2 | 2 |  | Destroy 1 of your monsters, then the strongest enemy with as much Power or less. |
+| Gasha, the Hollow Shogun, rare | Monster | 10 | 3 | 9 | On Play: Give all enemies Weaken 2. Showdown Action, 2 energy + 1 Nocthra Power: Give the strongest enemy there Weaken 2. |
+
+*Café*
+
+| Card | Type | Energy | Power cost | Power | Text or Action |
+|---|---|---|---|---|---|
+| Horizon's Edge, super rare | Gear | 9 |  | +4 | On Attack: Destroy all enemies there. |
+| Thunder Bolt, super rare | Showdown Trick | 5 |  |  | Destroy 1 enemy. |
+
+- **Stealth** is the set's new keyword: while a monster with it is in its dock, the enemy can't target it. Not with Tricks or Actions, and "the strongest enemy" skips it for the next one. Whoever owns it always can (decided by wenish), and so can everyone once it's on a moon. "All enemies" still means all, for nothing is picked. 6 monsters and Shinobi Scarf have it. The rule is `hidden()` in `rules.ts`: new cards that pick an enemy by themselves use `foes()`, not `allOf()`.
+- **In the match** a monster in Stealth is a shadow you can see through, the enemy's a little more than your own, with a masked face beside its Power. It steps out of it as it leaves the dock. Pointing at it explains it, and aiming at it anyway says why that doesn't work.
+
+![A match with monsters in Stealth in both docks, and Horizon's Edge clearing a moon](Documentation/ArtDirection/images/century-7-match.webp)
+
+- **Flagships:** one rare per planet costs 9 to 11 energy and 3 Power (Enkai, Tsurumi, Midori, Gasha), nearly a whole late turn. No other monster of the set costs more than 5.
+- **Alternate pictures:** each flagship is also a super rare with a model, a painting and a world of its own (`altOf` on the card, made by `alternate()`, so cost, Power and effects are always the same). In a deck both count as one card: at most 2 together (`copiesOf()`). In the collection they're two. Effects are found with `baseOf()`.
+- **Horizon's Edge** (super rare Gear, 9 energy, no Power, any deck): +4 Power, and On Attack it destroys all enemies there, before the clash and whatever Shield or Armor they have. Every attack takes the moon. You give up a turn for it, and it's lost with whoever wears it, so the answer is to get rid of them first. Bots don't see what it's for. One taught to equip it and attack at once won 67% of the 360 games in which it played it, and about as many with two copies in its deck as with two Kettle Hounds. With only the strongest enemy destroyed it was no better than any big card.
+- **Thunder Bolt** (super rare Showdown Trick, 5 energy, no Power, any deck): destroy 1 enemy, whatever Shield or Armor it has. On a moon it finds anyone, in its dock Stealth protects. It says what it does and does it for a fair price: with two copies a bot won about as often as with two Kettle Hounds (54.7% and 54.0% of 432 games). For 6 or 7 energy it was a little behind them.
+- **Colors:** Cindra attacks and deals damage. Vitrix steps aside, draws and dazes. Mosshara stands together, with Armor and Boosts. Nocthra weakens, and uses who it lost.
+- **Where they come from:** planet boosters, at the same odds as before, and the cashier's single cards. Starter decks stay as they were.
+- **Balance**, bot against bot with all seven centuries: Cindra 51%, Vitrix 50%, Mosshara 50%, Nocthra 50% of 940 games per pair of decks. All 40 are between +1.9 (Midori) and -2.3 (Final Bow) in the last run, about ±1.5 of which is chance. Bots hardly ever play Flare Naginata and Bonsai Armor, and don't use Stealth to wait for a better moment, so their numbers say little about those: watch them with real players.
 
 **The 6th century** (asked for by wenish as "Set 5, Spell-Heavy Expansion") is about Tricks: 35 of its 43 cards are Tricks, 22 of them Showdown Tricks. 10 per planet (8 Tricks, 1 monster, 1 Gear; 5 commons, 3 uncommons, 2 rares) and 3 Tricks for the café (2 uncommons, 1 rare). They're cheap, so a turn has room for two or three, and energy kept for the enemy's turn is worth something.
 
@@ -498,6 +582,7 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 | Shell X | +X Power on a moon during the enemy's turn | Moon Crab, Eclipse Tortoise, Obsidian Shell |
 | Formation X | +X Power while another of yours is on the same moon | Clover Cub |
 | Shield | Blocks the next damage, all of it, then it's used up; no help against Destroy or Weaken | Snow Globe Seal, Bubble Helmet, Bubble Wrap |
+| Stealth | The enemy can't target it while it's in its dock, its owner can | Ninja Kitten, Astral Kitsune, Shinobi Scarf |
 | Boost X | +X Power for as long as the monster lives; adds up | Fern Stag, Rich Soil |
 | Surge X | +X Power until the end of the turn; adds up | Matchbox Mimic, Overheat |
 | Weaken X | -X Power for as long as the monster lives; without Power left it's destroyed | Juicebox Bat, Dim the Lights |
@@ -510,7 +595,7 @@ Vitrix has an eighth card too, **Dying Starlight** (asked for by wenish): an exp
 | Exhaust | Part of a price: can't move any more this turn | Ember Archer |
 | Sacrifice | Part of a price: the monster is destroyed first | Candle Rat |
 
-- Ambush, Drift, Warp, Grow, Shell, Formation and Shield are abilities: a monster has them itself or from its Gear. The same one twice doesn't add up, the higher number counts.
+- Ambush, Drift, Warp, Grow, Shell, Formation, Shield and Stealth are abilities: a monster has them itself or from its Gear. The same one twice doesn't add up, the higher number counts.
 - A new keyword needs a mechanic that at least two cards share, or will. One card's own effect stays text.
 - From wenish's list, for when a card needs them: Guard, Rally, Overrun, Cloak, Anchor, Salvage X. Use those names and meanings.
 
@@ -545,6 +630,7 @@ Effect wording: start with a verb (Deal, Destroy, Draw, Give, Pin, Ready, Send, 
   - Torte Colossus (9, 7): On Death: Boost 1 for all of yours, a slice for everyone.
 - **Stacked Coffee** (rare Trick, cost 1, the lowest cost there is; asked for by wenish): look at the top 3 cards of your deck, keep 1, the others go to the bottom. Only you see them. Nothing else can be done until you pick; if time runs out you keep the top one.
 - **Dark Space Lotus** (super rare Trick, cost 2; asked for by wenish as "flips 1 moon", built as energy cards, because they are what flips in this game): flip 2 extra energy cards. Their energy comes from your next turn on, unlike Moonbloom's. Bots never have it.
+- **Horizon's Edge** (super rare Gear, cost 9) and **Thunder Bolt** (super rare Showdown Trick, cost 5), both 7th century and asked for by wenish: see there. Bots never have them.
 - **Dose of Insanity** (super rare Showdown Trick, cost 3, 4th century; asked for by endel): Surge 4 and Weaken 1 for 1 of your monsters, Ready it, draw 1 card. One wild turn and a hangover: a monster with 1 Power doesn't survive it. It lets a monster attack on the turn it's played, or again after a won clash, and replaces itself, so it's never a dead card in any deck. Bots never have it.
 
 The full decks of bots and balance runs are 25 random cards of two planets and Stacked Coffee, never super rares, at most two copies of each, on a curve of costs and with up to 6 Tricks and Gear where possible (`buildDeck`).
@@ -555,6 +641,12 @@ Also in: bot, rematch button (the other player starts) and a 3-second finisher. 
 
 **Deny resolving** (asked for by M4rkusch): a barrier of emerald hexagons goes up before the enemy, three spells break on it, it shatters, and a bolt jumps from it to the monster, which turns to light from the top down. The damage shows as the bolt lands, 0.74 seconds in. It's in `src/client/denial.ts`.
 
+**Horizon's Edge striking** (asked for by wenish): a black hole opens behind the enemies there and pulls the light out of the air, a cut goes through them all, splitting into colors, and the hole falls in on itself. The damage shows as the cut goes through, half a second in. It's in `src/client/severing.ts`.
+
+**Thunder Bolt striking** (asked for by wenish as "a super anime like thunder strike"): the table goes dark, and light from everywhere runs together on the enemy. For a moment only one point of light is left. Then lightning as wide as the monster comes down in two drawn frames, black on light and light on black, with lines rushing in from the edges of the screen. It strikes twice more, waves run out over the table and the ground stays cracked and glowing. The damage shows as it lands, 0.8 seconds in. With reduced motion there are no flashes and only one strike. It's one shader on one square, in `src/client/thunder.ts`.
+
+![Thunder Bolt lands](Documentation/ArtDirection/images/century-7-thunder.webp)
+
 **Damage feedback** (asked for by endel), all on the client and stronger for bigger hits:
 - In a clash both sides lean back, dash and touch as the damage lands. A short hit stop holds that moment.
 - Whoever is hit flashes white, is knocked back and trembles, with sparks and a ring of light. Its Power number, the moon and its label, the monsters around it, the café mugs and the camera shake along.
@@ -563,7 +655,7 @@ Also in: bot, rematch button (the other player starts) and a 3-second finisher. 
 
 ## Later, in order
 1. ELO, shown with each guest's name in the café. Bot games don't change it.
-2. More super rares, also cosmetic ones: something to collect once everything else is complete.
+2. More super rares: something to collect once everything else is complete. The flagships' second pictures were the first that are only cosmetic.
 3. Trading table: both players confirm.
 4. Team tables, 2v2 to 4v4, with teams acting together.
 
@@ -587,7 +679,7 @@ Asked for by wenish:
 
 **Light and camera (match):** A cool lamp overhead, pink light from the left and cyan from the right on every edge. The table is an arena of hewn stones with straight, uneven edges, painted like the creatures, with a ring of wedges around each moon. It floats among faceted rocks and crystals, with your edge cyan and theirs pink, before a nebula and the orbited planet's bright rings. Fixed camera, 50° down, 40° field of view. The finisher swings low, freezes the winning monster in speed lines, then bursts the moon in its color.
 
-**Assets:** Every creature, and every object on a Trick, Gear or energy card, is modelled in Blender by a script of its own (`scripts/creatures/roster/`, `objects/`) from a few large flat planes, with light and brushwork painted into the surface. It has to look good as bare clay, before any paint. `Documentation/CreatureArt/README.md` says how; Storm Jelly, Rocket Kettle and Telescope Heron are the measure for all others. Every card is a painting of the same model at home on its planet, made by `pnpm art:cards`. The world behind it is built and painted the same way and gets richer by rarity, so commons read clearly (asked for by wenish): a floor and two stones for commons, things from the planet at the sides for uncommons, a big world, glowing crystals and faint foil for rares. The figure is always what you read first. Only the three cards after pictures from the community are drawn stroke by stroke, so people recognize them. Cards get fancier by rarity (asked for by wenish): commons are plain, with just a black border and a picture that ends in a straight line above the text; uncommons get a silver line, and their picture fades into the text; on rares it goes on behind the text, nearly full art. All text on a card is aligned left, and under the name is only its type: the planet shows in its colors (both asked for by wenish). No dots as separators in any of the game's texts. Rares are holo windows (below). Super rares have animated edge-to-edge art and fine gold lines instead of a frame (Deny's are emerald). Wear and the cases of graded cards are drawn over all of them (`src/client/wear.ts`). Wear should look like it happened to real printed card (asked for by wenish), not like shapes on top: a shader frays its borders down to paper fibers, gives every scratch and fold a lit and a shadowed side, and lets scratches on rares catch the light. Coffee (asked for by wenish too) soaks in: a crooked, broken print of a cup with a puddle beside it, dark where it dried, with the picture showing through and bare paper around it stained brown. The moons, mugs and ships are simple parts melted together (`src/client/parts.ts`, `cafeParts.ts`, `scripts/art/sculpt.ts`).
+**Assets:** Every creature, and every object on a Trick, Gear or energy card, is modelled in Blender by a script of its own (`scripts/creatures/roster/`, `objects/`) from a few large flat planes, with light and brushwork painted into the surface. It has to look good as bare clay, before any paint. `Documentation/CreatureArt/README.md` says how; Storm Jelly, Rocket Kettle and Telescope Heron are the measure for all others. Every card is a painting of the same model at home on its planet, made by `pnpm art:cards`. The world behind it is built and painted the same way and gets richer by rarity, so commons read clearly (asked for by wenish): a floor and two stones for commons, things from the planet at the sides for uncommons, a big world, glowing crystals and faint foil for rares. The figure is always what you read first. Only the three cards after pictures from the community are drawn stroke by stroke, so people recognize them. Cards get fancier by rarity (asked for by wenish): commons are plain, with just a black border and a picture that ends in a straight line above the text; uncommons get a silver line, and their picture fades into the text; on rares it goes on behind the text, nearly full art. All text on a card is aligned left, and under the name is only its type: the planet shows in its colors (both asked for by wenish). No dots as separators in any of the game's texts. Rares are holo windows (below). Super rares have animated edge-to-edge art and fine gold lines instead of a frame (Deny's are emerald, alternate Gasha's violet). Wear and the cases of graded cards are drawn over all of them (`src/client/wear.ts`). Wear should look like it happened to real printed card (asked for by wenish), not like shapes on top: a shader frays its borders down to paper fibers, gives every scratch and fold a lit and a shadowed side, and lets scratches on rares catch the light. Coffee (asked for by wenish too) soaks in: a crooked, broken print of a cup with a puddle beside it, dark where it dried, with the picture showing through and bare paper around it stained brown. The moons, mugs and ships are simple parts melted together (`src/client/parts.ts`, `cafeParts.ts`, `scripts/art/sculpt.ts`).
 
 **Rare cards** (asked for by wenish): each is a window into its own small world, with a shader of its own (`src/client/foil.ts`).
 - The card leans in perspective with the mouse and sways a little by itself, less for people whose system asks for less motion. Touchscreens only get the sway.
@@ -627,3 +719,17 @@ Asked for by wenish:
 | Deathskull in Space Wood (super rare), after a painting wenish shared | a painted wood under a burning sky torn open to the stars, eyes blinking between the trees; in front a black skull drawn in strokes of bone, and small skulls flying out of the card. Branches and fire grow in from its gold lines, and all of it beats like a heart | a swarm of skulls, cracks of light and crushed glass |
 | Deny (super rare), after a picture M4rkusch shared | spells of blue light breaking on an emerald barrier, a nebula and three moons; in front an astronaut with a smirk holds up a large palm. Instead of gold it has a frame of cut emerald and neon, with a charge running around it | hexagons that light up from where the barrier is struck, and two sweeps of light, emerald and rainbow |
 | Dose of Insanity (super rare), after a painting endel shared | a cave whose painted ceiling melts, lightning and a sea of curls; in front a hand pours a pink potion into a giant's pointed head, who screams and cries gold | a hypnotic spiral and crushed glass |
+| Enkai, the Comet Ronin | comets falling past him with tails of fire | cuts of a sword |
+| Tsurumi, Crane Kunoichi | feathers of light sinking through a blue shaft | rows of feathers |
+| Midori, the Dreaming Kirin | a garden at night in a dream, with fireflies and a second moon | blossoms |
+| Gasha, the Hollow Shogun | banners of armies that are gone, and their souls going up | plates of armor, laced together |
+| Duel at Dawn | the sun coming up behind the grass, ray by ray | cuts in two directions, one for each school |
+| Thousand Cranes | all the other cranes | a sheet unfolded again, with its creases |
+| Seedling Doubles | a whirl of leaves | leaves in pairs, of which only one shines |
+| Final Bow | curtain behind curtain, and a light that looks for you | a rose in one line, with rays |
+| Enkai (super rare) | he takes his tea on a comet of ice, and a lotus of light opens behind him | a bubble as thin as light around him, and crushed glass in the color of embers |
+| Tsurumi (super rare) | the moon behind her, wings of feathers, and the light her blades leave in the air | two crossed cuts that flash, and slivers of plasma flying past you |
+| Midori (super rare) | awake, with a storm in the antlers that lights the clouds from within | scales of jade, with lightning jumping along the gaps |
+| Gasha (super rare) | space goes round and into the star in his hands, until a beam comes out. Its lines are violet, with the horns of a helmet in the corners | lines of force that bend into the star, and shards |
+| Horizon's Edge (super rare) | a black hole bends the sky around the blade, and the blade has cut the sky open. Its frame is a thin orbit with small worlds on it, bent where the cut leaves the card | rings crowding towards the hole, and broken glass along the cut, each piece a prism |
+| Thunder Bolt (super rare) | the drums of a thunder god under their cloud, and the storm they called goes on behind them, lit from within by its lightning | the branches lightning burns into glass, with a charge running out along them |

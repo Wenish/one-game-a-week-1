@@ -295,6 +295,29 @@ const creatureBit: ShaderBit = {
 };
 export const creatureSkin = (paint: Texture, detail: Texture) => new Material3D({ baseColor: 0xffffff, roughness: 0.5, emissive: { color: 0, strength: 0 }, extraBits: [creatureBit], textures: { paint, detail } as any });
 
+/** A creature in Stealth: its colors sink into blue shadow that drifts up through it, and only its edges catch light. */
+const veilBit: ShaderBit = {
+  name: "cosmicVeil",
+  gl: { fragment: { lobePostLighting: `{
+    float facing = clamp(dot(normal, viewDir), 0.0, 1.0), mist = brushNoise(vPlace * vec3(5.0, 3.2, 5.0) - vec3(0.0, uTime * 0.35, 0.0));
+    float light = dot(finalColor, vec3(0.3, 0.55, 0.15));
+    finalColor = mix(mix(finalColor, vec3(light), 0.55) * vec3(0.5, 0.56, 0.92), vec3(0.03, 0.03, 0.11), smoothstep(0.42, 0.8, mist) * 0.6);
+    finalColor += vec3(0.16, 0.3, 0.75) * pow(1.0 - facing, 2.2) * (0.6 + 0.8 * mist) * (1.0 - vInk);
+  }` } },
+};
+const veils = new WeakMap<object, Material3D[]>();
+/** The same creature in Stealth, for whoever may still pick it (`own`) and for the enemy, who sees less of it. Cached. */
+export function veiled(skin: Material3D, own: boolean): Material3D {
+  if (!veils.has(skin)) {
+    veils.set(skin, [0.46, 0.68].map((alpha) => {
+      const material = skin.clone({ alphaMode: "blend", alpha, extraBits: [veilBit] }) as Material3D;
+      material.state.depthMask = true; // or you'd see its far side through it
+      return material;
+    }));
+  }
+  return veils.get(skin)[own ? 1 : 0];
+}
+
 /** Eats a sculpture from the top down to the height `burn.x`, with a ragged edge that turns to light first. */
 const burnBit: ShaderBit = {
   name: "cosmicBurn",

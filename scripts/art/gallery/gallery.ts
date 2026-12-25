@@ -3,7 +3,7 @@
  * players see. Run it with `node scripts/art/gallery/shoot.mjs`; Documentation/ArtDirection/QUALITY_VALIDATION.md
  * says what to look for.
  *   ?view=table     a match in progress, from the gameplay camera. `ids` are the monsters, first half yours
- *                   `fx` plays an effect (hit, block, capture, defeat, starlight, swarm, deny, finisher), seen `after` seconds later
+ *                   `fx` plays an effect (hit, block, capture, defeat, starlight, swarm, deny, sever, thunder, finisher), seen `after` seconds later
  *   ?view=cards     cards at the size `scale` (0.42 is the hand, 1.6 the largest)
  *   ?view=showcase  creatures in rows, `across` in each, as if on a plinth. `turn` in degrees (one, or one for each), `up` how high the camera is
  *   ?view=sheet     everything about one creature: front, three quarters, side and back, then as the match's camera sees it, a close-up,
@@ -75,6 +75,8 @@ if (view === "cards") {
     swarm: () => scene.swarm(1, [4, 5].map((id) => ({ id, land: () => scene.hit(id, 3, false) }))),
     // the strike comes a moment after the monster is gone from the match, as in the game
     deny: () => { scene.deny(4, 0, () => scene.hit(4, 5, true)); scene.sync({ ...match, monsters: monsters.filter(({ id }) => id !== 4) }, 0, () => false); },
+    thunder: () => { scene.thunder(4, () => scene.hit(4, 5, true)); scene.sync({ ...match, monsters: monsters.filter(({ id }) => id !== 4) }, 0, () => false); },
+    sever: () => { scene.sever([4, 5], () => { scene.hit(4, 5, true); scene.hit(5, 5, true); }); scene.sync({ ...match, monsters: monsters.filter(({ id }) => id !== 4 && id !== 5) }, 0, () => false); },
     finisher: () => scene.startFinisher({ ...match, winner: 0, winMoon: 0 }),
   };
   start = effects[query.get("fx") ?? ""] ?? null;

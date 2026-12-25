@@ -100,3 +100,25 @@ def sheet(corners, color, thick=0.014):
     p = vec(corners); m = p.mean(0); n = unit(np.cross(p[1] - p[0], p[2] - p[0])) * thick / 2; k = len(p); v = np.concatenate([p + n, p - n, [m + n, m - n]]); d = np.linalg.norm(np.concatenate([p, p, [m, m]]) - p[0], axis=1); f = []
     for i in range(k): j = (i + 1) % k; f += [(i, j, 2 * k), (k + j, k + i, 2 * k + 1), (i, k + i, k + j), (i, k + j, j)]
     return Mesh(v, f, color, d / d.max())
+
+def katana(guard, tip, wide=0.030, blade=0xC8D0E4, edge=0xFFFFFF, wrap=0x2A2350, brass=0xD8A050, face=(0, 0, 1), bow=0.04, handle=0.26):
+    """A curved sword as (blade, grip and guard). `guard` is where the blade begins, `face` where its flat side looks, `bow` how much it curves, `handle` how long the grip is compared to the blade."""
+    g, t = vec(guard), vec(tip); d = t - g; long = np.linalg.norm(d); a = d / long; side = unit(np.cross(a, vec(face))); mid = (g + t) / 2 + side * bow * long
+    steel = plate([g, mid, t], wide, wide * 0.45, [(0, blade), (0.7, light(blade, 0.4)), (1, edge)], face=face, outline=[(0, 0.95), (0.45, 1), (0.88, 0.88), (1, 0.04)], lean=0.45)
+    back = g - a * long * handle; grip = [block([(*(back + a * long * handle * k), wide * 0.72, wide * 0.55) for k in (0, 0.5, 1)], [(0, wrap), (0.5, light(wrap, 0.25)), (1, wrap)], up=face, sides=6, cap=(0.2, 0)), turned([(wide * 1.7, -wide * 0.3), (wide * 1.9, 0), (wide * 1.7, wide * 0.3)], tuple(g), tuple(a), brass, sides=8), turned([(wide * 0.8, -wide * 0.7), (wide * 0.95, 0), (wide * 0.8, wide * 0.4)], tuple(back), tuple(a), brass, sides=6)]
+    return steel, grip
+
+def lames(root, tip, wide, color, trim=None, rows=3, face=(0, 0, 1), thick=0.022, grow=0.0):
+    """Armor of a samurai: rows of broad plates that overlap like roof tiles, from `root` down to `tip`. `trim` is the color of their lower border, `grow` how much wider each is."""
+    a, b = vec(root), vec(tip); f = unit(vec(face)); out = []
+    for i in range(rows):
+        p, q = a + (b - a) * (i / rows), a + (b - a) * min(1.0, (i + 1.22) / rows); lift = f * thick * 0.75 * (rows - 1 - i)
+        out.append(plate([p + lift, (p + q) / 2 + lift + f * thick * 0.4, q + lift + f * thick * 0.5], wide * (1 + grow * i), thick, [(0, dark(color)), (0.45, color), (0.74, light(color, 0.2)), (0.80, trim or light(color, 0.4)), (1, trim or light(color, 0.4))], face=face, outline="slab", ridge=0.5))
+    return out
+
+def shut(c, at, size=0.05, out=0.3, bend=-0.35, wide=0.010, color=0x24121E, name="lid", **more):
+    """Two closed eyes: a bow each, down for sleep (`bend` below 0), up for a smile. `at` is the one on its left."""
+    x, y, z = at
+    for s in (-1, 1):
+        r = vec([np.cos(out), 0, -s * np.sin(out)]); f = vec([s * np.sin(out), 0, np.cos(out)]); p = vec([s * x, y, z])
+        c.add(f"{name} {s}", block([(*(p + r * size * k + (0, size * bend * (1 - k * k), 0) + f * size * 0.12 * (1 - k * k)), wide * (1 - 0.45 * abs(k))) for k in (-1, -0.5, 0, 0.5, 1)], color, up=tuple(f), sides=5), mat="ceramic", rough=0, **more)

@@ -1,4 +1,4 @@
-import { CARDS, PLANETS, PLANET_IDS, totalCost, type Card, type PlanetId, type Rarity } from "./cards.js";
+import { CARDS, PLANETS, PLANET_IDS, baseOf, totalCost, type Card, type PlanetId, type Rarity } from "./cards.js";
 import { PLANET_PILE } from "./constants.js";
 import { GRADE_WORTH, lookOf, newCopy, type Copy } from "./grading.js";
 
@@ -120,13 +120,15 @@ export const copiesIn = (deck: string[], id: string) => deck.filter((other) => o
 export const sellable = (profile: Profile, id: string) => Math.max(0, (profile.cards[id] ?? 0) - copiesIn(profile.deck, id) - (isLent(CARDS[id]) ? 0 : copiesIn(profile.energy, id)));
 export const planetsOf = (deck: string[]) => PLANET_IDS.filter((id) => deck.some((card) => CARDS[card].planet === id));
 
+/** The same with every picture of the card: an alternate one counts like the first. */
+export const copiesOf = (deck: string[], id: string) => deck.filter((other) => baseOf(other) === baseOf(id)).length;
 /** Why this deck can't be played, in words for the player, or null when it can. */
 export function whyNotDeck(deck: string[], owned: Record<string, number>): string | null {
   if (deck.some((id) => isEnergy(CARDS[id]))) { return "Energy cards go in the energy deck"; }
   if (planetsOf(deck).length > 2) { return "A deck holds cards of two planets at most"; }
   for (const id of new Set(deck)) {
     const count = copiesIn(deck, id);
-    if (count > COPIES) { return `A deck holds ${COPIES} copies of a card at most`; }
+    if (copiesOf(deck, id) > COPIES) { return `A deck holds ${COPIES} copies of a card at most`; }
     if (count > (owned[id] ?? 0)) { return `You don't own that many of ${CARDS[id].name}`; }
   }
   if (deck.length < DECK_MIN) { return `A deck needs ${DECK_MIN} cards`; }
@@ -140,7 +142,7 @@ export function whyNotAdd(deck: string[], id: string, owned: Record<string, numb
   const { planet } = CARDS[id];
   if (isEnergy(CARDS[id])) { return "Energy cards go in the energy deck"; }
   if (!owned[id]) { return "You don't have this card yet"; }
-  if (copiesIn(deck, id) >= COPIES) { return `${COPIES} copies at most`; }
+  if (copiesOf(deck, id) >= COPIES) { return `${COPIES} copies at most`; }
   if (copiesIn(deck, id) >= owned[id]) { return "You only have one of it"; }
   if (deck.length >= DECK_MAX) { return `The deck is full: ${DECK_MAX} cards`; }
   if (planet && planets.length === 2 && !planets.includes(planet)) { return `Two planets at most: ${planets.map((p) => PLANETS[p].name).join(" and ")} are in`; }
@@ -250,7 +252,9 @@ const RARITIES: Rarity[] = ["super", "rare", "uncommon", "common"];
 /** A good deck of two planets from the cards someone owns, the rarest first, filled up with café monsters where it's short. */
 export function autoDeck(owned: Record<string, number>, planets: PlanetId[]): string[] {
   const usable = all.filter((card) => !isEnergy(card) && (!card.planet || planets.includes(card.planet))).sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity) || a.cost - b.cost);
-  const have = (card: Card) => Math.min(COPIES, owned[card.id] ?? 0);
+  // an alternate picture takes the place of the first one
+  const alternates = (card: Card) => usable.reduce((sum, other) => sum + (other.altOf === card.id ? owned[other.id] ?? 0 : 0), 0);
+  const have = (card: Card) => Math.min(Math.max(0, COPIES - alternates(card)), owned[card.id] ?? 0);
   const own = usable.filter((card) => !isHouse(card) && have(card) > 0);
   const [monsters, support] = [own.filter((card) => card.type === "monster"), own.filter((card) => card.type !== "monster")];
   const deck = pickDeck([
