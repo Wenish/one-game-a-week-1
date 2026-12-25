@@ -1,0 +1,10 @@
+"""Flare Naginata: a pole as long as a door is high, with a piece of solar flare where the blade was."""
+from kit.anatomy import *
+
+def build(c):
+    c.slant = 0.25; a, b = vec([-0.420, 0.050, 0.060]), vec([0.300, 1.090, 0.0]); d = unit(b - a); n = vec([-d[1], d[0], 0]); L = np.linalg.norm(b - a); P = lambda k, off=0.0, z=0.0: a + d * L * k + n * off + (0, 0, z); GOLD = 0xE0A048
+    c.add("shaft", block([(*P(0.0), 0.030), (*P(0.5), 0.033), (*P(0.93), 0.032)], [(0, 0x5A2430), (0.5, 0x9A3A38), (1, 0xC85A44)], up=(0, 0, 1), sides=7), mat="painted", rough=0.01); c.add("wraps", [turned([(0.040, -0.030), (0.043, 0.0), (0.040, 0.030)], tuple(P(k)), tuple(d), 0x3A2238, sides=7) for k in (0.30, 0.36, 0.42, 0.48, 0.54)], mat="painted", rough=0.03)
+    c.add("collars", [turned([(0.046, -0.026), (0.052, 0.0), (0.046, 0.026)], tuple(P(k)), tuple(d), GOLD, sides=8) for k in (0.22, 0.64, 0.82)], turned([(0.036, 0.0), (0.050, -0.030), (0.010, -0.110)], tuple(P(0.0)), tuple(d), GOLD, sides=8), turned([(0.090, -0.016), (0.104, 0.004), (0.070, 0.022)], tuple(P(0.935)), tuple(d), GOLD, sides=9), mat="metal", rough=0)
+    B = lambda k, o: b + d * k + n * o; c.add("blade", plate([B(-0.03, 0), B(0.17, -0.030), B(0.34, -0.020), B(0.500, 0.085)], 0.086, 0.044, [(0, 0xD8502A), (0.45, 0xFFA848), (1, 0xFFF4C8)], outline=[(0, 0.45), (0.35, 0.85), (0.7, 1), (1, 0.03)], lean=0.4), mat="glow", glow=0.55, rough=0); c.add("edge", ribbon([B(0.0, -0.046), B(0.17, -0.108), B(0.34, -0.108), B(0.50, 0.080)], 0.013, 0.050, 0xFFFBE8, few=7, outline=((0, 1), (0.9, 1), (1, 0.2))), mat="glow", glow=1.0, rough=0)
+    for i, (k, o, h, w) in enumerate(((0.10, 0.050, 0.26, 0.060), (0.24, 0.060, 0.32, 0.070), (0.36, 0.070, 0.24, 0.055))): flame(c, f"flare {i}", tuple(B(k, o) - (0, 0, 0.01)), h, w, lean=(-0.150, -0.04), seed=i + 3, tongues=2, glow=0.5)
+    c.add("tassel", ring(tuple(P(0.82, 0.0, 0.045)), 0.022, 0.010, GOLD, n=6), [plate([P(0.82, 0.0, 0.05), P(0.82, 0, 0.09) + (x * 0.6, -0.130, 0), P(0.82, 0, 0.07) + (x * 1.2, -0.300, 0)], 0.026, 0.020, [(0, 0xC02C34), (1, 0xF07050)], outline="feather") for x in (-0.050, 0.0, 0.050)], mat="painted", rough=0.02)

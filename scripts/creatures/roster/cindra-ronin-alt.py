@@ -1,0 +1,37 @@
+"""Enkai, off duty: the same samurai on a comet of ice, with his helmet off and a cup of lotus tea."""
+from kit.anatomy import *
+
+RED, SUIT, STEEL, SKIN, HAIR, STRAW, BRASS, ICE = 0xB82A30, 0x3E2C42, 0x8A86A0, 0xD89470, 0x2C1E30, 0xC8924C, 0xD89A44, 0x8AC8E4
+
+def build(c):
+    c.slant = 0.4; M = dict(mat="metal", rough=0.03, finish=dict(metal=0.25, gloss=0.4))
+    c.add("comet", stone([(0.180, -0.170), (0.400, -0.090), (0.520, 0.030), (0.500, 0.100)], (0, 0.170, 0), color=[(0, 0x3A5AA0), (0.5, ICE), (1, 0xDCF4FF)], cuts=36, seed=8, wide=(1.0, 0.80), uneven=0.16), rock((-0.400, 0.150, -0.170), (0.26, 0.28, 0.24), [(0, 0x4A78B8), (1, 0xC8ECFF)], seed=4), rock((0.40, 0.130, -0.150), (0.28, 0.24, 0.26), [(0, 0x4A78B8), (1, 0xC8ECFF)], seed=6), mat="crystal", rough=0, finish=dict(clear=0.15, gloss=0.4))
+    # cross-legged
+    for s, z in ((-1, 0.0), (1, 0.045)):
+        k, f = vec([s * 0.300, 0.350, 0.130 + z]), vec([-s * 0.045, 0.315, 0.265 + z])
+        c.add(f"thigh {s}", block([(s * 0.110, 0.360, -0.03, 0.118), (*k, 0.100), (*(f + (s * 0.09, 0.005, 0)), 0.072)], [(0, dark(SUIT)), (0.5, SUIT), (1, 0x5A4058)], sides=7, cap=(0, 0.1)), mat="hide", rough=0.06)
+        c.add(f"greave {s}", plate([k + (s * 0.075, 0.045, -0.03), k + (s * 0.030, 0.092, 0.050), k + (-s * 0.055, 0.040, 0.110)], 0.080, 0.038, [(0, RED), (0.8, 0xD84A44), (1, STEEL)], outline="slab", face=(s * 0.3, 0.8, 0.8)), **M); c.add(f"boot {s}", block([(*(f + (s * 0.07, 0.0, 0.005)), 0.066, 0.056), (*(f + (-s * 0.05, 0.0, 0.020)), 0.078, 0.060), (*(f + (-s * 0.120, 0.0, 0.010)), 0.050, 0.042)], [(0, 0x2A2034), (1, 0x5A4A62)], sides=7), mat="hide", rough=0.04)
+    c.add("body", block([(0, 0.330, -0.05, 0.215, 0.175), (0, 0.440, -0.035, 0.250, 0.200), (0, 0.580, -0.05, 0.270, 0.190), (0, 0.665, -0.06, 0.200, 0.150)], [(0, dark(RED)), (0.4, RED), (1, 0xD84A44)], up=(0, 0, 1), sides=9, cap=(0, 0)), **M); c.add("breast", lames((0, 0.640, 0.105), (0, 0.440, 0.150), 0.170, RED, STEEL, rows=2, face=(0, 0.15, 1)), **M)
+    c.add("belt", block([(0, 0.370, -0.05, 0.236, 0.196), (0, 0.415, -0.05, 0.250, 0.206)], [(0, 0x5A3A2C), (1, 0x8A5A3C)], up=(0, 0, 1), sides=9, cap=(0, 0)), mat="painted", rough=0.02)
+    for s in (-1, 1): c.add(f"sode {s}", lames((s * 0.225, 0.690, -0.040), (s * 0.395, 0.475, -0.010), 0.140, RED, STEEL, rows=4, face=(s, 0.55, 0.15), grow=0.05, thick=0.028), **M)
+    # both hands around the cup
+    u = vec([0, 0.500, 0.265])
+    for s in (-1, 1): c.add(f"arm {s}", block([(s * 0.240, 0.580, -0.04, 0.088), (s * 0.360, 0.430, 0.080, 0.084), (s * 0.150, 0.500, 0.215, 0.066)], SUIT, sides=7), mat="hide"); c.add(f"guard {s}", block([(s * 0.340, 0.435, 0.095, 0.094), (s * 0.180, 0.490, 0.200, 0.078)], [(0, RED), (0.8, 0xD84A44), (1, STEEL)], sides=6, cap=(0, 0)), **M); c.add(f"fist {s}", rock(u + (s * 0.092, 0.030, 0.0), (0.095, 0.120, 0.125), SKIN, seed=4 + s, n=13), mat="hide", rough=0)
+    cup(c, tuple(u), 0.085, 0.115, 0xE8D8C4, sides=9, drink=0xFFB45A, foot=0.8)
+    # the head, and a smile that goes up to the eyes
+    N = dict(follow=((0, 0.70, 0), 0.6, 0.04)); h = vec([0, 0.880, -0.020])
+    c.add("head", stone([(0.115, -0.170), (0.195, -0.07), (0.200, 0.05), (0.140, 0.17)], tuple(h), color=[(0, dark(SKIN)), (0.4, SKIN), (1, 0xE8AA84)], cuts=24, seed=3, wide=(1.0, 0.92), flats=[((0, 0.02, 0.172), (0, 0, 1))]), [plate([h + (s * 0.185, 0.030, 0.0), h + (s * 0.220, -0.030, 0.0)], 0.036, 0.03, SKIN, face=(s * 0.4, 0, 1), outline="leaf") for s in (-1, 1)], mat="hide", rough=0, **N)
+    c.add("hair", stone([(0.161, -0.120), (0.210, -0.02), (0.219, 0.060), (0.128, 0.165)], tuple(h + (0, 0.030, -0.048)), color=[(0, HAIR), (0.7, 0x4A3448), (1, 0x5E4660)], cuts=22, seed=11, wide=(1.02, 0.86)), [plate([h + (s * 0.188, 0.080, 0.055), h + (s * 0.203, -0.060, 0.055)], 0.050, 0.040, HAIR, face=(s, 0, 0.2), outline="slab") for s in (-1, 1)], mat="hide", rough=0, **N)
+    c.add("knot", rock(h + (0, 0.225, -0.040), (0.115, 0.105, 0.115), 0x4A3448, seed=2, n=12), [plate([h + (0, 0.240, -0.04), h + (x, 0.330, -0.065), h + (x * 2, 0.350, -0.135)], 0.038, 0.026, HAIR, face=(0, 0.3, 1)) for x in (-0.050, 0.0, 0.050)], mat="hide", rough=0.03, **N)
+    c.add("beard", [plate([h + (x, -0.035, 0.160 - abs(x) * 0.45), h + (x * 1.05, -0.125, 0.195 - abs(x) * 0.5), h + (x * 0.62, -0.240 + abs(x) * 0.55, 0.170 - abs(x) * 0.3)], 0.066, 0.055, [(0, 0x5A4050), (0.5, HAIR), (1, 0x5A4058)], face=(x * 3, -0.1, 1), outline="leaf") for x in (-0.160, 0.160, -0.085, 0.085, 0.0)], mat="hide", rough=0.04, **N)
+    c.add("smile", block([(*(h + (x, -0.088 + x * x * 5.5, 0.212 - abs(x) * 0.35)), w) for x, w in ((-0.085, 0.010), (-0.045, 0.021), (0, 0.025), (0.045, 0.021), (0.085, 0.010))], [(0, 0xFFF4E4), (1, 0xFFF4E4)], up=(0, 0, 1), sides=5), mat="ceramic", rough=0, **N)
+    c.add("moustache", [plate([h + (s * 0.008, -0.030, 0.205), h + (s * 0.075, -0.040, 0.205), h + (s * 0.145, -0.030, 0.150)], 0.026, 0.028, 0x4A3448, face=(s * 0.3, 0, 1), outline="leaf") for s in (-1, 1)], mat="hide", rough=0, **N); c.add("nose", rock(h + (0, 0.010, 0.195), (0.066, 0.080, 0.066), 0xE8906C, seed=5, n=11), mat="hide", rough=0, **N)
+    c.add("cheeks", [rock(h + (s * 0.118, -0.002, 0.152), (0.062, 0.042, 0.040), 0xE87C64, seed=7, n=10) for s in (-1, 1)], mat="hide", rough=0, **N); shut(c, tuple(h + (0.080, 0.045, 0.180)), 0.046, out=0.2, bend=0.55, wide=0.011, **N)
+    c.add("collar", turned([(0.195, 0.640), (0.235, 0.660), (0.238, 0.700), (0.205, 0.715)], (0, 0, -0.035), color=[(0, dark(STEEL)), (1, 0xB4B0C8)], sides=11), **M)
+    # around him: helmet, teapot, and the sword in the ice, which it slowly melts
+    p = vec([0.360, 0.275, 0.200]); c.add("helmet", block([(*(p + (0, 0.115, 0.020)), 0.125), (*(p + (0, 0.115, -0.070)), 0.112), (*(p + (0, 0.115, -0.120)), 0.060)], [(0, 0xA8C8E0), (1, 0x5A64A0)], sides=10, cap=(0.35, 0.1)), mat="crystal", rough=0, finish=dict(gloss=0.6)); c.add("helmet rim", ring(tuple(p + (0, 0.115, 0.015)), 0.126, 0.014, [(0, 0xB4B0C8), (1, STEEL)], n=12), turned([(0.105, 0.0), (0.120, 0.012), (0.105, 0.030)], tuple(p + (0, -0.005, -0.02)), color=STEEL, sides=10), **M)
+    q = vec([-0.300, 0.262, 0.265]); c.add("teapot", turned([(0.060, 0.0), (0.095, 0.035), (0.090, 0.090), (0.050, 0.118), (0.052, 0.126), (0.016, 0.140), (0.020, 0.160), (0.008, 0.168)], tuple(q), color=[(0, 0x4A2820), (0.5, 0x8A4A30), (1, 0xB86C40)], sides=9), block([(*(q + (-0.080, 0.050, 0.02)), 0.022), (*(q + (-0.120, 0.080, 0.03)), 0.016), (*(q + (-0.150, 0.115, 0.04)), 0.013)], 0x9A5434, sides=6), ring(tuple(q + (0, 0.130, 0)), 0.066, 0.009, 0x6A3828, face=(0, 0, 1), n=7, arc=np.pi), mat="metal", rough=0.03)
+    g, t = vec([-0.440, 0.560, 0.010]), vec([-0.455, 0.255, 0.030]); steel, grip = katana(g, t, 0.036, 0xFF9A3C, 0xFFF0B8, 0x3A2030, BRASS, face=(0.3, 0, 1), bow=0.02, handle=0.85); c.add("blade", steel, mat="glow", glow=0.5, rough=0); c.add("grip", grip, mat="metal", rough=0)
+    # the pack, and the hat on it
+    c.add("pack", box((0, 0.540, -0.285), (0.270, 0.260, 0.130), [(0, 0x4A4260), (1, 0x7A7290)]), **M); q, a = vec([0.180, 0.820, -0.330]), unit(vec([0.38, 0.34, -0.70])); S = [(0, 0x7A4E30), (0.35, STRAW), (1, 0xE8BC74)]
+    c.add("hat", turned([(0.340, -0.020), (0.350, -0.004), (0.220, 0.085), (0.05, 0.075)], tuple(q), tuple(a), S, sides=11), turned([(0.230, 0.070), (0.238, 0.085), (0.095, 0.180), (0.015, 0.190)], tuple(q), tuple(a), S, sides=10), mat="painted", rough=0.05)

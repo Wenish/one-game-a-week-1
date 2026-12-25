@@ -79,9 +79,9 @@ describe("rules", () => {
   });
 
   it("has 5 commons, 3 uncommons and 2 rares per planet from the 2nd century on", () => {
-    for (const century of [2, 3, 4, 6]) {
+    for (const century of [2, 3, 4, 6, 7]) {
       const fresh = Object.values(CARDS).filter((card) => card.century === century && card.type !== "energy" && !(card.planet && card.rarity === "super"));
-      assert.deepStrictEqual(fresh.filter((card) => !card.planet).map(({ rarity }) => rarity), century === 4 ? ["uncommon", "rare", "super"] : century === 6 ? ["uncommon", "uncommon", "rare"] : []);
+      assert.deepStrictEqual(fresh.filter((card) => !card.planet).map(({ rarity }) => rarity), century === 4 ? ["uncommon", "rare", "super"] : century === 6 ? ["uncommon", "uncommon", "rare"] : century === 7 ? ["super", "super"] : []);
       assert.strictEqual(fresh.filter((card) => card.planet).length, 40);
       for (const planet of PLANET_IDS) {
         const count = (rarity: string) => fresh.filter((card) => card.planet === planet && card.rarity === rarity).length;

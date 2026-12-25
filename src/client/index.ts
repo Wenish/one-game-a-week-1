@@ -7,7 +7,7 @@ import { CARDS, KEYWORDS, actionPrice, effectText, PLANETS, PLANET_IDS, TRIGGERS
 import { MOONS } from "../shared/constants.js";
 import {
   DOCK, at, movesLeft, powerOf, totalPower, activeSeat, actionOf, usesOf, whyNot, whyNotCard, whyNotUse, costOf,
-  type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown,
+  type Action, type GameEvent, type HandCard, type Match, type Monster, type Showdown, hidden,
 } from "../shared/rules.js";
 import { STAMPS, isCard, type BoosterKind, type OwnProfile, type Reward, type Step } from "../shared/collection.js";
 import { readLook, readWare } from "../shared/grading.js";
@@ -48,6 +48,8 @@ const TOKEN = "moonhold-seat";
 const CARD_SCALE = 0.42;
 /** A cost that's lower than printed. */
 const CHEAPER = 0xa8f0a0;
+/** The sign of monsters in Stealth. */
+const STEALTH = 0x8f9cff;
 /** The largest a card gets under a held finger. */
 const TOUCH_SCALE = 1.6;
 /** What a finger hides around its tip, in screen pixels. */
@@ -188,7 +190,7 @@ async function main() {
   const pendingMoves = new Map<number, { to: number; from: number; until: number }>();
   const floaters: Floater[] = [];
   /** `jolt` is 1 just after taking damage: the number jumps. */
-  const powers = new Map<number, { root: Container; text: Text; note: Text; bolt: Graphics; armor: Container; jolt: number }>();
+  const powers = new Map<number, { root: Container; text: Text; note: Text; bolt: Graphics; armor: Container; sign: Graphics; jolt: number }>();
   /** Monsters a swarm is on its way to: their numbers don't change before it lands. */
   const struck = new Set<number>();
   const moonLabels = Array.from({ length: MOONS }, () => {
@@ -541,7 +543,7 @@ async function main() {
       const { coins, firstWin, stamps, booster } = reward;
       hud.setReward(`+${coins + firstWin} coins${firstWin ? `, ${firstWin} of them for today's first win` : ""}\n${booster ? "Stamp card full: a free booster!" : `Stamp ${stamps} of ${STAMPS} for a free booster`}`);
     });
-    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { showDenial(showSwarm(events)).forEach(showEvent); showCauses(events); showClashResult(events); } });
+    joined.onMessage("events", (events: GameEvent[]) => { if (current()) { showSevering(showDenial(showSwarm(events))).forEach(showEvent); showCauses(events); showClashResult(events); } });
     joined.onMessage("refused", (reason: string) => {
       audio.play("error");
       pendingCards.clear();
@@ -980,21 +982,41 @@ async function main() {
     return events.filter((e) => e.type !== "damage" && e.type !== "block");
   }
 
-  /** As Deny destroys a monster, that waits until its bolt lands. Returns the events to show at once. */
+  /** As Deny or Thunder Bolt destroys a monster, that waits until it's struck. Returns the events to show at once. */
   function showDenial(events: GameEvent[]): GameEvent[] {
-    const deny = events.find((e) => ((e.type === "play" && !match?.showdown) || (e.type === "resolve" && !e.fizzled)) && e.card === "mosshara-deny");
+    const deny = events.find((e) => ((e.type === "play" && !match?.showdown) || (e.type === "resolve" && !e.fizzled)) && (e.card === "mosshara-deny" || e.card === "cafe-thunder"));
     if (!match || (deny?.type !== "play" && deny?.type !== "resolve")) { return events; }
     const m = match.monsters.find((m) => m.id === deny.monster);
     if (!m) { return events; }
     const blows = events.filter((e) => e.type === "damage").filter((e) => e.monster === m.id);
-    audio.play("deny");
     struck.add(m.id);
-    scene.deny(m.id, deny.seat, () => {
+    const land = () => {
       struck.delete(m.id);
       dirty = true;
       if (match) { for (const blow of blows) { strike(m, blow.amount, true); } }
-    });
+    };
+    const thunder = deny.card === "cafe-thunder";
+    audio.play(thunder ? "thunder" : "deny");
+    if (thunder) { scene.thunder(m.id, land); } else { scene.deny(m.id, deny.seat, land); }
     return events.filter((e) => e.type !== "damage" || e.monster !== m.id);
+  }
+
+  /** As Horizon's Edge destroys monsters, that waits until its cut goes through. Returns the events to show at once. */
+  function showSevering(events: GameEvent[]): GameEvent[] {
+    const cut = events.findIndex((e) => e.type === "trigger" && e.card === "cafe-sword");
+    if (cut === -1 || !match) { return events; }
+    // the server says who it hit just before
+    const blows = events.slice(events.slice(0, cut).findLastIndex((e) => e.type !== "damage") + 1, cut).filter((e) => e.type === "damage");
+    const { monsters } = match, hit = blows.flatMap(({ monster, amount }) => { const m = monsters.find((m) => m.id === monster); return m ? [{ m, amount }] : []; });
+    if (!hit.length) { return events; }
+    audio.play("sever");
+    for (const { m } of hit) { struck.add(m.id); }
+    scene.sever(hit.map(({ m }) => m.id), () => {
+      for (const { m } of hit) { struck.delete(m.id); }
+      dirty = true;
+      if (match) { for (const { m, amount } of hit) { strike(m, amount, true); } }
+    });
+    return events.filter((e) => e.type !== "damage" || !blows.includes(e));
   }
 
   /** Says who won the clash, and lets the winners cheer. The match still shows both sides as they went in. */
@@ -1140,9 +1162,12 @@ async function main() {
         const plates = label("", 17, { fontWeight: "900", fill: COLORS.ink });
         plates.anchor.set(0.5);
         armor.addChild(new Graphics().poly([-14, -13, 0, -17, 14, -13, 13, 4, 0, 17, -13, 4]).fill(COLORS.shield).stroke({ width: 3, color: COLORS.space }), plates);
-        root.addChild(text, note, bolt, armor);
+        // the hood of someone in Stealth
+        const sign = new Graphics({ y: -4 }).circle(0, 0, 14).fill(COLORS.space).circle(0, 0, 12).fill(STEALTH).poly([9, 3, 17, 0, 15, 8]).fill(STEALTH)
+          .roundRect(-9, -5, 18, 8, 4).fill(COLORS.text).circle(-4, -1, 2.2).circle(4, -1, 2.2).fill(COLORS.space);
+        root.addChild(text, note, bolt, armor, sign);
         labels.addChild(root);
-        entry = { root, text, note, bolt, armor, jolt: 0 };
+        entry = { root, text, note, bolt, armor, sign, jolt: 0 };
         powers.set(m.id, entry);
       }
       if (struck.has(m.id)) { continue; }
@@ -1159,6 +1184,8 @@ async function main() {
       entry.note.text = m.dazed ? "dazed" : m.pinned ? "pinned" : m.tired ? "zzz" : "";
       entry.armor.visible = m.armor > 0;
       if (entry.armor.visible) { (entry.armor.children[1] as Text).text = String(m.armor); }
+      entry.sign.visible = hidden(m, 1 - m.owner);
+      entry.sign.x = entry.armor.visible ? -62 : -34;
     }
     match.moons.forEach((moon, i) => {
       const { root, back, text } = moonLabels[i];
@@ -1187,7 +1214,10 @@ async function main() {
     if (m.fate) { notes.push(m.fate === 1 ? "Safety Net: goes to its dock instead of being destroyed" : "Return Ticket: goes back to its owner's hand if it's destroyed"); }
     if (m.shielded) { notes.push("Shield: blocks the next damage"); }
     if (m.zone !== DOCK && match.moons[m.zone].shadow & (1 << m.owner)) { notes.push("Long Shadow +2"); }
+    const veiled = hidden(m, 1 - m.owner);
+    if (veiled) { notes.push(m.owner === seat ? "In Stealth: the enemy can't target it until it's on a moon. You can" : "In Stealth: you can't target it until it's on a moon"); }
     for (const [ability, value] of m.gear ? abilitiesOf(CARDS[m.gear]) : []) {
+      if (ability === "stealth" && veiled) { continue; }
       const { name, meaning } = keywordTerm(ability, value);
       notes.push(`${name}: ${meaning}`);
     }

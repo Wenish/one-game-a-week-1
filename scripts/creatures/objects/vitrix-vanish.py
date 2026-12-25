@@ -1,0 +1,12 @@
+"""Vanishing Act: a smoke bomb, and a hat with nobody under it. The sandals are still warm."""
+from kit.anatomy import *
+
+def build(c):
+    c.slant = 0.4; S = [(0, 0x4A5AA8), (0.5, 0x8AA8E8), (1, 0xE8F4FF)]
+    c.add("smoke", [stone([(r * 0.55, -r * 0.72), (r * 0.98, -r * 0.20), (r, r * 0.12), (r * 0.60, r * 0.74)], p, color=S, cuts=20, seed=i + 2, uneven=0.14) for i, (p, r) in enumerate((((0.02, 0.270, 0.06), 0.300), ((-0.270, 0.330, -0.02), 0.235), ((0.290, 0.350, -0.02), 0.245), ((-0.110, 0.560, -0.05), 0.225), ((0.150, 0.580, -0.03), 0.210), ((0.010, 0.755, -0.05), 0.125), ((-0.440, 0.180, 0.08), 0.155), ((0.460, 0.190, 0.08), 0.165), ((-0.330, 0.560, -0.10), 0.105), ((0.390, 0.600, -0.10), 0.115)))], mat="hide", rough=0)
+    # the hat hangs in the air for one more moment, with the scarf under it
+    q = (0.0, 1.030, 0.020); a = unit(vec([-0.22, 0.95, 0.12])); W = [(0, 0x1E3A7A), (0.4, 0x3A70D0), (1, 0x8AC8F8)]
+    c.add("hat", turned([(0.400, -0.045), (0.420, -0.020), (0.280, 0.080), (0.130, 0.175), (0.015, 0.215)], q, tuple(a), W, sides=12), turned([(0.285, 0.060), (0.300, 0.070), (0.292, 0.092)], q, tuple(a), 0x5CE8F4, sides=12), mat="painted", rough=0.05); c.add("inside", turned([(0.02, -0.020), (0.385, -0.046), (0.02, -0.060)], q, tuple(a), 0x101838, sides=12), mat="ceramic", rough=0, finish=dict(gloss=0))
+    c.add("scarf", ring((0.030, 0.850, 0.03), 0.150, 0.046, [(0, 0x1E8AB0), (0.5, 0x5CE8F4), (1, 0x1E8AB0)], face=(0.1, 1, 0.25), n=10), [ribbon([(0.150, 0.850, 0.02), (0.320, 0.900 + y, 0.02), (0.450, 0.830 + y, 0.03), (0.610, 0.880 + y * 2.0, 0.0)], 0.056, 0.020, [(0, 0x2A9AC0), (1, 0xC8FFFF)], face=(0, 1, 0.7), few=6) for y in (0.0, -0.075)], mat="painted", rough=0.04)
+    c.add("sandals", [box((s * 0.105, 0.052, 0.360 + 0.03 * s), (0.110, 0.030, 0.215), 0xD8A870, turn=(0, s * 0.15, 0)) for s in (-1, 1)], [block([(s * 0.105 + d * 0.044, 0.070, 0.350 + 0.03 * s, 0.012), (s * 0.105, 0.105, 0.405 + 0.03 * s, 0.012), (s * 0.105, 0.070, 0.440 + 0.03 * s, 0.010)], 0x3A70D0, sides=5) for s in (-1, 1) for d in (-1, 1)], mat="painted", rough=0.02)
+    c.add("bomb", stone([(0.040, -0.075), (0.082, 0.0), (0.045, 0.075)], (-0.340, 0.110, 0.330), color=[(0, 0x1A2250), (1, 0x5A6CC0)], cuts=16, seed=2), mat="metal", rough=0); c.add("fuse", block([(-0.320, 0.175, 0.335, 0.012), (-0.290, 0.215, 0.345, 0.010)], 0xE8D8B0, sides=5), mat="painted", rough=0); c.add("spark", crystal((-0.300, 0.205, 0.345), (-0.265, 0.275, 0.355), 0.026, 0xE8FFFF, sides=5), mat="glow", glow=0.9, rough=0)

@@ -1,6 +1,6 @@
 export type PlanetId = "cindra" | "vitrix" | "mosshara" | "nocthra";
 /** Keywords a monster has, by itself or from its Gear. */
-export type Ability = "ambush" | "drift" | "grow" | "shell" | "formation" | "shield" | "warp";
+export type Ability = "ambush" | "drift" | "grow" | "shell" | "formation" | "shield" | "warp" | "stealth";
 /** With the ones that are done to monsters. */
 export type Keyword = Ability | "boost" | "surge" | "weaken" | "pin" | "ready" | "armor" | "daze" | "encore" | "action" | "exhaust" | "sacrifice";
 /** Energy cards make up a deck of their own, see "collection.ts". They're never in a hand. */
@@ -16,7 +16,7 @@ export interface Planet {
 }
 
 /** When a card came to the café: the game's editions. A new set of cards gets the next one. */
-export const CENTURIES = [{ id: 1, name: "1st century" }, { id: 2, name: "2nd century" }, { id: 3, name: "3rd century" }, { id: 4, name: "4th century" }, { id: 5, name: "5th century" }, { id: 6, name: "6th century" }] as const;
+export const CENTURIES = [{ id: 1, name: "1st century" }, { id: 2, name: "2nd century" }, { id: 3, name: "3rd century" }, { id: 4, name: "4th century" }, { id: 5, name: "5th century" }, { id: 6, name: "6th century" }, { id: 7, name: "7th century" }] as const;
 export type Century = (typeof CENTURIES)[number]["id"];
 
 /** Energy, and Power by color: what a card costs to play, or an Action to use. */
@@ -65,6 +65,8 @@ export interface Card extends Cost {
   friendly?: boolean;
   /** Only on monsters and Gear. */
   action?: CardAction;
+  /** The card this one is another picture of. Everything else about them is the same: see `baseOf`. */
+  altOf?: string;
   /** A joke that changes nothing, shown beside the enlarged card. */
   flavor?: string;
 }
@@ -112,6 +114,7 @@ export const KEYWORDS: Record<Keyword, { name: string; numbered?: true; meaning:
   formation: { name: "Formation", numbered: true, meaning: "Has +X Power while another of your monsters is on the same moon." },
   shield: { name: "Shield", meaning: "Blocks the next damage it takes, all of it, and is then used up. Doesn't stop Destroy or Weaken." },
   warp: { name: "Warp", meaning: "Can move from one moon straight to the other, without going back to the dock first." },
+  stealth: { name: "Stealth", meaning: "The enemy can't target it in its dock, only on a moon. You always can." },
   boost: { name: "Boost", numbered: true, meaning: "+X Power for as long as the monster lives. Boosts add up." },
   surge: { name: "Surge", numbered: true, meaning: "+X Power until the end of this turn. Surges add up." },
   weaken: { name: "Weaken", numbered: true, meaning: "-X Power for as long as the monster lives. It adds up, and a monster with no Power left is destroyed." },
@@ -515,6 +518,78 @@ sixth(undefined, "cookie", "trick", "uncommon", 1, 0, "Fortune Cookie", { effect
 sixth(undefined, "door", "trick", "rare", 3, 0, "Revolving Door", { aim: "ally", showdown: true, effect: "Move 1 of your monsters from your dock into this showdown, or out of it to your dock." });
 
 /**
+ * The 7th century: space ninjas and samurai. Ten more for each planet, the café's sword, and a second picture for each
+ * planet's flagship. Some hide in their dock with Stealth.
+ */
+function seventh(planet: PlanetId | undefined, id: string, type: CardType, rarity: Rarity, cost: number, recycle: number, name: string, rest: Partial<Card>) {
+  list.push({
+    id: `${planet ?? "cafe"}-${id}`, name, century: 7, planet, type, cost, ...(recycle ? { recycle: { [planet]: recycle } } : {}), power: 0, rarity,
+    aim: type === "gear" ? "ally" : "table", effect: "", ...(type === "trick" ? { trigger: "played" as const } : {}), ...rest,
+  });
+}
+/** The same card once more as a super rare with a picture of its own. In a deck, both count as one card. */
+function alternate(id: string) {
+  list.push({ ...list.find((card) => card.id === id), id: `${id}-alt`, rarity: "super", altOf: id });
+}
+
+// Red draws first: all of it is about the moment of the attack
+seventh("cindra", "hamster", "monster", "common", 2, 1, "Dojo Hamster", { power: 3, trigger: "attacking", effect: "Give this monster {surge:2}." });
+seventh("cindra", "akita", "monster", "common", 4, 1, "Akita Ashigaru", { power: 3, abilities: { ambush: 1 }, trigger: "killing", effect: "Draw 1 card." });
+seventh("cindra", "macaque", "monster", "common", 3, 1, "Meteor Macaque", { power: 3, trigger: "mourning", effect: "Deal 1 damage to the strongest enemy." });
+seventh("cindra", "shuriken", "trick", "common", 2, 1, "Shuriken Storm", { aim: "enemyOnMoon", showdown: true, effect: "Deal 1 damage to 1 enemy on a moon for each of your monsters there." });
+seventh("cindra", "kiai", "trick", "common", 3, 2, "Kiai!", { aim: "ally", showdown: true, effect: "Give 1 of your monsters {surge:2}. Draw 1 card." });
+seventh("cindra", "ninja", "monster", "uncommon", 4, 1, "Soot Ninja", { power: 4, abilities: { stealth: 1 }, trigger: "attacking", effect: "Deal 2 damage to the strongest enemy there." });
+seventh("cindra", "oni", "monster", "uncommon", 5, 1, "Taiko Oni", { power: 5, trigger: "attacking", effect: "Give your other monsters there {surge:2}." });
+seventh("cindra", "naginata", "gear", "uncommon", 2, 2, "Flare Naginata", { power: 1, trigger: "killing", effect: "{ready} this monster." });
+seventh("cindra", "duel", "trick", "rare", 4, 2, "Duel at Dawn", { aim: "enemy", effect: "Your strongest monster and 1 enemy deal damage equal to their Power to each other." });
+seventh("cindra", "ronin", "monster", "rare", 10, 3, "Enkai, the Comet Ronin", { power: 9, abilities: { ambush: 1 }, trigger: "attacking", effect: "Deal 4 damage to the strongest enemy there.", action: { cost: 2, recycle: { cindra: 1 }, aim: "table", showdown: true, effect: "Give this monster {surge:3}." } });
+alternate("cindra-ronin");
+
+// Blue has seen it coming: a step to the side, and the blow lands on nothing
+seventh("vitrix", "rabbit", "monster", "common", 3, 1, "Moon Rabbit Engineer", { power: 3, trigger: "played", effect: "Draw 1 card." });
+seventh("vitrix", "koi", "monster", "common", 3, 1, "Spirit Koi", { power: 3, trigger: "moving", effect: "Give this monster {armor:1}." });
+seventh("vitrix", "kappa", "monster", "common", 3, 1, "Kappa Tactician", { power: 3, trigger: "reacting", effect: "{daze} the strongest enemy in that showdown." });
+seventh("vitrix", "vanish", "trick", "common", 1, 1, "Vanishing Act", { aim: "ally", showdown: true, effect: "Send 1 of your monsters from its moon to your dock. Draw 1 card." });
+seventh("vitrix", "parry", "trick", "common", 1, 1, "Perfect Parry", { aim: "ally", showdown: true, effect: "Give 1 of your monsters {armor:2}. {encore}: Draw 1 card too." });
+seventh("vitrix", "ninja", "monster", "uncommon", 4, 1, "Ripple Ninja", { power: 4, abilities: { stealth: 1 }, trigger: "capturing", effect: "Draw 2 cards." });
+seventh("vitrix", "scarf", "gear", "uncommon", 2, 1, "Shinobi Scarf", { power: 2, abilities: { stealth: 1 }, trigger: "worn", effect: "Gives +2 Power and {stealth}." });
+seventh("vitrix", "torii", "trick", "uncommon", 5, 1, "Torii Gate", { aim: "moon", friendly: true, effect: "Move your monsters from 1 moon to the other one, as many as fit." });
+seventh("vitrix", "cranes", "trick", "rare", 3, 2, "Thousand Cranes", { effect: "Give your monsters on moons {shield}. Draw 1 card for each, up to 3." });
+seventh("vitrix", "kunoichi", "monster", "rare", 9, 3, "Tsurumi, Crane Kunoichi", { power: 8, abilities: { stealth: 1, drift: 1 }, trigger: "attacking", effect: "{daze} all enemies there." });
+alternate("vitrix-kunoichi");
+
+// Green keeps the garden of the temple: Armor and Boosts for who stands together
+seventh("mosshara", "panda", "monster", "common", 4, 1, "Sumo Panda", { power: 4, trigger: "played", effect: "Give this monster {armor:1}." });
+seventh("mosshara", "tanuki", "monster", "common", 4, 1, "Cosmic Tanuki", { power: 2, trigger: "played", effect: "Put 1 Thornling in your dock." });
+seventh("mosshara", "kodama", "monster", "common", 2, 1, "Star Kodama", { power: 2, trigger: "turnEnd", effect: "Give your strongest other monster {armor:1}." });
+seventh("mosshara", "tea", "trick", "common", 2, 1, "Tea Ceremony", { showdown: true, effect: "Heal all your monsters and give them {armor:1}." });
+seventh("mosshara", "bamboo", "trick", "common", 2, 1, "Bamboo Guard", { aim: "ally", showdown: true, effect: "Give 1 of your monsters {boost:1} and {armor:2}." });
+seventh("mosshara", "kitsune", "monster", "uncommon", 5, 1, "Astral Kitsune", { power: 3, abilities: { stealth: 1, grow: 4 } });
+seventh("mosshara", "bonsai", "gear", "uncommon", 3, 1, "Bonsai Armor", { power: 1, trigger: "turnStart", effect: "Give this monster {boost:1}." });
+seventh("mosshara", "petals", "trick", "uncommon", 3, 1, "Petal Formation", { aim: "moon", friendly: true, effect: "Give your monsters on 1 moon {boost:1}. If there are 3 or more: {boost:2} instead." });
+seventh("mosshara", "doubles", "trick", "rare", 4, 2, "Seedling Doubles", { aim: "ally", effect: "Put 2 new copies of 1 of your monsters that costs 3 energy or less in your dock." });
+seventh("mosshara", "ryu", "monster", "rare", 11, 3, "Midori, the Dreaming Kirin", { power: 7, abilities: { grow: 4 }, trigger: "turnEnd", effect: "Give all your other monsters {boost:1} and {armor:1}." });
+alternate("mosshara-ryu");
+
+// Violet honors its dead, and makes sure the enemy has some too
+seventh("nocthra", "kitten", "monster", "common", 2, 1, "Ninja Kitten", { power: 3, abilities: { stealth: 1 }, trigger: "attacking", effect: "Give the weakest enemy there {weaken:1}." });
+seventh("nocthra", "yokai", "monster", "common", 3, 1, "Lantern Yokai", { power: 3, trigger: "destroyed", effect: "Flip 1 extra energy card." });
+seventh("nocthra", "tengu", "monster", "common", 4, 1, "Tengu Crow", { power: 4, trigger: "killing", effect: "Return the last monster you lost to your hand." });
+seventh("nocthra", "needle", "trick", "common", 1, 1, "Poison Needle", { aim: "enemy", showdown: true, effect: "Give 1 enemy {weaken:1} and {pin} it." });
+seventh("nocthra", "honor", "trick", "common", 2, 1, "Honor the Fallen", { aim: "ally", effect: "Give 1 of your monsters Boosts equal to the Power of the last monster you lost, up to 4." });
+seventh("nocthra", "shinobi", "monster", "uncommon", 5, 1, "Dusk Shinobi", { power: 4, abilities: { stealth: 1 }, trigger: "capturing", effect: "Give the strongest enemy {weaken:3}." });
+seventh("nocthra", "kabuto", "gear", "uncommon", 1, 1, "Cursed Kabuto", { power: 4, trigger: "turnEnd", effect: "Give this monster {weaken:1}." });
+seventh("nocthra", "parade", "trick", "uncommon", 5, 1, "Night Parade", { effect: "Put 2 Shadelings in your dock. {encore}: 3 instead." });
+seventh("nocthra", "bow", "trick", "rare", 2, 2, "Final Bow", { aim: "ally", showdown: true, effect: "Destroy 1 of your monsters, then the strongest enemy with as much Power or less." });
+seventh("nocthra", "shogun", "monster", "rare", 10, 3, "Gasha, the Hollow Shogun", { power: 9, trigger: "played", effect: "Give all enemies {weaken:2}.", action: { cost: 2, recycle: { nocthra: 1 }, aim: "table", showdown: true, effect: "Give the strongest enemy there {weaken:2}." } });
+alternate("nocthra-shogun");
+
+// The café's: one sword, for anyone who can lift it
+seventh(undefined, "sword", "gear", "super", 9, 0, "Horizon's Edge", { power: 4, trigger: "attacking", effect: "Destroy all enemies there." });
+// and the loudest way to say no
+seventh(undefined, "thunder", "trick", "super", 5, 0, "Thunder Bolt", { aim: "enemy", showdown: true, effect: "Destroy 1 enemy." });
+
+/**
  * Energy cards, four per planet: a common, an uncommon, a rare and a super rare. As in Riftbound they all do the same,
  * and being rarer only makes them prettier. The café lends everyone as many of the commons as they need.
  */
@@ -530,6 +605,9 @@ for (const [planet, names] of [
 }
 
 export const CARDS: Record<string, Card> = Object.fromEntries(list.map((card) => [card.id, card]));
+
+/** The card whose rules this one follows: itself, or for an alternate picture the one it's of. */
+export const baseOf = (id: string) => CARDS[id].altOf ?? id;
 
 /** Less energy than this, and no Trick can be played in a showdown. */
 export const CHEAPEST_RESPONSE = Math.min(...list.filter((card) => card.showdown).map((card) => card.cost));

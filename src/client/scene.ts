@@ -5,16 +5,18 @@ import { BloomEffect } from "@pixi/3d/extras";
 import { Application, Assets, Point, type Texture } from "pixi.js";
 import { CARDS, PLANETS, colorOf, totalCost, type Card, type Rarity } from "../shared/cards.js";
 import { MOONS, PLANET_PILE } from "../shared/constants.js";
-import { DOCK, at, flippedOf, glowing, other, planetAt, type Match, type Monster } from "../shared/rules.js";
+import { DOCK, at, flippedOf, glowing, hidden, other, planetAt, type Match, type Monster } from "../shared/rules.js";
 import { createAmbience } from "./ambience.js";
-import { bubble, dissolving, halo, mote, planetSkin, starsBit } from "./artDirection.js";
+import { bubble, dissolving, halo, mote, planetSkin, starsBit, veiled } from "./artDirection.js";
 import { createDenial } from "./denial.js";
 import { MATCH, light } from "./lights.js";
 import { createLobby } from "./lobby.js";
 import { build, bareTree, buildModel, loadModels, paint, skullet, type Part } from "./models.js";
+import { createSevering } from "./severing.js";
 import { createShips } from "./ships.js";
 import { audio } from "./sound.js";
 import { createSwarm } from "./swarm.js";
+import { createThunder } from "./thunder.js";
 import { COLORS, sideColor } from "./theme.js";
 
 const TABLE = { width: 4, depth: 2.6 };
@@ -48,6 +50,8 @@ interface Piece {
   /** Seconds left of glowing white, and the materials to go back to. */
   flash: number;
   skin: Mesh3D["material"][] | null;
+  /** What it's made of outside of Stealth, while it's in Stealth. */
+  bare: Mesh3D["material"][] | null;
   /** Seconds left of hopping for joy. */
   cheer: number;
   /** Seconds until it bursts, once destroyed. */
@@ -276,6 +280,8 @@ export async function createScene() {
   const quake = (force: number) => { shake = Math.max(shake, force); rattle = Math.max(rattle, force); punch = Math.max(punch, force * 0.7); };
   const swarm = createSwarm(world, burst, ripple, quake);
   const denial = createDenial(world, burst, ripple, quake);
+  const severing = createSevering(world, burst, ripple, quake);
+  const thunder = createThunder(world, burst, ripple, quake, MOTION < 1);
   /** Also those that are gone from the match, but haven't burst yet. */
   const standing = (id: number) => pieces.get(id) ?? dying.find(({ monster }) => monster.id === id);
   const chestOf = (id: number) => {
@@ -308,6 +314,20 @@ export async function createScene() {
     } else {
       meshes.forEach((mesh, i) => { mesh.material = piece.skin[i]; });
       piece.skin = null;
+    }
+  }
+
+  /** In Stealth it's half gone in the shadows. It steps out of them in a puff of dust. */
+  function setVeil(piece: Piece, on: boolean) {
+    const meshes = piece.model.children as Mesh3D[];
+    if (on === (piece.bare !== null) || piece.skin || piece.ash || !meshes.length) { return; }
+    if (on) {
+      piece.bare = meshes.map((mesh) => mesh.material);
+      for (const mesh of meshes) { mesh.material = veiled(mesh.material as Material3D, piece.monster.owner === mySeat); }
+    } else {
+      meshes.forEach((mesh, i) => { mesh.material = piece.bare[i]; });
+      piece.bare = null;
+      burst(new Vector3().copyFrom(piece.node.position).add({ x: 0, y: piece.height * 0.5, z: 0 }), 0x8fa0ff, 9, 0.8);
     }
   }
 
@@ -344,6 +364,7 @@ export async function createScene() {
     const doom = piece.dying > 0 && !piece.dissolve ? Math.max(0, 1 - piece.dying / DEATH_SECONDS) : 0;
     // about to burst, it flickers instead of flashing once
     setFlash(piece, piece.flash > 0 || (doom > 0.55 && Math.floor(piece.dying * 24) % 2 === 0));
+    setVeil(piece, hidden(m, other(m.owner)) && !piece.dying);
     const tremble = Math.max(piece.shiver ** 2, doom * 0.7) * MOTION;
     const pop = (piece.born < 1 ? 1 + Math.sin(piece.born * Math.PI) * 0.35 : 1) * (1 + doom * 0.25);
     const breathe = 1 + Math.sin(time * 2.2 + piece.phase) * (m.tired ? 0.015 : 0.035);
@@ -400,6 +421,8 @@ export async function createScene() {
       for (const { node, ash } of [...pieces.values(), ...dying]) { node.destroy({ children: true }); ash?.destroy(); }
       swarm.stop();
       denial.stop();
+      severing.stop();
+      thunder.stop();
       pieces.clear();
       dying.length = 0;
     },
@@ -413,7 +436,7 @@ export async function createScene() {
         pieces.delete(id);
         const denied = denial.due(id);
         piece.dissolve = denied > 0;
-        piece.dying = denied > 0 ? denied + DISSOLVE_SECONDS : DEATH_SECONDS + swarm.due(id);
+        piece.dying = denied > 0 ? denied + DISSOLVE_SECONDS : DEATH_SECONDS + swarm.due(id) + severing.due(id) + thunder.due(id);
         piece.base.visible = piece.disc.visible = false;
         dying.push(piece);
       }
@@ -429,7 +452,7 @@ export async function createScene() {
           node.addChild(model, base, disc);
           piece = {
             node, model, base, disc, gear: null, bubble: null, swarm: null, monster: m, target: new Vector3(), height, born: 0, lunge: -1, phase: Math.random() * 6,
-            push: 0, pushSpeed: 0, shiver: 0, flash: 0, skin: null, cheer: 0, dying: 0, dissolve: false, ash: null,
+            push: 0, pushSpeed: 0, shiver: 0, flash: 0, skin: null, bare: null, cheer: 0, dying: 0, dissolve: false, ash: null,
           };
           node.position.set(0, 0.5, near(m.owner) * 1.4);
           if (m.card === "cindra-skull") {
@@ -581,6 +604,17 @@ export async function createScene() {
     /** Deny: a barrier goes up and shatters, and `land` is called as its bolt hits this monster, which then dissolves. */
     deny(id: number, seat: number, land: () => void) { denial.start(id, near(seat), () => chestOf(id), land); },
 
+    /** Thunder Bolt: the table goes dark, light runs together on this monster, and `land` is called as the lightning hits it. */
+    thunder(id: number, land: () => void) { thunder.start(id, () => chestOf(id), land); },
+
+    /** Horizon's Edge: a black hole opens behind these monsters, and `land` is called as a cut of light goes through them all. */
+    sever(ids: number[], land: () => void) {
+      severing.start(ids, () => {
+        const all = ids.map(chestOf).filter((at) => at !== null);
+        return all.length ? all.reduce((sum, at) => sum.addScaledVector(at, 1 / all.length), new Vector3()) : null;
+      }, land);
+    },
+
     /** Swings the camera low around the winning monster, then bursts the moon in its color. */
     startFinisher(match: Match) {
       const team = match.monsters.filter((m) => m.owner === match.winner && m.zone !== DOCK);
@@ -633,6 +667,8 @@ export async function createScene() {
       stop = Math.max(0, stop - dt);
       swarm.update(slow);
       denial.update(slow);
+      severing.update(slow);
+      thunder.update(dt); // it keeps moving while what it hits stands still
       for (const [id, piece] of pieces) {
         if (id !== held) {
           piece.node.position.addScaledVector(piece.target.subtract(piece.node.position, scratch), ease(9));

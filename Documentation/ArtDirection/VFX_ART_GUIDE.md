@@ -26,6 +26,7 @@ Effects tell you what happened, to whom and how hard. Everything else is decorat
 | something you can use | amber |
 | Deny | emerald `#2DFF94`: a barrier, then the monster burns away from the top down (`dissolving()`) |
 | Deathskull | blood red `#FF3414`, the only effect that turns the whole table |
+| Thunder Bolt | the table goes dark, then white lightning in edges of gold `#FFC24A` and red: the only effect with drawn frames and speed lines |
 
 ## Timing
 

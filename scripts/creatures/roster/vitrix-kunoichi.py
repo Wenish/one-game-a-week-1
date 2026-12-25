@@ -1,0 +1,38 @@
+"""Tsurumi, Crane Kunoichi: a ninja machine in the shape of a crane. Two blades of plasma, and wings of the same light."""
+from kit.anatomy import *
+
+WHITE, GREY, BLUE, NAVY, CYAN, RED = 0xD4D8EC, 0x8A90B4, 0x2E58C8, 0x222A66, 0x5CE4F4, 0xD8303C
+
+def build(c):
+    c.slant = 0.4; M = dict(mat="ceramic", rough=0.03, finish=dict(gloss=0.5))
+    # long legs, one far ahead, on claws
+    for s, z in ((-1, 0.150), (1, -0.110)):
+        hip, k, a, f = vec([s * 0.090, 0.520, 0.0]), vec([s * 0.155, 0.330, 0.090 + z * 0.8]), vec([s * 0.165, 0.150, -0.050 + z]), vec([s * 0.175, 0.040, 0.020 + z])
+        c.add(f"thigh {s}", block([(*hip, 0.076), (*(hip * 0.4 + k * 0.6), 0.074), (*k, 0.048)], [(0, GREY), (0.5, WHITE), (1, 0xF0F2FF)], up=(0, 0, 1), sides=6, cap=(0.2, 0)), **M); c.add(f"shin {s}", block([(*k, 0.042), (*(k * 0.6 + a * 0.4), 0.052), (*a, 0.028)], [(0, GREY), (0.5, WHITE), (1, GREY)], up=(0, 0, 1), sides=6), block([(*a, 0.028), (*f, 0.034)], NAVY, up=(0, 0, 1), sides=6), **M)
+        c.add(f"knee {s}", plate([k + (0, 0.075, 0.035), k + (s * 0.01, 0.010, 0.080), k + (s * 0.01, -0.085, 0.030)], 0.058, 0.036, [(0, BLUE), (1, 0x7AA0F0)], outline=[(0, 0.5), (0.4, 1), (1, 0.12)], face=(s * 0.2, 0, 1)), **M)
+        c.add(f"claws {s}", [block([(*f, 0.030, 0.026), (*(f + (np.sin(t) * l * 0.6, -0.008, np.cos(t) * l * 0.6)), 0.022, 0.022), (*(f + (np.sin(t) * l, -0.034, np.cos(t) * l)), 0.006, 0.006)], [(0, NAVY), (0.5, GREY), (1, WHITE)], sides=5) for t, l in ((-0.5, 0.165), (0.0, 0.185), (0.5, 0.165), (np.pi, 0.110))], **M)
+    # a narrow waist, a chest of blue plates
+    c.add("waist", block([(0, 0.500, 0.0, 0.098, 0.080), (0, 0.600, 0.0, 0.078, 0.066), (0, 0.690, 0.0, 0.100, 0.082)], NAVY, up=(0, 0, 1), sides=7, cap=(0.2, 0)), [plate([(0, 0.665 - 0.055 * i, 0.088 - 0.006 * i), (0, 0.600 - 0.055 * i, 0.088 - 0.006 * i)], 0.066 - 0.008 * i, 0.026, [(0, GREY), (1, WHITE)], outline=[(0, 1), (0.6, 0.9), (1, 0.3)]) for i in range(3)], **M)
+    c.add("hips", [plate([(np.sin(t) * 0.085, 0.545, np.cos(t) * 0.070), (np.sin(t) * 0.160, 0.460, np.cos(t) * 0.120), (np.sin(t) * 0.185, 0.340, np.cos(t) * 0.135)], w, 0.026, [(0, BLUE), (0.7, 0x5A86E8), (1, WHITE)], outline=[(0, 0.7), (0.5, 1), (1, 0.12)], face=(np.sin(t), 0.2, np.cos(t))) for t, w in ((1.35, 0.080), (-1.35, 0.080), (2.5, 0.074), (-2.5, 0.074))], plate([(0, 0.535, 0.085), (0, 0.455, 0.105), (0, 0.370, 0.085)], 0.056, 0.026, [(0, BLUE), (1, 0x7AA0F0)], outline=[(0, 0.9), (0.4, 1), (1, 0.1)]), **M)
+    c.add("chest", block([(0, 0.680, 0.0, 0.100, 0.085), (0, 0.770, 0.012, 0.155, 0.118), (0, 0.850, 0.0, 0.120, 0.090)], [(0, NAVY), (0.5, BLUE), (1, 0x4A78E0)], up=(0, 0, 1), sides=8, cap=(0, 0)), plate([(0, 0.850, 0.100), (0, 0.770, 0.142), (0, 0.690, 0.105)], 0.066, 0.026, [(0, WHITE), (1, 0xF0F2FF)], outline=[(0, 1), (0.45, 0.75), (1, 0.05)]), **M); c.add("core", crystal((0, 0.715, 0.135), (0, 0.785, 0.160), 0.024, [(0, CYAN), (1, 0xE8FFFF)], sides=5, shoulder=0.5), mat="crystal", glow=0.7)
+    # shoulders with points
+    for s in (-1, 1):
+        c.add(f"shoulder {s}", plate([(s * 0.120, 0.830, 0.010), (s * 0.230, 0.880, 0.010), (s * 0.330, 0.985, -0.015)], 0.082, 0.050, [(0, BLUE), (0.5, 0x5A86E8), (1, WHITE)], outline=[(0, 0.8), (0.4, 1), (1, 0.05)], face=(s * 0.2, 0.55, 1)), plate([(s * 0.150, 0.810, 0.045), (s * 0.215, 0.760, 0.055), (s * 0.255, 0.690, 0.040)], 0.056, 0.034, [(0, WHITE), (1, GREY)], outline=[(0, 0.8), (0.5, 1), (1, 0.4)], face=(s * 0.6, 0.3, 1)), **M)
+        e, h = vec([s * 0.320, 0.640, 0.060]), vec([s * 0.400, 0.560, 0.215]); f = dict(follow=((s * 0.2, 0.8, 0), 0.8, 0.04))
+        c.add(f"arm {s}", block([(s * 0.190, 0.785, 0.010, 0.050), (*e, 0.042)], [(0, NAVY), (1, GREY)], sides=6), block([(*e, 0.046), (*(e * 0.5 + h * 0.5), 0.058), (*h, 0.040)], [(0, WHITE), (0.6, 0xF0F2FF), (1, BLUE)], sides=6), rock(h, (0.086, 0.086, 0.090), GREY, seed=3, n=12), **M, **f)
+        g, t = h + (s * 0.020, -0.030, 0.050), h + (s * 0.130, -0.330, 0.430); steel, grip = katana(g, t, 0.034, CYAN, 0xF0FFFF, NAVY, GREY, face=(s * 0.7, 0.75, 0.3), bow=0.05 * s, handle=0.30); c.add(f"blade {s}", steel, mat="glow", glow=0.7, rough=0, **f); c.add(f"grip {s}", grip, mat="metal", rough=0, **f)
+        # wings: a white arm, and feathers of light
+        r = vec([s * 0.070, 0.800, -0.110]); j = vec([s * 0.250, 1.050, -0.170]); w = dict(follow=(tuple(r), 0.9, 0.14), phase=0.1 * s)
+        c.add(f"wing arm {s}", block([(*r, 0.042, 0.050), (*(r * 0.5 + j * 0.5 + (0, 0.03, 0)), 0.050, 0.060), (*j, 0.036, 0.046), (*(j + (s * 0.070, 0.140, -0.01)), 0.008, 0.010)], [(0, GREY), (0.5, WHITE), (1, 0xFFFFFF)], up=(0, 0, 1), sides=6), **M, **w)
+        c.add(f"feathers {s}", [plate([j + (-s * 0.022 * i, -0.040 * i, -0.012 * i), j + (s * (0.150 + 0.02 * i), 0.150 - 0.115 * i, -0.02 - 0.012 * i), j + (s * (0.330 + 0.015 * i - 0.018 * i * i), 0.330 - 0.215 * i, -0.03 - 0.012 * i)], 0.054, 0.018, [(0, 0x2E78D8), (0.4, CYAN), (1, 0xD8FFFF)], face=(s * 0.1, 0.1, 1), outline=[(0, 0.4), (0.5, 1), (0.85, 0.75), (1, 0.03)]) for i in range(5)], mat="glow", glow=0.42, rough=0, **w)
+    # the scarf, and its two ends
+    c.add("scarf", block([(0, 0.830, 0.012, 0.128, 0.118), (0, 0.885, 0.020, 0.140, 0.130), (0, 0.925, 0.010, 0.100, 0.092)], [(0, 0x1E3A9A), (0.6, 0x3A62D0), (1, 0x1E3A9A)], up=(0, 0, 1), sides=9, cap=(0, 0)), mat="painted", rough=0.10); c.add("scarf ends", [ribbon([(0.030, 0.880, -0.100), (x, y, -0.300), (x * 1.8, y - 0.09, -0.460)], 0.056, 0.018, [(0, 0x1E3A9A), (0.6, 0x3A62D0), (1, 0x8A90F0)], face=(0.2, 1, -0.3), few=5) for x, y in ((0.070, 0.900), (-0.100, 0.790))], mat="painted", rough=0.05, follow=((0, 0.88, -0.1), 0.6, 0.22))
+    # the mask of a crane
+    N = dict(follow=((0, 0.90, 0), 0.6, 0.04)); K = lambda m: m.scale(1.30, about=(0, 0.900, 0.02))
+    c.add("head", K(stone([(0.070, -0.120), (0.112, -0.04), (0.116, 0.04), (0.070, 0.125)], (0, 1.035, 0.010), color=[(0, NAVY), (0.35, GREY), (1, WHITE)], cuts=22, seed=5, wide=(0.94, 1.05), flats=[((s * 0.055, 0.0, 0.092), (s * 0.45, 0.1, 1)) for s in (-1, 1)])), **M, **N)
+    c.add("cheeks", [K(plate([(s * 0.098, 1.090, 0.055), (s * 0.090, 1.010, 0.100), (s * 0.040, 0.940, 0.115)], 0.036, 0.024, [(0, WHITE), (1, GREY)], outline=[(0, 0.4), (0.5, 1), (1, 0.4)], face=(s, 0, 0.7))) for s in (-1, 1)], **M, **N)
+    c.add("beak", K(block([(0, 1.028, 0.095, 0.046, 0.050), (0, 0.995, 0.180, 0.030, 0.034), (0, 0.925, 0.275, 0.004, 0.004)], [(0, 0x5A6088), (0.5, 0x9AA0C0), (1, 0xE0E4F4)], sides=6)), **M, **N)
+    c.add("mark", K(plate([(0, 1.158, 0.060), (0, 1.110, 0.122), (0, 1.055, 0.142)], 0.046, 0.024, [(0, RED), (1, 0xF05048)], outline=[(0, 0.7), (0.4, 1), (1, 0.08)], face=(0, 0.35, 1))), mat="ceramic", rough=0, **N)
+    c.add("crest", [K(plate([(x * 0.3, 1.140, 0.020), (x, 1.230, -0.030), (x * 1.5, 1.290 + y, -0.120)], 0.026, 0.018, col, face=(1, 0.1, 0), outline="feather")) for x, y, col in ((-0.020, -0.03, [(0, WHITE), (1, 0xFFFFFF)]), (0.022, 0.015, [(0, WHITE), (0.5, 0xF08080), (1, RED)]))], mat="painted", rough=0, **N)
+    c.add("fins", [K(plate([(s * 0.108, 1.030, 0.0), (s * 0.128, 1.110, -0.015), (s * 0.140, 1.225, -0.045)], 0.032, 0.022, [(0, GREY), (0.5, WHITE), (1, 0xFFFFFF)], outline=[(0, 0.8), (0.4, 1), (1, 0.03)], face=(s, 0, 0.3))) for s in (-1, 1)], **M, **N); c.add("ears", [K(ball((s * 0.116, 1.030, 0.005), (0.026, 0.058, 0.058), CYAN, n=8)) for s in (-1, 1)], mat="eye", glow=0.5, **N)
+    c.add("eyes", [K(plate([(s * 0.028, 1.030, 0.120), (s * 0.058, 1.042, 0.113), (s * 0.090, 1.062, 0.090)], 0.017, 0.020, 0xA8FBFF, face=(s * 0.45, 0, 1), outline=[(0, 0.5), (0.5, 1), (1, 0.15)])) for s in (-1, 1)], mat="eye", glow=0.95, **N)

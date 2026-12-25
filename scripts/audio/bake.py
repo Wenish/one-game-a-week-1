@@ -284,6 +284,13 @@ SOUNDS = {
     "deny": lambda: mix((level(pad([48, 55, 64, 67], 1.1, 1600)), 0, 0.5), (level(air(0.5, 300, 1700, 0.8)), 0.12, 0.35),
                         (level(chimes([96, 91, 88, 93, 84, 79, 86], 0.028, 0.45, [1, 0.8, 0.9, 0.6, 0.7, 0.6, 0.4])), 0.62, 0.55), (level(noise(0.16, 1800, 5200) * np.linspace(1, 0, int(0.16 * RATE)) ** 3), 0.62, 0.3),
                         (level(zap()), 0.74, 0.8), (level(air(0.85, 900, 3200, 0.15)), 0.85, 0.25), (level(chimes([72, 76, 79, 84, 88], 0.09, 0.5, [0.9, 0.8, 0.7, 0.55, 0.4])), 0.9, 0.35)),
+    # six beats on the drums, each closer to the next, a breath, the bolt at 0.8, two more at 1.02 and 1.2, and thunder that rolls away
+    "thunder": lambda: mix(*[(level(mallet(36 + i % 2 * 3, 0.5)), at, 0.4 + i * 0.08) for i, at in enumerate((0, 0.2, 0.36, 0.48, 0.57, 0.64))], (level(air(0.62, 200, 1500, 0.9)), 0.06, 0.35),
+                           (level(zap(0.5)), 0.8, 0.85), (level(mallet(26, 1.7)), 0.8, 1), (level(zap(0.3)), 1.02, 0.45), (level(mallet(33, 0.7)), 1.02, 0.5), (level(zap(0.26)), 1.2, 0.35),
+                           (level(noise(1.9, 45, 420) * np.exp(-times(1.9) * 2.0) * (0.7 + 0.3 * np.sin(times(1.9) * 21))), 0.82, 0.8)),
+    # the hole opens with a deep swell, the blade rings at 0.4, and everything falls in at 0.9
+    "sever": lambda: mix((level(pad([28, 35, 40, 47], 1.5, 600)), 0, 0.9), (level(air(0.6, 140, 900, 0.8)), 0, 0.5), (level(air(0.26, 700, 3600, 0.3)), 0.36, 0.55),
+                         (level(chimes([88, 95, 91, 100], 0.02, 0.9, [0.8, 0.6, 0.5, 0.35])), 0.41, 0.45), (level(mallet(31, 1.1)), 0.5, 1), (level(chimes([79, 72, 67, 60], 0.06, 0.6)), 0.9, 0.3)),
     "move-1": lambda: mix((level(air(0.32, 250, 1300)), 0, 0.7), (level(rec("sfx2", "sfx100v2_wood_hit_01", 700)), 0.22, 0.7)),
     "move-2": lambda: mix((level(air(0.36, 220, 1100)), 0, 0.7), (level(rec("sfx2", "sfx100v2_footstep_wood_01", 700)), 0.24, 0.7)),
     "attack": lambda: air(0.45, 250, 1500, 0.75),
