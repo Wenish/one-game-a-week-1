@@ -136,6 +136,21 @@ def air(seconds, low, high, peak=0.4):
     return noise(seconds, low, high) * np.where(t < peak, t / peak, (1 - t) / (1 - peak)) ** 1.6
 
 
+def whirl(seconds, start=9.0, end=9.0):
+    """A card turning in the air: soft gusts, from `start` to `end` in a second."""
+    t = times(seconds)
+    gusts = np.sin(np.pi * np.cumsum(np.linspace(start, end, len(t))) / RATE) ** 2
+    return noise(seconds, 350, 2600) * (0.25 + 0.75 * gusts) * np.sin(np.pi * np.minimum(1, t / seconds) ** 0.8) ** 1.2
+
+
+def rise(seconds, a, b):
+    """A chord that slides up from note a to b and swells, then is cut off softly."""
+    t = times(seconds)
+    note = a + (b - a) * (t / seconds) ** 1.6
+    x = sum(np.sin(2 * np.pi * np.cumsum(440 * 2 ** ((note + n - 69 + d) / 12)) / RATE + n) for n in (0, 7, 12, 16) for d in (-0.06, 0.06))
+    return band(x * (t / seconds) ** 1.7 * np.minimum(1, (seconds - t) / 0.05), 60, 1500)
+
+
 def coffee():
     """3 seconds: the pump hums, coffee runs into the cup, and a last breath of steam."""
     t = times(3.3)
@@ -217,6 +232,17 @@ SOUNDS = {
     "flip-1": lambda: rec("rpg", "bookFlip2", 5500, 150),
     "flip-2": lambda: rec("rpg", "bookFlip3", 5500, 150),
     "flip-3": lambda: rec("casino", "card-slide-4", 5500, 100),
+    "slash": lambda: mix((level(air(0.24, 900, 4600, 0.35)), 0, 0.8), (level(chimes([96, 103], 0.02, 0.3, [0.6, 0.4])), 0.05, 0.2)),
+    "whirl": lambda: whirl(0.42),
+    # a super rare walks out: `walkout.ts` has the same times. It spins faster and faster for 0.9 seconds and becomes light
+    "charge": lambda: mix((level(whirl(0.95, 5, 15)), 0, 0.6), (level(rise(0.95, 48, 60)), 0, 0.6), (level(mallet(31, 1.2)), 0.9, 1), (level(chimes([84, 91, 96], 0.03, 0.9, [0.6, 0.5, 0.4])), 0.9, 0.35)),
+    "spotlight": lambda: mix((level(mallet(40, 0.35)), 0, 0.8), (level(noise(0.05, 500, 2600) * np.linspace(1, 0, int(0.05 * RATE)) ** 2), 0, 0.3), (level(pad([60, 67], 0.6)), 0.02, 0.25)),
+    "walkout-beat": lambda: mix((level(mallet(28, 1.1)), 0, 1), (level(mallet(36, 0.6)), 0, 0.6), (level(noise(0.5, 60, 500) * np.exp(-times(0.5) * 9)), 0, 0.5), (level(pad([48, 55, 60, 64], 1.0)), 0, 0.5), (level(mallet(72, 0.8)), 0.01, 0.3)),
+    # stone doors, and a chord that rises until everything holds its breath, half a second before the show
+    "walkout-gate": lambda: mix((level(noise(1.3, 45, 260) * np.sin(np.pi * times(1.3) / 1.3) ** 0.7 * (0.75 + 0.25 * np.sin(times(1.3) * 47))), 0, 0.7), (level(rise(2.2, 43, 55)), 0, 0.7), (level(air(2.2, 250, 1900, 0.95)), 0, 0.3)),
+    "walkout-step": lambda: mix((level(mallet(26, 0.5)), 0, 1), (level(noise(0.22, 60, 700) * np.exp(-times(0.22) * 18)), 0, 0.5)),
+    "walkout-show": lambda: mix((level(mallet(24, 1.9)), 0, 1), (level(noise(1.4, 60, 1800) * np.exp(-times(1.4) * 4)), 0, 0.45), (level(pad([36, 48, 55, 60, 64, 67, 72], 3.4, 2200)), 0, 0.8),
+                                (level(chimes([60, 67, 72, 76, 79, 84], 0.07, 1.8, [1, 0.9, 0.9, 0.8, 0.8, 0.7])), 0.02, 0.7), (level(chimes([88, 91, 96, 91, 96, 100], 0.12, 0.9, [0.5, 0.5, 0.5, 0.4, 0.4, 0.3])), 0.5, 0.25)),
     "reveal-uncommon": lambda: chimes([72, 79], 0.09, 0.8, [0.7, 1]),
     "reveal-rare": lambda: chimes([72, 76, 79, 84], 0.085, 1.3, [0.7, 0.8, 0.9, 1]),
     "reveal-super": lambda: mix((level(pad([48, 55, 64, 71], 2.6)), 0, 0.8), (level(chimes([67, 72, 76, 79, 83, 88], 0.11, 1.8, [0.8, 0.8, 0.8, 0.8, 0.7, 0.5])), 0.1, 0.75)),

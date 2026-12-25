@@ -1,7 +1,8 @@
 import { Assets, Container, FillGradient, Graphics, Mesh, Point, RenderTexture, Sprite, Text, Texture, type Application } from "pixi.js";
 import { CARDS, PLANETS, TRIGGERS, abilitiesOf, effectText, keywordName, recycled, type Card } from "../shared/cards.js";
 import { TOP_GRADE, WEAR_LOOKS, type Copy } from "../shared/grading.js";
-import { createFoil, foilGeometry, hasFoil } from "./foil.js";
+import { LEAN, createFoil, foilGeometry, hasFoil } from "./foil.js";
+import { Leaf, half } from "./leaf.js";
 import { PALETTE, mixColor as mix } from "./style.js";
 import { drawTiming, COLORS, label, term, termTags } from "./theme.js";
 import { drawCase, drawWear } from "./wear.js";
@@ -9,6 +10,9 @@ import { drawCase, drawWear } from "./wear.js";
 /** Card pictures are drawn once at this size, then shown at any scale. */
 export const CARD_WIDTH = 300;
 export const CARD_HEIGHT = 416;
+
+/** Where a rare card's figure stands: how wide it is, and how far above the middle. */
+export const FIGURE = { size: 279, y: -66 };
 
 const gradient = (colors: number[], diagonal = false) => new FillGradient({
   type: "linear", start: { x: 0, y: 0 }, end: { x: diagonal ? 1 : 0, y: 1 }, textureSpace: "local",
@@ -295,6 +299,8 @@ export function createCardArt(app: Application) {
     private foil: ReturnType<typeof createFoil> | null = null;
     private tilt = { x: 0, y: 0 };
     private phase = Math.random() * 6;
+    /** How far it's turned over, in radians. */
+    private turned = { yaw: 0, pitch: 0 };
 
     constructor(id?: string, copy?: Copy) {
       super();
@@ -318,6 +324,29 @@ export function createCardArt(app: Application) {
         if (wear) { this.addChild(new Sprite({ texture: wear, anchor: 0.5 })); }
       }
       if (copy?.graded) { this.addChild(drawCase(copy)); }
+    }
+
+    /** Turns it in space, in radians. Show something else while its back is to you. */
+    turn(yaw: number, pitch = 0) {
+      this.turned = { yaw: half(yaw), pitch: half(pitch) };
+      if (this.foil) { this.place(); return; }
+      for (const [i, child] of [...this.children].entries()) {
+        // flat cards are sprites until they turn for the first time
+        if (child instanceof Sprite && (yaw || pitch)) {
+          this.addChildAt(new Leaf(child.texture, CARD_WIDTH, CARD_HEIGHT), i);
+          child.destroy();
+        }
+      }
+      for (const child of this.children) { if (child instanceof Leaf) { child.turn(yaw, pitch); } }
+    }
+
+    /** How far it's turned now, in radians, with its own swaying. */
+    facing() { return { yaw: this.turned.yaw + this.tilt.x * LEAN, pitch: this.turned.pitch + this.tilt.y * LEAN }; }
+
+    private place() {
+      const { uniforms } = this.foil;
+      uniforms.uTilt[0] = this.tilt.x + this.turned.yaw / LEAN;
+      uniforms.uTilt[1] = this.tilt.y + this.turned.pitch / LEAN;
     }
 
     private clear() {
@@ -354,10 +383,8 @@ export function createCardArt(app: Application) {
       const ease = 1 - Math.exp(-9 * dt);
       this.tilt.x += (x - this.tilt.x) * ease;
       this.tilt.y += (y - this.tilt.y) * ease;
-      const { uniforms } = this.foil;
-      uniforms.uTilt[0] = this.tilt.x;
-      uniforms.uTilt[1] = this.tilt.y;
-      uniforms.uTime = calm ? time * 0.4 : time;
+      this.place();
+      this.foil.uniforms.uTime = calm ? time * 0.4 : time;
     }
 
     override destroy(options?: Parameters<Container["destroy"]>[0]) {
@@ -379,8 +406,8 @@ export function createCardArt(app: Application) {
 
   return {
     /** A still picture of something drawn around its middle, which is destroyed after. For the 3D scene. */
-    photo(node: Container, width: number, height: number): Texture {
-      const texture = RenderTexture.create({ width, height, antialias: true, autoGenerateMipmaps: true });
+    photo(node: Container, width: number, height: number, resolution = 1): Texture {
+      const texture = RenderTexture.create({ width, height, resolution, antialias: true, autoGenerateMipmaps: true });
       const holder = new Container();
       node.position.set(width / 2, height / 2);
       holder.addChild(node);
@@ -389,6 +416,8 @@ export function createCardArt(app: Application) {
       holder.destroy({ children: true });
       return texture;
     },
+    /** What stands in the window of a rare card, alone. It's square, and `FIGURE` says where it is on the card. */
+    figure: (id: string): Texture => subjectOf(id).figure,
     /** Waits until the paintings of these cards are there. */
     ready: (ids: string[]) => Promise.all(ids.map((id) => { cardTexture(id); if (hasFoil(id)) { subjectOf(id); } return paintings.get(id); })),
     /** Whether its picture is already drawn. */

@@ -63,6 +63,16 @@ export const SOUNDS = {
   register: { files: ["register"], channel: "sfx", volume: 0.5 },
   foilRip: { files: ["foil-rip"], channel: "sfx", volume: 0.6, vary: 0.05, duck: { to: 0.6, seconds: 1.2 } },
   cardFlip: { files: ["flip-1", "flip-2", "flip-3"], channel: "sfx", volume: 0.45, vary: 0.06 },
+  /** A swipe reaches the wrapper, and a card is turned over: it whirls up, and comes down with `cardPlay`. */
+  slash: { files: ["slash"], channel: "sfx", volume: 0.5, vary: 0.08, gap: 0.12 },
+  whirl: { files: ["whirl"], channel: "sfx", volume: 0.42, vary: 0.05 },
+  /** A super rare walks out, see `walkout.ts`: it spins into light (0.9 seconds), spotlights, hints, the gate until the show, steps, the show. */
+  charge: { files: ["charge"], channel: "sfx", volume: 0.6, duck: { to: 0.25, seconds: 11 } },
+  spotlight: { files: ["spotlight"], channel: "sfx", volume: 0.5 },
+  walkoutBeat: { files: ["walkout-beat"], channel: "sfx", volume: 0.75 },
+  walkoutGate: { files: ["walkout-gate"], channel: "sfx", volume: 0.6 },
+  walkoutStep: { files: ["walkout-step"], channel: "sfx", volume: 0.8, vary: 0.03 },
+  walkoutShow: { files: ["walkout-show"], channel: "sfx", volume: 0.75, duck: { to: 0.25, seconds: 4 } },
   // a common has only the flip
   revealUncommon: { files: ["reveal-uncommon"], channel: "sfx", volume: 0.35 },
   revealRare: { files: ["reveal-rare"], channel: "sfx", volume: 0.5, duck: { to: 0.55, seconds: 1.6 } },
